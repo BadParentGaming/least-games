@@ -1,0 +1,27 @@
+@import url('https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@400;600;800&display=swap');
+:root{
+  --bg:#0f0d1a; --panel:#1b1830; --panel2:#262245; --line:#3a3466;
+  --text:#f4f1ff; --dim:#a8a2c9; --gold:#2fd6ff; --cyan:#01b8e4; --purple:#8b3dff; --red:#ff4b5c; --green:#38e08c; --blue:#4fb3ff; --pink:#ff5fd2;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif}
+.logo{font-family:'Luckiest Guy',Impact,sans-serif;color:var(--gold);letter-spacing:1px;
+  text-shadow:0 3px 0 #05506a,0 6px 0 #0006;line-height:1}
+.logoimg{display:block;border-radius:10px;box-shadow:0 4px 14px #0008}
+.title{font-family:'Luckiest Guy',Impact,sans-serif;letter-spacing:.5px}
+.av{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;object-fit:cover;
+  color:#fff;font-weight:800;flex:none;border:2px solid #fff3}
+.btn{appearance:none;border:0;border-radius:12px;padding:12px 16px;font:700 16px Inter,Arial,sans-serif;
+  background:var(--panel2);color:var(--text);cursor:pointer;border:1px solid var(--line)}
+.btn:active{transform:translateY(1px)}
+.btn.go{background:var(--cyan);color:#001a24;border-color:#0000}
+.btn.red{background:var(--red);color:#fff;border-color:#0000}
+.btn.green{background:var(--green);color:#002814;border-color:#0000}
+.btn:disabled{opacity:.45;cursor:default}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+input,select{font:16px Inter,Arial,sans-serif;padding:11px 12px;border-radius:10px;border:1px solid var(--line);
+  background:#0b0a14;color:var(--text);width:100%}
+.dim{color:var(--dim)}
+.chip{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:800;background:var(--panel2)}
+.chip.alive{background:#123d28;color:var(--green)} .chip.out{background:#4a1620;color:#ff9aa5}
+.code{font-family:Consolas,monospace;background:#000;padding:3px 8px;border-radius:6px;color:var(--gold)}

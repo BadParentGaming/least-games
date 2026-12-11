@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Least Games – Host</title>
+<link rel="stylesheet" href="lg-style.css">
+<script src="config.js"></script>
+<style>
+  body{font-size:14px}
+  .top{position:sticky;top:0;z-index:5;background:#0f0d1af0;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .top .logo{font-size:20px}
+  .pill{font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px;background:var(--panel2)}
+  .pill.demo{background:#3b3210;color:var(--gold)} .pill.live{background:#123d28;color:var(--green)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;background:#666;margin-right:4px}
+  .dot.on{background:var(--green)} .dot.off{background:var(--red)}
+  #app{padding:10px;display:flex;flex-direction:column;gap:10px}
+  .card{padding:12px;border-radius:12px}
+  h3{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  .btn{padding:9px 12px;font-size:14px;border-radius:9px}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .row{display:flex;align-items:center;gap:8px}
+  .grow{flex:1;min-width:0}
+  .pl{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #ffffff0d}
+  .pl .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pl.out .nm{opacity:.5;text-decoration:line-through}
+  .mini{padding:4px 8px;font-size:12px;border-radius:7px}
+  .rank{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:7px}
+  .rank.cut{background:#4a162055}
+  .cutline{border-top:2px dashed var(--red);margin:4px 0;position:relative}
+  .cutline span{position:absolute;right:0;top:-9px;background:var(--bg);color:var(--red);font-size:11px;font-weight:800;padding:0 4px}
+  .secret{background:#2a1238;border:1px dashed var(--pink);border-radius:10px;padding:10px;margin-top:8px}
+  .secret b.tag{color:var(--pink);font-size:11px;letter-spacing:.08em}
+  .plan{display:flex;flex-direction:column;gap:6px}
+  .plan .it{display:flex;align-items:center;gap:6px;padding:6px;border-radius:8px;background:var(--panel2)}
+  .plan .it.cur{outline:2px solid var(--gold)} .plan .it.done{opacity:.5}
+  .plan input{width:58px;padding:5px 6px;font-size:13px}
+  .plan select{width:auto;padding:5px 6px;font-size:13px}
+  input.sm{width:70px;padding:6px 8px;font-size:14px}
+  .big{font-size:18px;font-weight:800}
+  .log{font-size:12px;color:var(--dim);max-height:90px;overflow:auto}
+  .grpbox{background:var(--panel2);border-radius:9px;padding:8px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="top">
+  <img class="logoimg" src="logo-wide.png" style="height:30px;border-radius:5px" alt="Least Games"><span class="pill" id="mode"></span>
+  <span class="pill" id="sbPill"><span class="dot"></span>Streamer.bot</span>
+  <span style="margin-left:auto;font-weight:800" id="counts"></span>
+</div>
+<div id="app"><div class="dim">Loading…</div></div>
+
+<script type="module">
+import * as L from './lg-core.js';
+const { GAMES, esc, avatar, nameOf, fmtClock } = L;
+
+let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {};
+let unsubLive = null, unsubInputs = null, liveKey = null, inputKey = null;
+const ui = JSON.parse(localStorage.getItem('lg-host-ui') || '{}');
+ui.towerSecs ??= 150; ui.sacSecs ??= 180; ui.guessSecs ??= 60; ui.sbHost ??= '127.0.0.1'; ui.sbPort ??= 8080; ui.sbPass ??= '';
+const saveUi = () => localStorage.setItem('lg-host-ui', JSON.stringify(ui));
+const sbLog = [];
+
+await L.init('host');
+document.getElementById('mode').textContent = L.LG.mode === 'demo' ? 'DEMO MODE' : 'LIVE';
+document.getElementById('mode').className = 'pill ' + L.LG.mode;
+
+if (!L.LG.uid) { renderLogin(); } else start();
+
+function renderLogin(err) {
+  document.getElementById('app').innerHTML = `<div class="card"><h3>Host login</h3>
+    <p class="dim">Use the host account you made in Firebase (Authentication).</p>
+    <input id="em" placeholder="Email" autocomplete="username"><div style="height:6px"></div>
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <div class="btns"><button class="btn go" id="lg">Log in</button></div>
+    ${err ? `<p style="color:var(--red)">${esc(err)}</p>` : ''}</div>`;
+  document.getElementById('lg').onclick = async () => {
+    try { await L.hostLogin(document.getElementById('em').value.trim(), document.getElementById('pw').value); start(); }
+    catch (e) { renderLogin(e.message); }
+  };
+}
+
+function start() {
+  L.on('players', (v) => { players = L.clean(v); render(); botTick(); });
+  L.on('state', (v) => { state = v || {}; watchGame(); render(); botTick(); });
+  L.on('plan', (v) => { plan = v; render(); });
+  L.on('scores', (v) => { scores = v || {}; });
+  L.on('lastSkill', (v) => { lastSkill = v; });
+  L.on('hostonly', (v) => { hostonly = v || {}; render(); });
+  setTimeout(async () => {
+    if (!(await L.get('state'))) await L.set('state', { phase: 'lobby', joinOpen: true });
+    if (!(await L.get('plan'))) await L.set('plan', { step: 0, items: [{ type: 'tower' }, { type: 'sacrifice' }, { type: 'circle', rounds: 2 }] });
+  }, 300);
+  if (ui.sbAuto) sbConnect();
+  setInterval(tick, 500);
+}
+
+function watchGame() {
+  const g = state.game;
+  const lk = g && g.type === 'tower' ? g.key : null;
+  if (lk !== liveKey) { if (unsubLive) unsubLive(); liveKey = lk; live = {}; unsubLive = lk ? L.on('live/' + lk, (v) => { live = v || {}; render(); }) : null; }
+  let ik = null;
+  if (g && g.type === 'sacrifice') ik = g.key;
+  if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
+  if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
+}
+
+const aliveUids = () => L.alive(players).sort(L.byJoin(players));
+const allUids = () => Object.keys(players).sort(L.byJoin(players));
+const pName = (u) => esc(nameOf(players[u]));
+
+/* ------------------------------------------------ render */
+let pending = false;
+document.addEventListener('focusout', () => { if (pending) setTimeout(render, 0); });
+function render() {
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && document.getElementById('app').contains(a)) { pending = true; return; }
+  pending = false;
+  if (!L.LG.uid) return;
+  const al = aliveUids().length, tot = allUids().length;
+  document.getElementById('counts').textContent = `${al} alive · ${tot} joined`;
+  document.getElementById('app').innerHTML = gameCard() + planCard() + playersCard() + shareCard() + settingsCard();
+  bind();
+}
+
+function shareCard() {
+  const base = (window.LG_CONFIG.siteUrl || location.href.replace(/host\.html.*$/, ''));
+  const link = base.replace(/\/?$/, '/');
+  return `<div class="card"><h3>Join link (post in Discord)</h3>
+    <div class="row"><input readonly value="${esc(link)}" id="joinLink" class="grow"><button class="btn mini" data-act="copyLink">Copy</button></div>
+    <div class="btns"><button class="btn mini" data-act="copyDiscord">Copy Discord message</button>
+    <label class="row" style="margin-left:auto"><input type="checkbox" style="width:auto" data-act="joinOpen" ${state.joinOpen !== false ? 'checked' : ''}> Joining open</label></div></div>`;
+}
+
+/* ---------------- current game card ---------------- */
+function gameCard() {
+  const g = state.game;
+  const items = (plan && plan.items) || [];
+  const step = (plan && plan.step) || 0;
+  if (state.phase === 'over') return `<div class="card"><h3>Show</h3><div class="big">The show is over.</div><div class="btns"><button class="btn" data-act="reopen">Back to lobby</button></div></div>`;
+  if (!g || g.status === 'done') {
+    const next = items[step];
+    const prev = g && g.status === 'done' ? `<p class="dim">${esc(GAMES[g.type].name)} is finished. ${aliveUids().length} players left.</p>` : '';
+    if (!next) return `<div class="card"><h3>Next up</h3>${prev}<div class="big">Plan finished</div><p class="dim">${aliveUids().length} players left. (The box finale comes in a later version.)</p><div class="btns"><button class="btn red" data-act="endShow">End the show</button></div></div>`;
+    return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${step + 1}. ${esc(GAMES[next.type].name)}</div>
+      <p class="dim">${aliveUids().length} players → ${next.cutTo ?? '?'} survive${next.type === 'circle' ? ` (${next.rounds || 1} rounds)` : ''}</p>
+      <div class="btns"><button class="btn go" data-act="loadGame">Load ${esc(GAMES[next.type].name)}</button></div>
+      <p class="dim" style="font-size:12px;margin-bottom:0">Loading shows the rules on the overlay and players' phones. Nothing starts until you press Start.</p></div>`;
+  }
+  const head = `<h3>Now playing · ${esc(GAMES[g.type].name)}</h3><div class="row"><div class="big grow">${g.from} → ${g.cutTo}</div><div class="big" style="color:var(--gold)" data-ends="${g.endsAt || ''}"></div></div>`;
+  if (g.type === 'tower') return `<div class="card">${head}${towerCtl(g)}</div>`;
+  if (g.type === 'sacrifice') return `<div class="card">${head}${sacCtl(g)}</div>`;
+  if (g.type === 'circle') return `<div class="card">${head}${circleCtl(g)}</div>`;
+  return '';
+}
+
+function cutAdjust(g) {
+  return `<div class="row" style="margin-top:8px"><span class="dim">Survivors:</span><button class="btn mini" data-act="cut-">−</button><b>${g.cutTo}</b><button class="btn mini" data-act="cut+">+</button></div>`;
+}
+
+function rankList(order, cutTo, extra = () => '') {
+  let h = '';
+  order.forEach((r, i) => {
+    if (i === cutTo) h += `<div class="cutline"><span>CUT</span></div>`;
+    h += `<div class="rank ${i >= cutTo ? 'cut' : ''}"><b style="width:22px">${i + 1}</b>${avatar(players[r.uid], 22, r.uid)}<span class="grow">${pName(r.uid)}</span>${extra(r)}</div>`;
+  });
+  return h;
+}
+
+function towerCtl(g) {
+  if (g.status === 'intro') return `<p class="dim">Rules are showing. Start when everyone's ready.</p>
+    <div class="row">Length <input class="sm" type="number" min="30" max="600" data-ui="towerSecs" value="${ui.towerSecs}"> sec</div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="towerStart">Start Tower Stack</button></div>`;
+  const order = L.rankTower(aliveUids(), live);
+  if (g.status === 'playing') {
+    const playing = aliveUids().filter((u) => live[u]).length;
+    return `<p class="dim">${playing}/${aliveUids().length} players building. Live ranking:</p>${rankList(order, g.cutTo, (r) => `<b>${r.h}</b>${r.dead ? ' 💥' : ''}`)}
+      ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerEnd">End now</button></div>`;
+  }
+  if (g.status === 'results') {
+    const ord = (g.ranking || []).map((u) => ({ uid: u, h: (live[u] || {}).h || 0 }));
+    return `<p class="dim">Final ranking is on the overlay. Adjust the cut if you need to, then confirm.</p>${rankList(ord, g.cutTo, (r) => `<b>${r.h}</b>`)}
+      ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerConfirm">Eliminate ${ord.length - g.cutTo} player${ord.length - g.cutTo === 1 ? '' : 's'}</button></div>`;
+  }
+  return '';
+}
+
+function fallbackRank(u) {
+  const s = lastSkill && scores[lastSkill];
+  if (s && s[u] !== undefined) return s[u];
+  return 1e6 + ((players[u] || {}).joinedAt || 0) / 1e6;
+}
+
+function sacCtl(g) {
+  const groups = g.groups || [];
+  const gb = groups.map((gr, i) => {
+    const res = (hostonly[g.key] || {}).results;
+    return `<div class="grpbox"><b>Group ${i + 1}</b> <span class="dim">(${gr.filter((u) => inputs[u] && inputs[u].pick).length}/${gr.length} picked)</span>
+      ${gr.map((u) => { const p = inputs[u] && inputs[u].pick; return `<div class="row" style="margin-top:3px">${avatar(players[u], 20, u)}<span class="grow">${pName(u)}</span><span class="dim">${p ? (p === u ? '✋ volunteers' : '→ ' + pName(p)) : '…'}</span></div>`; }).join('')}
+      ${res && res[i] ? `<div style="margin-top:4px;color:var(--red)"><b>Out: ${pName(res[i].out)}</b> <span class="dim">(${esc(res[i].reason)})</span></div>` : ''}</div>`;
+  }).join('');
+  const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE PICKS</b>${gb}</div>`;
+  if (g.status === 'intro') return `<p class="dim">Groups are on the overlay. Shuffle if you want, then start voting. Unmute everyone in Discord for the discussion.</p>
+    <div class="row">Voting time <input class="sm" type="number" min="30" max="900" data-ui="sacSecs" value="${ui.sacSecs}"> sec</div>
+    <div class="btns"><button class="btn" data-act="sacShuffle">Shuffle groups</button><button class="btn go" data-act="sacStart">Start voting</button></div>
+    ${groups.map((gr, i) => `<div class="grpbox"><b>Group ${i + 1}</b>: ${gr.map(pName).join(', ')}</div>`).join('')}`;
+  if (g.status === 'voting') return `<p class="dim">Voting is open. It locks automatically when time runs out.</p>
+    <div class="btns"><button class="btn red" data-act="sacLock">Lock votes now</button></div>${secret}`;
+  if (g.status === 'locked' || g.status === 'reveal') {
+    const res = (hostonly[g.key] || {}).results || [];
+    const shown = g.revealed || 0;
+    const more = shown < res.length;
+    return `<p class="dim">Votes are locked. Reveal one group at a time on the overlay.</p>
+      <div class="btns">${more ? `<button class="btn go" data-act="sacReveal">Reveal group ${shown + 1}</button>` : `<button class="btn red" data-act="sacConfirm">Eliminate ${res.length} player${res.length === 1 ? '' : 's'}</button>`}</div>${secret}`;
+  }
+  return '';
+}
+
+function circleCtl(g) {
+  const al = aliveUids();
+  const gives = g.gives || {};
+  const ho = hostonly[g.key] || {};
+  const giver = ho.giver;
+  const needed = al.length - g.cutTo;
+  const header = `<p class="dim">Round ${g.round || 0} · ${needed > 0 ? needed + ' more to go home' : 'target reached'}</p>`;
+  if (g.status === 'intro' || g.status === 'between') {
+    if (needed <= 0) return header + `<div class="btns"><button class="btn go" data-act="circleDone">Finish Circle of Trust</button></div>`;
+    const sorted = al.slice().sort((a, b) => (gives[a] || 0) - (gives[b] || 0) || L.rng(hash(a + (g.round || 0)))() - L.rng(hash(b + (g.round || 0)))());
+    ui.circleGiver = sorted.includes(ui.circleGiver) && g.round === ui.circleRoundSel ? ui.circleGiver : sorted[0];
+    ui.circleRoundSel = g.round;
+    return header + `<p class="dim">Pick the secret giver (suggested: fewest gives so far). Unmute everyone in Discord.</p>
+      <select data-ui="circleGiver">${sorted.map((u) => `<option value="${u}" ${u === ui.circleGiver ? 'selected' : ''}>${pName(u)} (gave ${gives[u] || 0})</option>`).join('')}</select>
+      <div class="btns"><button class="btn go" data-act="circleRound">Start round ${(g.round || 0) + 1}</button></div>`;
+  }
+  const give = giver && inputs[giver] && inputs[giver].give;
+  const rcv = g.receiver;
+  const guess = rcv && inputs[rcv] && inputs[rcv].guess;
+  const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b>
+    <div class="row" style="margin-top:6px">Giver: ${avatar(players[giver], 22, giver)} <b>${pName(giver)}</b></div>
+    <div>Box going to: <b>${give ? pName(give) : '…choosing'}</b></div>
+    ${rcv ? `<div>Receiver's guess: <b>${guess ? pName(guess) : '…none yet'}</b>${guess ? (guess === giver ? ' <span style="color:var(--green)">(RIGHT: giver goes)</span>' : ' <span style="color:var(--red)">(WRONG: receiver goes)</span>') : ''}</div>` : ''}</div>`;
+  if (g.status === 'giving') {
+    const opts = al.filter((u) => u !== giver);
+    return header + `<p class="dim">The giver is choosing on their phone.</p>
+      <div class="btns"><button class="btn go" data-act="circleDeliver" ${give ? '' : 'disabled'}>Deliver the box${give ? ' to ' + pName(give) : ''}</button></div>
+      <details style="margin-top:6px"><summary class="dim">Giver stalling? Pick for them</summary>
+      <select id="forceGive">${opts.map((u) => `<option value="${u}">${pName(u)}</option>`).join('')}</select>
+      <div class="btns"><button class="btn mini" data-act="circleForceGive">Send it to this player</button></div></details>${secret}`;
+  }
+  if (g.status === 'discuss') return header + `<p class="dim">${pName(rcv)} has the box. Let them talk, then open guessing.</p>
+    <div class="row">Guess time <input class="sm" type="number" min="10" max="600" data-ui="guessSecs" value="${ui.guessSecs}"> sec</div>
+    <div class="btns"><button class="btn go" data-act="circleGuess">Open guessing</button></div>${secret}`;
+  if (g.status === 'guessing') return header + `<p class="dim">${pName(rcv)} is guessing. If time runs out with no guess, ${pName(rcv)} goes home.</p>
+    <div class="btns"><button class="btn go" data-act="circleReveal">Reveal</button></div>${secret}`;
+  if (g.status === 'reveal') return header + `<p>Revealed: <b>${pName(g.result.out)}</b> goes home.</p>
+    <div class="btns"><button class="btn red" data-act="circleConfirm">Eliminate ${pName(g.result.out)}</button></div>`;
+  return header;
+}
+function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+
+/* ---------------- plan card ---------------- */
+function planCard() {
+  if (!plan) return '';
+  const items = plan.items || [];
+  const step = plan.step || 0;
+  const cur = state.game && state.game.status !== 'done' ? state.game.step : -1;
+  return `<div class="card"><h3>Round plan</h3><div class="plan">${items.map((it, i) => `
+    <div class="it ${i === cur ? 'cur' : ''} ${i < step && i !== cur ? 'done' : ''}">
+      <b>${i + 1}</b>
+      <select data-plantype="${i}" ${i < step ? 'disabled' : ''}>${Object.keys(GAMES).map((k) => `<option value="${k}" ${k === it.type ? 'selected' : ''}>${GAMES[k].name}</option>`).join('')}</select>
+      <span class="dim grow">${it.from ?? '?'} →</span>
+      <input type="number" data-plancut="${i}" value="${it.cutTo ?? ''}" ${i < step ? 'disabled' : ''}>
+      ${i >= step ? `<button class="btn mini" data-planup="${i}">↑</button><button class="btn mini" data-plandel="${i}">✕</button>` : ''}
+    </div>`).join('')}</div>
+    <div class="btns"><button class="btn mini" data-act="planAdd">+ Add game</button><button class="btn mini go" data-act="planAuto">Auto-plan from ${aliveUids().length} players</button></div>
+    <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number.</p></div>`;
+}
+
+/* ---------------- players card ---------------- */
+function playersCard() {
+  const us = allUids();
+  return `<div class="card"><h3>Players (${us.length})</h3>
+    ${us.map((u) => { const p = players[u]; return `<div class="pl ${p.status}">${avatar(p, 26, u)}
+      <span class="nm"><span class="dot ${p.online === false ? 'off' : 'on'}"></span>${esc(nameOf(p))}${p.ytId ? '' : ` <span class="code" title="Link code">${esc(p.code)}</span>`}${p.bot ? ' <span class="pill">BOT</span>' : ''}</span>
+      ${p.ytId ? '' : `<button class="btn mini" data-link="${u}" title="Mark as linked without YouTube">Link</button>`}
+      ${p.status === 'alive' ? `<button class="btn mini" data-elim="${u}">Out</button>` : `<button class="btn mini" data-revive="${u}">Revive</button>`}
+      <button class="btn mini" data-kick="${u}">✕</button></div>`; }).join('') || '<p class="dim">Nobody yet. Post the join link in Discord.</p>'}
+    ${L.LG.mode === 'demo' ? `<div class="btns"><button class="btn mini" data-act="addBots">+ Add 5 test bots</button></div>` : ''}</div>`;
+}
+
+/* ---------------- settings card ---------------- */
+function settingsCard() {
+  return `<div class="card"><h3>Streamer.bot (for !join linking)</h3>
+    <div class="row"><input data-ui="sbHost" value="${esc(ui.sbHost)}" placeholder="127.0.0.1"><input class="sm" data-ui="sbPort" value="${esc(ui.sbPort)}"></div><div style="height:6px"></div>
+    <input type="password" data-ui="sbPass" value="${esc(ui.sbPass)}" placeholder="Password (only if you turned on authentication)">
+    <div class="btns"><button class="btn mini" data-act="sbConnect">${sb && sb.readyState === 1 ? 'Reconnect' : 'Connect'}</button>
+    <label class="row"><input type="checkbox" style="width:auto" data-act="sbAuto" ${ui.sbAuto ? 'checked' : ''}> Connect automatically</label></div>
+    <div class="log">${sbLog.map(esc).join('<br>')}</div></div>
+    <div class="card"><h3>Danger zone</h3><div class="btns">
+    <button class="btn mini red" data-act="resetGame">New game (clears players + results)</button>
+    ${L.LG.mode === 'live' ? '<button class="btn mini" data-act="logout">Log out</button>' : ''}</div></div>`;
+}
+
+/* ------------------------------------------------ actions */
+function bind() {
+  const app = document.getElementById('app');
+  app.querySelectorAll('[data-act]').forEach((el) => {
+    const ev = el.type === 'checkbox' ? 'onchange' : 'onclick';
+    el[ev] = () => act(el.dataset.act, el);
+  });
+  app.querySelectorAll('[data-ui]').forEach((el) => el.onchange = () => { const k = el.dataset.ui; ui[k] = el.type === 'number' ? Number(el.value) : el.value; saveUi(); });
+  app.querySelectorAll('[data-elim]').forEach((el) => el.onclick = () => eliminate([el.dataset.elim], 'Host'));
+  app.querySelectorAll('[data-revive]').forEach((el) => el.onclick = () => L.update('players/' + el.dataset.revive, { status: 'alive', outIn: null, outAt: null }));
+  app.querySelectorAll('[data-kick]').forEach((el) => el.onclick = () => { if (confirm('Remove ' + nameOf(players[el.dataset.kick]) + ' from the game?')) L.remove('players/' + el.dataset.kick); });
+  app.querySelectorAll('[data-link]').forEach((el) => el.onclick = () => L.update('players/' + el.dataset.link, { ytId: 'manual:' + el.dataset.link }));
+  app.querySelectorAll('[data-plantype]').forEach((el) => el.onchange = () => { const it = plan.items[+el.dataset.plantype]; it.type = el.value; if (el.value === 'circle') it.rounds = it.rounds || 2; savePlan(); });
+  app.querySelectorAll('[data-plancut]').forEach((el) => el.onchange = () => { plan.items[+el.dataset.plancut].cutTo = Number(el.value); savePlan(); });
+  app.querySelectorAll('[data-planup]').forEach((el) => el.onclick = () => { const i = +el.dataset.planup; if (i <= (plan.step || 0)) return; [plan.items[i - 1], plan.items[i]] = [plan.items[i], plan.items[i - 1]]; savePlan(); });
+  app.querySelectorAll('[data-plandel]').forEach((el) => el.onclick = () => { plan.items.splice(+el.dataset.plandel, 1); savePlan(); });
+}
+const savePlan = () => L.set('plan', plan);
+const G = (patch) => L.update('state/game', patch);
+
+async function act(a, el) {
+  const g = state.game;
+  switch (a) {
+    case 'copyLink': copy(document.getElementById('joinLink').value); break;
+    case 'copyDiscord': copy(`🎮 LEAST GAMES is starting! Join on your phone: ${document.getElementById('joinLink').value}\nThen type !join + your code in YouTube chat so your pic shows up.`); break;
+    case 'joinOpen': L.update('state', { joinOpen: el.checked }); break;
+    case 'planAdd': plan.items.push({ type: 'tower' }); savePlan(); break;
+    case 'planAuto': {
+      const step = plan.step || 0;
+      const res = L.autoPlan(plan.items.slice(step), aliveUids().length);
+      plan.items = plan.items.slice(0, step).concat(res.items);
+      savePlan(); break;
+    }
+    case 'loadGame': return loadGame();
+    case 'cut-': G({ cutTo: Math.max(1, g.cutTo - 1) }); break;
+    case 'cut+': G({ cutTo: Math.min(g.from, g.cutTo + 1) }); break;
+    case 'towerStart': {
+      const t = L.now();
+      G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + ui.towerSecs * 1000 });
+      break;
+    }
+    case 'towerEnd': return towerFinish();
+    case 'towerConfirm': {
+      const rk = g.ranking || [];
+      const sc = {}; rk.forEach((u, i) => sc[u] = i);
+      await L.update('', { ['scores/' + g.key]: sc, lastSkill: g.key });
+      await eliminate(rk.slice(g.cutTo), GAMES.tower.name);
+      await G({ status: 'done' }); break;
+    }
+    case 'sacShuffle': G({ groups: makeGroups() }); break;
+    case 'sacStart': G({ status: 'voting', endsAt: L.now() + ui.sacSecs * 1000 }); break;
+    case 'sacLock': return sacLock();
+    case 'sacReveal': {
+      const res = (hostonly[g.key] || {}).results || [];
+      const i = g.revealed || 0;
+      const results = (g.results || []).slice(); results[i] = res[i];
+      G({ status: 'reveal', revealed: i + 1, results }); break;
+    }
+    case 'sacConfirm': {
+      const res = (hostonly[g.key] || {}).results || [];
+      await eliminate(res.map((r) => r.out), GAMES.sacrifice.name);
+      G({ status: 'done' }); break;
+    }
+    case 'circleRound': {
+      const giver = ui.circleGiver;
+      if (!giver) return;
+      const round = (g.round || 0) + 1;
+      const roundKey = g.key + '_r' + round;
+      await L.update('', { ['hostonly/' + g.key + '/giver']: giver, ['private/' + giver]: { role: 'giver', round: roundKey } });
+      G({ status: 'giving', round, roundKey, receiver: null, result: null, endsAt: null }); break;
+    }
+    case 'circleForceGive': {
+      const giver = (hostonly[g.key] || {}).giver;
+      await L.set('inputs/' + g.roundKey + '/' + giver, { give: document.getElementById('forceGive').value, at: L.TS(), forced: true });
+      break;
+    }
+    case 'circleDeliver': {
+      const giver = (hostonly[g.key] || {}).giver;
+      const give = inputs[giver] && inputs[giver].give;
+      if (give) G({ status: 'discuss', receiver: give });
+      break;
+    }
+    case 'circleGuess': G({ status: 'guessing', endsAt: L.now() + ui.guessSecs * 1000 }); break;
+    case 'circleReveal': return circleReveal();
+    case 'circleConfirm': {
+      const r = g.result;
+      const gives = { ...(g.gives || {}) }; gives[r.giver] = (gives[r.giver] || 0) + 1;
+      const history = (g.history || []).concat([r]);
+      await eliminate([r.out], GAMES.circle.name);
+      G({ status: 'between', gives, history, receiver: null, result: null, endsAt: null }); break;
+    }
+    case 'circleDone': G({ status: 'done' }); break;
+    case 'endShow': L.update('state', { phase: 'over' }); break;
+    case 'reopen': L.update('state', { phase: 'lobby', game: null }); break;
+    case 'addBots': return addBots();
+    case 'sbConnect': ui.sbHost = qs('[data-ui=sbHost]').value; ui.sbPort = qs('[data-ui=sbPort]').value; ui.sbPass = qs('[data-ui=sbPass]').value; saveUi(); sbConnect(); break;
+    case 'sbAuto': ui.sbAuto = el.checked; saveUi(); break;
+    case 'resetGame':
+      if (!confirm('Start a brand-new game? This removes every player, score and result.')) return;
+      await L.set('', { state: { phase: 'lobby', joinOpen: true }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
+      break;
+    case 'logout': await L.hostLogout(); location.reload(); break;
+  }
+}
+const qs = (s) => document.querySelector(s);
+function copy(t) { navigator.clipboard.writeText(t).catch(() => prompt('Copy this:', t)); }
+
+function makeGroups() {
+  const us = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9));
+  const sizes = L.groupSizes(us.length);
+  const out = []; let i = 0;
+  for (const s of sizes) { out.push(us.slice(i, i + s)); i += s; }
+  return out;
+}
+
+async function loadGame() {
+  const step = plan.step || 0;
+  const it = plan.items[step];
+  const n = aliveUids().length;
+  let cutTo = Math.min(it.cutTo ?? n - 1, n - 1);
+  if (it.type === 'sacrifice') cutTo = n - L.groupSizes(n).length;
+  cutTo = Math.max(1, cutTo);
+  const key = 'g' + (step + 1) + '_' + Date.now().toString(36);
+  const game = { key, type: it.type, step, from: n, cutTo, status: 'intro' };
+  if (it.type === 'sacrifice') game.groups = makeGroups();
+  if (it.type === 'circle') { game.round = 0; game.gives = {}; }
+  await L.update('', { 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
+}
+
+async function eliminate(uids, title) {
+  const upd = {};
+  const t = L.TS();
+  for (const u of uids) { upd['players/' + u + '/status'] = 'out'; upd['players/' + u + '/outIn'] = title; upd['players/' + u + '/outAt'] = t; }
+  upd['state/lastOut'] = { uids, title, at: L.now() };
+  if (uids.length) upd['state/history/' + Date.now().toString(36)] = { uids, title, at: L.now() };
+  await L.update('', upd);
+}
+
+async function towerFinish() {
+  const g = state.game;
+  if (!g || g.status !== 'playing') return;
+  const order = L.rankTower(aliveUids(), live).map((r) => r.uid);
+  await G({ status: 'results', ranking: order, endsAt: null });
+}
+
+function onInputs() {
+  const g = state.game;
+  if (g && g.type === 'sacrifice' && g.status === 'voting') {
+    const counts = (g.groups || []).map((gr) => gr.filter((u) => inputs[u] && inputs[u].pick).length);
+    if (JSON.stringify(counts) !== JSON.stringify(g.picked || [])) G({ picked: counts });
+  }
+}
+
+async function sacLock() {
+  const g = state.game;
+  if (!g || g.status !== 'voting') return;
+  const snap = JSON.parse(JSON.stringify(inputs));
+  const results = L.resolveSacrifice(g.groups || [], snap, fallbackRank);
+  await L.set('hostonly/' + g.key, { inputs: snap, results });
+  await G({ status: 'locked', endsAt: null, revealed: 0, results: null });
+}
+
+async function circleReveal() {
+  const g = state.game;
+  const giver = (hostonly[g.key] || {}).giver;
+  const rcv = g.receiver;
+  const guess = (inputs[rcv] && inputs[rcv].guess) || null;
+  const out = guess === giver ? giver : rcv;
+  await L.remove('private/' + giver);
+  await G({ status: 'reveal', endsAt: null, result: { giver, receiver: rcv, guess, out } });
+}
+
+/* ------------------------------------------------ timers */
+function tick() {
+  const g = state.game;
+  document.querySelectorAll('[data-ends]').forEach((el) => { const e = Number(el.dataset.ends); el.textContent = e ? fmtClock(e - L.now()) : ''; });
+  if (!g) return;
+  if (g.type === 'tower' && g.status === 'playing' && L.now() > g.endsAt + 1500) towerFinish();
+  if (g.type === 'sacrifice' && g.status === 'voting' && L.now() > g.endsAt + 500) sacLock();
+  if (g.type === 'circle' && g.status === 'guessing' && g.endsAt && L.now() > g.endsAt + 500) circleReveal();
+  botTick();
+}
+
+/* ------------------------------------------------ demo bots */
+const BOT_NAMES = ['TestBot Tina', 'TestBot Tom', 'TestBot Tess', 'TestBot Ted', 'TestBot Tia', 'TestBot Tex', 'TestBot Tara', 'TestBot Tony', 'TestBot Tasha', 'TestBot Theo'];
+async function addBots() {
+  const upd = {};
+  const have = Object.values(players).filter((p) => p.bot).length;
+  for (let i = 0; i < 5; i++) {
+    const id = 'bot_' + Math.random().toString(36).slice(2, 8);
+    upd['players/' + id] = { name: BOT_NAMES[(have + i) % BOT_NAMES.length], code: L.makeCode(), joinedAt: Date.now() + i, status: 'alive', online: true, bot: true, ytId: 'bot' };
+  }
+  await L.update('', upd);
+}
+const botDone = new Set();
+function botTick() {
+  if (L.LG.mode !== 'demo') return;
+  const g = state.game; if (!g) return;
+  const bots = Object.keys(players).filter((u) => players[u].bot);
+  if (!bots.length) return;
+  const t = L.now();
+  if (g.type === 'tower' && g.status === 'playing' && t > g.startedAt) {
+    for (const b of bots) {
+      const cur = live[b];
+      if (cur && cur.dead) continue;
+      const r = L.rng(hash(b + g.key));
+      const target = 4 + Math.floor(r() * 22);
+      const elapsed = (t - g.startedAt) / 1000;
+      const h = Math.min(target, Math.floor(elapsed / (1.3 + r())));
+      if (!cur || cur.h !== h || (h >= target && !cur.dead)) {
+        const blocks = [[55, 190]];
+        let w = 190, x = 55;
+        for (let i = 0; i < h; i++) { const cut = r() * 10; w = Math.max(20, w - cut); x = x + (r() < .5 ? 0 : cut); blocks.push([Math.round(x), Math.round(w)]); }
+        L.set(`live/${g.key}/${b}`, { b: blocks, h, dead: h >= target, t: L.TS() });
+      }
+    }
+  }
+  if (g.type === 'sacrifice' && g.status === 'voting') {
+    for (const b of bots) {
+      const k = g.key + b; if (botDone.has(k)) continue;
+      const gr = (g.groups || []).find((x) => x.includes(b)); if (!gr) continue;
+      botDone.add(k);
+      setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: gr[Math.floor(Math.random() * gr.length)], at: L.TS() }), 800 + Math.random() * 4000);
+    }
+  }
+  if (g.type === 'circle') {
+    const giver = (hostonly[g.key] || {}).giver;
+    if (g.status === 'giving' && bots.includes(giver) && !botDone.has(g.roundKey + 'give')) {
+      botDone.add(g.roundKey + 'give');
+      const opts = aliveUids().filter((u) => u !== giver);
+      setTimeout(() => L.set(`inputs/${g.roundKey}/${giver}`, { give: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }), 1500);
+    }
+    if (g.status === 'guessing' && bots.includes(g.receiver) && !botDone.has(g.roundKey + 'guess')) {
+      botDone.add(g.roundKey + 'guess');
+      const opts = aliveUids().filter((u) => u !== g.receiver);
+      setTimeout(() => L.set(`inputs/${g.roundKey}/${g.receiver}`, { guess: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }), 2000);
+    }
+  }
+}
+
+/* ------------------------------------------------ Streamer.bot (!join CODE) */
+let sb = null;
+function logSb(m) { sbLog.unshift(new Date().toLocaleTimeString() + ' ' + m); sbLog.length = Math.min(sbLog.length, 20); render(); }
+function sbPill(on) { const p = document.getElementById('sbPill'); p.querySelector('.dot').className = 'dot ' + (on ? 'on' : 'off'); }
+async function sha256b64(s) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(d))); }
+function sbConnect() {
+  try { if (sb) sb.close(); } catch (e) {}
+  const url = `ws://${ui.sbHost || '127.0.0.1'}:${ui.sbPort || 8080}/`;
+  sb = new WebSocket(url);
+  sb.onopen = () => { sbPill(true); logSb('Connected to Streamer.bot'); setTimeout(sbSubscribe, 300); };
+  sb.onclose = () => { sbPill(false); logSb('Streamer.bot disconnected'); if (ui.sbAuto) setTimeout(() => { if (!sb || sb.readyState === 3) sbConnect(); }, 5000); };
+  sb.onerror = () => {};
+  sb.onmessage = async (e) => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.request === 'Hello' && m.authentication) {
+      const a = m.authentication;
+      const auth = await sha256b64((await sha256b64(ui.sbPass + a.salt)) + a.challenge);
+      sb.send(JSON.stringify({ request: 'Authenticate', id: 'lg-auth', authentication: auth }));
+      setTimeout(sbSubscribe, 300);
+      return;
+    }
+    if (m.event && m.event.source === 'YouTube' && m.event.type === 'Message') onYtMessage(m.data || {});
+  };
+}
+function sbSubscribe() { if (sb && sb.readyState === 1) sb.send(JSON.stringify({ request: 'Subscribe', id: 'lg-sub', events: { youTube: ['Message'] } })); }
+function onYtMessage(d) {
+  const text = String(d.message ?? d.text ?? d.messageText ?? (d.message && d.message.message) ?? '');
+  const mt = text.trim().match(/^!join\s+([A-Za-z0-9]{4})\b/i);
+  if (!mt) return;
+  const code = mt[1].toUpperCase();
+  const u = d.user || {};
+  const ytId = u.id || u.channelId || u.userId;
+  const ytName = u.name || u.displayName || u.login;
+  const pic = u.profileImageUrl || u.profileImage || u.avatar;
+  const uid = Object.keys(players).find((k) => players[k].code === code);
+  if (!uid) return logSb(`!join ${code} from ${ytName}: no player has that code`);
+  const taken = Object.keys(players).find((k) => k !== uid && players[k].ytId === ytId);
+  if (taken) return logSb(`${ytName} is already linked to ${nameOf(players[taken])}`);
+  L.update('players/' + uid, { ytId: ytId || 'unknown', ytName: ytName || players[uid].name, avatar: pic || null });
+  logSb(`Linked ${players[uid].name} → YouTube ${ytName}`);
+}
+</script>
+</body>
+</html>

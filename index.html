@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Least Games</title>
+<link rel="stylesheet" href="lg-style.css">
+<script src="config.js"></script>
+<style>
+  body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overscroll-behavior:none}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0008;border-bottom:1px solid var(--line)}
+  header .logo{font-size:24px}
+  header .me{margin-left:auto;display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+  main{flex:1;display:flex;flex-direction:column;padding:14px;gap:12px;max-width:560px;width:100%;margin:0 auto}
+  .big{font-size:22px;font-weight:800}
+  .center{text-align:center}
+  .timer{font:800 20px Inter;color:var(--gold)}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pick.sel{border-color:var(--cyan)!important;background:#06364a!important}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:14px;
+    background:var(--panel2);border:2px solid var(--line);font-weight:700;cursor:pointer;text-align:center;word-break:break-word}
+  .pick.self{border-style:dashed}
+  .banner{padding:12px 14px;border-radius:12px;font-weight:700}
+  .banner.warn{background:#3b3210;border:1px solid #806b1c}
+  .banner.out{background:#4a1620;border:1px solid #92303e}
+  .banner.safe{background:#123d28;border:1px solid #1f7a4f}
+  #towerWrap{position:relative;flex:1;min-height:60vh;border-radius:16px;overflow:hidden;background:linear-gradient(#0c3550,#070b16);touch-action:none;user-select:none;-webkit-user-select:none}
+  #towerCanvas{position:absolute;inset:0;width:100%;height:100%}
+  #towerHud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:10px 14px;font-weight:800;font-size:18px;pointer-events:none;text-shadow:0 2px 4px #000}
+  #towerMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:30px;pointer-events:none;padding:20px;text-shadow:0 3px 8px #000}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<header><img class="logoimg" src="logo-wide.png" style="height:40px;border-radius:7px" alt="Least Games"><div class="me" id="me"></div></header>
+<main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
+
+<script type="module">
+import * as L from './lg-core.js';
+const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
+
+const $main = document.getElementById('main');
+const $me = document.getElementById('me');
+let players = {}, state = {}, priv = null, myInput = null, uid = null, sacInputKey = null;
+let unsubInput = null, inputPath = null;
+
+await L.init('player');
+uid = L.LG.uid;
+
+L.on('players', (v) => { players = L.clean(v); render(); });
+L.on('state', (v) => { state = v || {}; watchInput(); render(); });
+L.on('private/' + uid, (v) => { priv = v; render(); });
+
+let presenceSet = false;
+function me() {
+  const p = players[uid];
+  if (p && !presenceSet && L.LG.mode === 'live') { presenceSet = true; L.onDisconnectSet('players/' + uid + '/online', false); L.set('players/' + uid + '/online', true); }
+  return p;
+}
+function game() { return state.game || null; }
+
+// Keep my own secret input for the current game/round in view.
+function watchInput() {
+  const g = game();
+  let key = null;
+  if (g && g.type === 'sacrifice') key = g.key;
+  if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
+  const path = key ? `inputs/${key}/${uid}` : null;
+  if (path === inputPath) return;
+  if (unsubInput) unsubInput();
+  inputPath = path; myInput = null; unsubInput = null;
+  if (path) unsubInput = L.on(path, (v) => { myInput = v; render(); });
+}
+
+/* ---------------- join ---------------- */
+async function join(name) {
+  name = name.trim().slice(0, 30);
+  if (!name) return;
+  await L.set('players/' + uid, { name, code: L.makeCode(), joinedAt: L.TS(), status: 'alive', online: true });
+}
+
+/* ---------------- render ---------------- */
+let lastView = '';
+function render() {
+  const p = me();
+  $me.innerHTML = p ? `${avatar(p, 28, uid)}<span>${esc(nameOf(p))}</span><span class="chip ${p.status}">${p.status === 'alive' ? 'IN' : 'JURY'}</span>` : '';
+  const g = game();
+  // the tower canvas must not be rebuilt while playing
+  const view = !p ? 'join' : (g && g.type === 'tower' && (g.status === 'playing') ? 'tower:' + g.key : 'other');
+  if (view.startsWith('tower:')) { if (lastView !== view) { lastView = view; renderTower(); } else updateTowerHud(); return; }
+  if (lastView.startsWith('tower:')) stopTower();
+  lastView = view;
+  if (!p) return renderJoin();
+  $main.innerHTML = topBanners(p) + body(p, g);
+  bind();
+}
+
+function topBanners(p) {
+  let h = '';
+  if (!p.ytId) h += `<div class="banner warn">Link your YouTube: type <span class="code">!join ${esc(p.code)}</span> once in the stream's YouTube chat so your profile pic shows and prizes reach you.</div>`;
+  if (p.status === 'out') h += `<div class="banner out">You're out${p.outIn ? ' (' + esc(p.outIn) + ')' : ''}. You're on the Jury now. Stick around!</div>`;
+  return h;
+}
+
+function renderJoin() {
+  if (state.joinOpen === false) { $main.innerHTML = `<div class="card center"><div class="big">Joining is closed</div><p class="dim">The game has already started.</p></div>`; return; }
+  $main.innerHTML = `
+    <div class="card">
+      <div class="big">Join the game</div>
+      <p class="dim">Enter your name exactly as it shows in YouTube chat.</p>
+      <input id="name" maxlength="30" placeholder="Your YouTube name" autocomplete="off">
+      <div style="height:10px"></div>
+      <button class="btn go" id="joinBtn" style="width:100%">Join</button>
+    </div>`;
+  const go = () => join(document.getElementById('name').value);
+  document.getElementById('joinBtn').onclick = go;
+  document.getElementById('name').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+function aliveUids() { return L.alive(players).sort(L.byJoin(players)); }
+
+function body(p, g) {
+  if (!g || state.phase === 'lobby') {
+    const n = Object.keys(players).length;
+    return `<div class="card center"><div class="big">You're in! 🎉</div>
+      <p class="dim">${n} player${n === 1 ? '' : 's'} joined. Hop in the Discord voice channel and wait for the first game.</p></div>`;
+  }
+  if (state.phase === 'over') return `<div class="card center"><div class="big">That's the show!</div><p class="dim">Thanks for playing Least Games.</p></div>`;
+  const info = GAMES[g.type] || { name: g.type, rules: '' };
+  const head = `<div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}</div><div class="timer" data-ends="${g.endsAt || ''}"></div></div>`;
+  if (g.status === 'intro') {
+    return head + `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(info.rules)}</p>
+      <p class="dim">${g.from} players in this game. ${g.cutTo} survive.</p></div>
+      <div class="center dim">Get ready. Ferb will start it soon.</div>`;
+  }
+  if (g.type === 'tower') return head + towerAfter(p, g);
+  if (g.type === 'sacrifice') return head + sacrificeView(p, g);
+  if (g.type === 'circle') return head + circleView(p, g);
+  return head;
+}
+
+/* ---------------- tower (results screens) ---------------- */
+function towerAfter(p, g) {
+  if (g.status !== 'results' && g.status !== 'done') return `<div class="card center">Waiting…</div>`;
+  const rk = g.ranking || [];
+  const i = rk.indexOf(uid);
+  if (i < 0) return `<div class="card center dim">You played as a ghost this round.</div>`;
+  const safe = i < g.cutTo;
+  return `<div class="banner ${safe ? 'safe' : 'out'} center big">${safe ? 'SAFE' : 'BELOW THE CUT'}</div>
+    <div class="card center">You finished #${i + 1} of ${rk.length}. Top ${g.cutTo} survive.</div>`;
+}
+
+/* ---------------- tower (live play) ---------------- */
+let tw = null, raf = 0;
+function renderTower() {
+  const g = game();
+  $main.innerHTML = topBanners(me()) + `
+    <div class="bar"><div class="title" style="font-size:26px">Tower Stack${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div>
+    <div id="towerWrap"><canvas id="towerCanvas"></canvas><div id="towerHud"><span id="hH">Height 0</span><span id="hT"></span></div><div id="towerMsg"></div></div>
+    <div class="center dim">Tap anywhere on the tower to drop the block.</div>`;
+  const wrap = document.getElementById('towerWrap');
+  const cv = document.getElementById('towerCanvas');
+  const rand = L.rng(g.seed || 1);
+  const offsets = Array.from({ length: 400 }, () => rand());
+  tw = { key: g.key, seed: g.seed, blocks: [[(TOWER.W - TOWER.baseW) / 2, TOWER.baseW]], dead: false, offsets, cur: null, last: performance.now(), cv, ctx: cv.getContext('2d') };
+  // restore after a reload
+  L.get(`live/${g.key}/${uid}`).then((v) => {
+    if (v && v.b && tw && tw.key === g.key) { tw.blocks = v.b; tw.dead = !!v.dead; newBlock(); }
+    else pushLive();
+  });
+  newBlock();
+  const tap = (e) => { e.preventDefault(); drop(); };
+  wrap.addEventListener('pointerdown', tap);
+  window.onkeydown = (e) => { if (e.code === 'Space') { e.preventDefault(); drop(); } };
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(loop);
+}
+function stopTower() { cancelAnimationFrame(raf); tw = null; window.onkeydown = null; }
+function level() { return tw.blocks.length; }
+function newBlock() {
+  const top = tw.blocks[tw.blocks.length - 1];
+  const w = top[1];
+  const lvl = level();
+  const range = TOWER.W - w;
+  tw.cur = { x: tw.offsets[lvl % 400] * range, w, dir: lvl % 2 ? 1 : -1 };
+}
+function playable() {
+  const g = game();
+  const t = L.now();
+  return g && g.status === 'playing' && t >= g.startedAt && t < g.endsAt && !tw.dead;
+}
+function drop() {
+  if (!tw || !playable()) return;
+  const top = tw.blocks[tw.blocks.length - 1];
+  let { x, w } = tw.cur;
+  if (Math.abs(x - top[0]) <= TOWER.perfect) x = top[0];
+  const left = Math.max(x, top[0]);
+  const right = Math.min(x + w, top[0] + top[1]);
+  const ow = right - left;
+  if (ow <= 1) { tw.dead = true; flash('TOWER FELL!'); }
+  else { tw.blocks.push([Math.round(left * 10) / 10, Math.round(ow * 10) / 10]); newBlock(); if (x === top[0]) flash('PERFECT!', 500); }
+  pushLive();
+}
+function pushLive() {
+  if (!tw) return;
+  L.set(`live/${tw.key}/${uid}`, { b: tw.blocks, h: tw.blocks.length - 1, dead: tw.dead, t: L.TS() });
+}
+let flashT = 0;
+function flash(msg, ms = 1600) { const m = document.getElementById('towerMsg'); if (!m) return; m.innerHTML = `<span class="title">${msg}</span>`; clearTimeout(flashT); flashT = setTimeout(() => { if (m) m.innerHTML = ''; }, ms); }
+function updateTowerHud() {}
+function loop(t) {
+  if (!tw) return;
+  const dt = Math.min(0.05, (t - tw.last) / 1000); tw.last = t;
+  const g = game();
+  const cv = tw.cv, ctx = tw.ctx;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = cv.clientWidth, ch = cv.clientHeight;
+  if (cv.width !== cw * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  const s = cw / TOWER.W, bh = TOWER.blockH * s;
+  const nowS = L.now();
+  if (playable()) {
+    const c = tw.cur; c.x += c.dir * TOWER.speed(level()) * dt;
+    const max = TOWER.W - c.w;
+    if (c.x > max) { c.x = max; c.dir = -1; } if (c.x < 0) { c.x = 0; c.dir = 1; }
+  }
+  const lv = tw.blocks.length;
+  const camLevels = Math.max(0, lv + 4 - Math.floor(ch / bh));
+  const yOf = (i) => ch - (i - camLevels + 1) * bh;
+  tw.blocks.forEach(([x, w], i) => {
+    if (yOf(i) > ch) return;
+    ctx.fillStyle = i === 0 ? '#555' : `hsl(${(i * 23) % 360} 80% 58%)`;
+    ctx.fillRect(x * s, yOf(i), w * s, bh - 2);
+  });
+  if (!tw.dead && g && g.status === 'playing' && nowS < g.endsAt) {
+    ctx.fillStyle = `hsl(${(lv * 23) % 360} 80% 58%)`;
+    ctx.globalAlpha = nowS < g.startedAt ? 0.35 : 1;
+    ctx.fillRect(tw.cur.x * s, yOf(lv), tw.cur.w * s, bh - 2);
+    ctx.globalAlpha = 1;
+  }
+  const hH = document.getElementById('hH');
+  if (hH) hH.textContent = 'Height ' + (lv - 1);
+  const m = document.getElementById('towerMsg');
+  if (g && m && !flashT) {}
+  if (g && nowS < g.startedAt && m) m.innerHTML = `<span class="title" style="font-size:70px">${Math.ceil((g.startedAt - nowS) / 1000)}</span>`;
+  else if (g && m && m.dataset.cd !== 'done' && nowS >= g.startedAt && nowS < g.startedAt + 900) { m.innerHTML = '<span class="title" style="font-size:60px">GO!</span>'; }
+  else if (g && m && nowS >= g.startedAt + 900 && nowS < g.startedAt + 1100 && !tw.dead) m.innerHTML = '';
+  if (g && nowS >= g.endsAt && m) m.innerHTML = `<span class="title">TIME!<br>Height ${lv - 1}</span>`;
+  else if (tw.dead && m && !m.innerHTML) m.innerHTML = `<span class="title">TOWER FELL<br>Height ${lv - 1}</span>`;
+  raf = requestAnimationFrame(loop);
+}
+
+/* ---------------- group sacrifice ---------------- */
+function myGroup(g) { return (g.groups || []).findIndex((gr) => gr.includes(uid)); }
+function sacrificeView(p, g) {
+  const gi = myGroup(g);
+  if (gi < 0) return `<div class="card center dim">You're watching this one from the Jury.</div>` + sacResultsAll(g);
+  const grp = g.groups[gi];
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    return `<div class="card"><div class="big">Group ${gi + 1}</div>
+      <p class="dim">Your group must send one player home. Tap someone to vote for them, or tap yourself to volunteer. You can change your pick until time runs out.</p>
+      <div class="pickgrid">${grp.map((u) => `<div class="pick ${pick === u ? 'sel' : ''} ${u === uid ? 'self' : ''}" data-pick="${u}">
+        ${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span>${u === uid ? '<span class="dim" style="font-size:12px">VOLUNTEER</span>' : ''}</div>`).join('')}</div>
+      <p class="center" style="margin-bottom:0">${pick ? (pick === uid ? '✋ You volunteered.' : 'Your vote: <b>' + esc(nameOf(players[pick])) + '</b>') : '<span class="dim">No pick yet</span>'}</p></div>`;
+  }
+  if (g.status === 'locked') return `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+  return sacResultsAll(g);
+}
+function sacResultsAll(g) {
+  const res = g.results || [];
+  const shown = g.revealed || 0;
+  if (!shown) return `<div class="card center dim">Results are coming…</div>`;
+  return `<div class="list">${res.slice(0, shown).map((r, i) => `<div class="card row">${avatar(players[r.out], 40, r.out)}<div><b>Group ${i + 1}:</b> ${esc(nameOf(players[r.out]))} goes home<div class="dim" style="font-size:13px">${esc(r.reason)}</div></div></div>`).join('')}</div>`;
+}
+
+/* ---------------- circle of trust ---------------- */
+function circleView(p, g) {
+  const others = aliveUids().filter((u) => u !== uid);
+  const isGiver = priv && priv.role === 'giver' && priv.round === g.roundKey;
+  const rcv = g.receiver;
+  const roundTag = `<div class="dim center">Round ${g.round || 1}</div>`;
+  if (g.status === 'giving') {
+    if (isGiver) {
+      const gave = myInput && myInput.give;
+      if (gave) return roundTag + `<div class="card center"><div class="big">📦 Box sent to ${esc(nameOf(players[gave]))}</div><p class="dim">Act natural. Nobody knows it was you.</p></div>`;
+      return roundTag + `<div class="card"><div class="big">🤫 You are the giver</div><p class="dim">Pick who gets the box. If they guess it was you, YOU go home. If they guess wrong, THEY go home.</p>
+        <div class="pickgrid">${others.map((u) => `<div class="pick" data-give="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+    }
+    return roundTag + `<div class="card center"><div class="big">🤫 Someone is choosing…</div><p class="dim">A secret giver is picking who gets the box.</p></div>`;
+  }
+  if (g.status === 'discuss' || g.status === 'guessing') {
+    if (rcv === uid && g.status === 'guessing') {
+      const guess = myInput && myInput.guess;
+      return roundTag + `<div class="card"><div class="big">📦 Who gave you the box?</div><p class="dim">Wrong guess and you go home. Right guess and they go home.</p>
+        <div class="pickgrid">${others.map((u) => `<div class="pick ${guess === u ? 'sel' : ''}" data-guess="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
+        <p class="center" style="margin-bottom:0">${guess ? 'Your guess: <b>' + esc(nameOf(players[guess])) + '</b> (you can change it until Ferb reveals)' : '<span class="dim">No guess yet</span>'}</p></div>`;
+    }
+    if (rcv === uid) return roundTag + `<div class="card center"><div class="big">📦 YOU got the box!</div><p class="dim">Talk it out. Guessing opens soon.</p></div>`;
+    const giverNote = isGiver ? '<p class="dim">(You gave it. Keep a straight face.)</p>' : '';
+    return roundTag + `<div class="card center">${avatar(players[rcv], 70, rcv)}<div class="big" style="margin-top:8px">${esc(nameOf(players[rcv]))} got the box</div>
+      <p class="dim">${g.status === 'guessing' ? 'They are making their guess…' : 'Discussion time.'}</p>${giverNote}</div>`;
+  }
+  if (g.status === 'reveal' && g.result) {
+    const r = g.result;
+    return roundTag + `<div class="card center"><div class="dim">The giver was</div><div class="row" style="justify-content:center;margin:8px 0">${avatar(players[r.giver], 54, r.giver)}<span class="big">${esc(nameOf(players[r.giver]))}</span></div>
+      <div class="dim">${esc(nameOf(players[r.receiver]))} guessed ${r.guess ? esc(nameOf(players[r.guess])) : 'nobody'}</div>
+      <div class="banner out" style="margin-top:12px">${esc(nameOf(players[r.out]))} goes home</div></div>`;
+  }
+  return roundTag + `<div class="card center dim">Next round coming up…</div>`;
+}
+
+/* ---------------- events + timers ---------------- */
+function bind() {
+  const g = game();
+  $main.querySelectorAll('[data-pick]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.pick, at: L.TS() }));
+  $main.querySelectorAll('[data-give]').forEach((el) => el.onclick = () => { if (confirm('Send the box to ' + el.textContent.trim() + '?')) L.set(`inputs/${g.roundKey}/${uid}`, { give: el.dataset.give, at: L.TS() }); });
+  $main.querySelectorAll('[data-guess]').forEach((el) => el.onclick = () => L.set(`inputs/${g.roundKey}/${uid}`, { guess: el.dataset.guess, at: L.TS() }));
+}
+setInterval(() => {
+  document.querySelectorAll('[data-ends]').forEach((el) => {
+    const e = Number(el.dataset.ends);
+    el.textContent = e ? '⏱ ' + fmtClock(e - L.now()) : '';
+  });
+}, 250);
+render();
+</script>
+</body>
+</html>
