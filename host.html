@@ -85,7 +85,7 @@ function renderLogin(err) {
 function start() {
   L.on('players', (v) => { players = L.clean(v); render(); botTick(); });
   L.on('state', (v) => { state = v || {}; watchGame(); render(); botTick(); });
-  L.on('plan', (v) => { plan = v; render(); });
+  L.on('plan', (v) => { plan = v || { step: 0 }; if (!Array.isArray(plan.items)) plan.items = plan.items ? Object.values(plan.items) : []; render(); });
   L.on('scores', (v) => { scores = v || {}; });
   L.on('lastSkill', (v) => { lastSkill = v; });
   L.on('hostonly', (v) => { hostonly = v || {}; render(); });
