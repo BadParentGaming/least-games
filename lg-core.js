@@ -193,6 +193,30 @@ export const GAMES = {
   circle: {
     name: 'Circle of Trust', kind: 'social',
     rules: 'One secret giver sends a box to another player. The player with the box must guess who gave it. Guess wrong and you go home. Guess right and the giver goes home.'
+  },
+  bridge: {
+    name: 'Glass Bridge', kind: 'skill', secs: 90,
+    rules: 'Cross the bridge one step at a time: tap LEFT or RIGHT. One glass panel in each pair is tempered, the other shatters. Everyone gets the same bridge. Fall and you wait 3 seconds, then start over from the beginning. Furthest step reached survives; ties go to whoever got there first.'
+  },
+  whack: {
+    name: 'Whack-a-Parent', kind: 'skill', secs: 60,
+    rules: 'Parents pop up out of the holes. Tap them before they duck back down: +10 each, +30 for a golden one. Tap a BOMB and lose 20. Everyone gets the exact same pop-ups. Highest score survives.'
+  },
+  steady: {
+    name: 'Steady Hand', kind: 'skill', secs: 90,
+    rules: 'Your dot rides up a winding tunnel that keeps speeding up and getting narrower. Drag anywhere on the screen to steer it left and right. Touch a wall and your run is over. Everyone gets the same tunnel. Furthest distance survives.'
+  },
+  lifeboat: {
+    name: 'Lifeboat', kind: 'social',
+    rules: 'You are split into lifeboats, and every boat has one seat too few. Everyone secretly bids cult coins for a seat. The lowest bidder in each boat goes home. Survivors really pay what they bid. Ties: the lower score from the last skill game goes.'
+  },
+  poison: {
+    name: 'Poison Cup', kind: 'social',
+    rules: 'Head-to-head pairs, three cups. One player secretly poisons a cup, the other picks one to drink, then you swap. If one of you drinks poison and the other does not, the poisoned player goes home. Both safe or both poisoned? Go again. Exactly half of you go home.'
+  },
+  ticket: {
+    name: 'Golden Ticket', kind: 'social',
+    rules: 'One player secretly holds the Golden Ticket, and only they know it. Everyone votes for someone to send home. The most-voted players go, but the ticket holder cannot be voted out: if it is them, the next most-voted player goes instead.'
   }
 };
 
@@ -214,6 +238,9 @@ export function groupSizes(n) {
   return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0));
 }
 
+// Games where the host picks how many go home (the plan's cut number).
+export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket'];
+
 // Fill in the cut line for every game so the night lands on `final` players.
 // Skill games share the big cuts; Group Sacrifice cuts one per group; Circle of Trust one per round.
 export function autoPlan(lineup, N, final = 2) {
@@ -225,10 +252,11 @@ export function autoPlan(lineup, N, final = 2) {
       if (i in force) c = force[i];
       else if (it.type === 'sacrifice') c = n >= 4 ? groupSizes(n).length : 0;
       else if (it.type === 'circle') c = it.rounds;
-      else if (it.type === 'train' || it.type === 'allegiance' || it.type === 'vote') c = it.cut || 2;
-      else if (it.type === 'marbles') c = Math.floor(n / 2);
+      else if (CUT_GAMES.includes(it.type)) c = it.cut || 2;
+      else if (it.type === 'marbles' || it.type === 'poison') c = Math.floor(n / 2);
       else if (it.type === 'buyout' || it.type === 'finale') c = 0;
       else c = Math.round(n * f);
+      if (it.type === 'lifeboat') c = Math.min(c, Math.floor(n / 2)); // every boat needs at least 2 players
       c = Math.max(0, Math.min(c, n - final));
       cuts.push(c); n -= c;
     });
@@ -251,7 +279,7 @@ export function autoPlan(lineup, N, final = 2) {
   items.forEach((it, i) => {
     it.from = n; it.cutTo = n - res.cuts[i]; n = it.cutTo;
     if (it.type === 'circle') it.rounds = Math.max(1, res.cuts[i]);
-    if (it.type === 'train' || it.type === 'allegiance' || it.type === 'vote') it.cut = res.cuts[i];
+    if (CUT_GAMES.includes(it.type)) it.cut = res.cuts[i];
   });
   return { items, end: n };
 }
