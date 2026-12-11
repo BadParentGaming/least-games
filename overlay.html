@@ -426,7 +426,7 @@ function drawFinale() {
     const r = g.result || {};
     const who = (u) => `<small style="color:var(--dim);margin:0 0 8px">${nm(u).toUpperCase()} GETS</small>`;
     mid = `<div class="fchoice"><div class="opt pick open">${who(g.holder)}📦<br>${bt(r.holderGets)}</div><div class="or">&nbsp;</div><div class="opt pick open">${who(g.decider)}📦<br>${bt(r.deciderGets)}</div></div>`;
-    msg = `${nm(g.decider)} ${g.pick === 'steal' ? '<span style="color:var(--gold)">STOLE THE BOX!</span>' : 'took <span style="color:var(--gold)">THE OTHER BOX</span>.'}` + (g.juryWinner ? `<br>Jury Jackpot (100,000,000): <span style="color:var(--gold)">${nm(g.juryWinner)}</span>` : '');
+    msg = `${nm(g.decider)} ${g.pick === 'steal' ? '<span style="color:var(--gold)">STOLE THE BOX!</span>' : 'took <span style="color:var(--gold)">THE OTHER BOX</span>.'}` + (g.juryWinner ? `<br>Jury Jackpot (${fmtC(g.juryAmount ?? state.juryPrize ?? 100000000)}): <span style="color:var(--gold)">${nm(g.juryWinner)}</span>` : '');
   }
   const sc = (u) => g.status === 'playing' && live[u] ? `<div class="fs">${live[u].s || 0} pts</div>` : role(u);
   box.innerHTML = `<div class="frow">${card(left, sc(left))}${mid}${card(right, sc(right))}</div><div class="fmsg">${msg}</div>`;
