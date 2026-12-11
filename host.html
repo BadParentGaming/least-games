@@ -478,7 +478,7 @@ function finaleCtl(g) {
       <div>${pName(g.holder)} gets: <b>${boxTxt(r.holderGets || {})}</b></div>
       <div>${pName(g.decider)} gets: <b>${boxTxt(r.deciderGets || {})}</b></div>
       <p class="dim" style="font-size:12px">Coin prizes were added to the payouts card.</p>
-      ${g.juryWinner ? `<p>Jury Jackpot: <b>${pName(g.juryWinner)}</b></p>` : top ? `<div class="btns"><button class="btn go" data-act="finJury">Award the Jury Jackpot to ${pName(top.uid)}</button></div>` : '<p class="dim">No Jury points yet.</p>'}
+      ${g.juryWinner ? `<p>Jury Jackpot: <b>${pName(g.juryWinner)}</b></p>` : top ? `<div class="btns"><button class="btn go" data-act="finJury">Award the Jury Jackpot (${fmtCoins(juryPrize())}) to ${pName(top.uid)}</button></div>` : '<p class="dim">No Jury points yet.</p>'}
       <div class="btns"><button class="btn red" data-act="finEnd">End the show</button></div>`;
   }
   return '';
@@ -510,11 +510,13 @@ async function finaleOpen() {
 function juryLeaders() { const j = state.jury || {}; return Object.keys(j).filter((u) => players[u]).map((u) => ({ uid: u, pts: j[u] })).sort((a, b) => b.pts - a.pts); }
 
 /* ---------------- jury / box / payouts cards ---------------- */
+const juryPrize = () => (state.juryPrize != null && !isNaN(Number(state.juryPrize)) ? Number(state.juryPrize) : 100000000);
 function juryCard() {
   const lead = juryLeaders();
   const g = state.game;
   const preds = Object.keys(juryInputs).length;
-  return `<div class="card"><h3>Jury Jackpot (100,000,000)</h3>
+  return `<div class="card"><h3>Jury Jackpot (${fmtCoins(juryPrize())})</h3>
+    <div class="row">Prize <input class="sm" style="width:150px" type="number" min="0" step="1000000" data-ui="juryPrizeIn" value="${ui.juryPrizeIn ?? juryPrize()}"><button class="btn mini" data-act="juryPrizeSet">Set</button></div>
     ${g && g.status !== 'done' && juryKey ? `<p class="dim" style="margin-top:0">${preds} jury prediction${preds === 1 ? '' : 's'} for this game.</p>` : ''}
     ${lead.slice(0, 8).map((r, i) => `<div class="row">${i + 1}. ${avatar(players[r.uid], 20, r.uid)} <span class="grow">${pName(r.uid)}</span><b>${r.pts}</b></div>`).join('') || '<p class="dim">Eliminated players earn points by playing skill games as ghosts and by predicting who goes home next.</p>'}</div>`;
 }
@@ -721,7 +723,8 @@ async function act(a, el) {
       finTimer = setTimeout(finaleOpen, 1800); break;
     }
     case 'finOpen': return finaleOpen();
-    case 'finJury': { const top = juryLeaders()[0]; if (!top) return; await L.update('', payoutUpd(top.uid, 100000000, 'Jury Jackpot')); G({ juryWinner: top.uid }); break; }
+    case 'finJury': { const top = juryLeaders()[0]; if (!top) return; const amt = juryPrize(); if (amt > 0) await L.update('', payoutUpd(top.uid, amt, 'Jury Jackpot')); G({ juryWinner: top.uid, juryAmount: amt }); break; }
+    case 'juryPrizeSet': { const v = Math.max(0, Math.round(Number(ui.juryPrizeIn))); if (isNaN(v)) return; await L.update('state', { juryPrize: v }); break; }
     case 'finEnd': L.update('state', { phase: 'over' }); break;
     case 'boxSeal': {
       const mk = (l, c) => ({ label: (ui[l] || '').trim() || 'Nothing. An empty box.', coins: Number(ui[c] || 0) });
@@ -741,7 +744,7 @@ async function act(a, el) {
     case 'sndTestWin': if (!sbDo('Least Games - Winner Sound')) alert('Connect Streamer.bot first (and tick Play sounds).'); break;
     case 'resetGame':
       if (!confirm('Start a brand-new game? This removes every player, score and result.')) return;
-      await L.set('', { hostonly: { joinPass: newJoinPass() }, state: { phase: 'lobby', joinOpen: true }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
+      await L.set('', { hostonly: { joinPass: newJoinPass() }, state: { phase: 'lobby', joinOpen: true, juryPrize: state.juryPrize ?? null }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
       break;
     case 'logout': await L.hostLogout(); location.reload(); break;
   }
