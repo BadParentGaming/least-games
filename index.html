@@ -437,23 +437,36 @@ function buyoutView(p, g) {
 /* ---------------- finale ---------------- */
 function finaleView(p, g) {
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const bt = (x) => x ? `${esc(x.label)}${x.coins ? `<br><small>${fmt(x.coins)} coins</small>` : ''}` : '';
   const f = g.finalists || [];
-  const iam = f.includes(uid);
-  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.finale.rules)}</p></div><div class="card center"><b>${f.map((u) => esc(nameOf(players[u]))).join(' vs ')}</b></div>`;
+  const nm = (u) => esc(nameOf(players[u]));
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.finale.rules)}</p></div><div class="card center"><b>${f.map(nm).join(' vs ')}</b></div>`;
   if (g.status === 'playing') return `<div class="card center">The showdown is on…</div>`;
-  if (g.status === 'offer' || g.status === 'locked') {
-    if (g.chooser === uid) {
-      const c = myInput && myInput.choice;
-      return `<div class="card center"><div class="big">You won the showdown. Choose.</div>
-        ${g.sweet ? `<p>Ferb will add <b>${fmt(g.sweet)}</b> coins if you take the box.</p>` : ''}
-        <button class="btn ${c === 'prize' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="prize">💰 500,000,000 COINS</button>
-        <button class="btn ${c === 'box' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="box">📦 THE MYSTERY BOX</button>
-        <p class="dim">${c ? 'Locked in: ' + (c === 'box' ? 'THE BOX' : 'THE 500M') + '. You can still change it until Ferb reveals.' : 'The other finalist gets whatever you leave.'}</p></div>`;
+  if (g.status === 'talk') {
+    if (g.holder === uid) {
+      const mine = priv && priv.finKey === g.key ? priv.finBox : null;
+      return `<div class="card center"><div class="big">You won the showdown. You hold the box.</div>
+        <div class="dim" style="margin-top:8px">ONLY YOU CAN SEE THIS. INSIDE YOUR BOX:</div>
+        <div class="title" style="font-size:32px;color:var(--cyan);margin:8px 0">📦 ${mine ? bt(mine) : '…'}</div>
+        <p class="dim">${nm(g.decider)} can steal your box or take the other one. Tell them whatever you like. The truth is optional.</p></div>`;
     }
-    return `<div class="card center"><div class="big">${esc(nameOf(players[g.chooser]))} is choosing…</div><p class="dim">${iam ? 'You get whatever they leave.' : ''}</p></div>`;
+    if (g.decider === uid) {
+      const c = myInput && myInput.choice;
+      return `<div class="card center"><div class="big">Steal it, or take the other box?</div>
+        <p class="dim">${nm(g.holder)} knows what's in their box. You don't. Talk to them, then decide.</p>
+        <button class="btn ${c === 'steal' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="steal">🫳 STEAL ${nm(g.holder).toUpperCase()}'S BOX</button>
+        <button class="btn ${c === 'other' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="other">📦 TAKE THE OTHER BOX</button>
+        <p class="dim">${c ? 'Locked in: ' + (c === 'steal' ? 'STEAL' : 'THE OTHER BOX') + '. You can change it until Ferb reveals.' : 'Whatever you leave goes to ' + nm(g.holder) + '.'}</p></div>`;
+    }
+    return `<div class="card center"><div class="big">${nm(g.decider)} is deciding…</div><p class="dim">Steal ${nm(g.holder)}'s box, or take the other one?</p></div>`;
   }
-  if (g.status === 'chosen') return `<div class="card center"><div class="big">${esc(nameOf(players[g.chooser]))} took ${g.choice === 'box' ? 'THE BOX' : 'THE 500,000,000'}</div><p class="dim">Time to open the box…</p></div>`;
-  if (g.status === 'opened') return `<div class="card center"><div class="dim">THE BOX HELD</div><div class="title" style="font-size:36px;color:var(--cyan)">${esc(g.box.label)}</div><p>${fmt(g.box.coins)} coins</p></div>`;
+  if (g.status === 'drumroll') return `<div class="card center"><div class="title" style="font-size:40px">📦 WHAT'S IN THE BOX?!</div></div>`;
+  if (g.status === 'opened') {
+    const r = g.result || {};
+    return `<div class="card center"><div class="big">${nm(g.decider)} ${g.pick === 'steal' ? 'STOLE the box!' : 'took the other box.'}</div></div>
+      <div class="card center"><div class="dim">${nm(g.holder)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${bt(r.holderGets)}</div></div>
+      <div class="card center"><div class="dim">${nm(g.decider)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${bt(r.deciderGets)}</div></div>`;
+  }
   return '';
 }
 
