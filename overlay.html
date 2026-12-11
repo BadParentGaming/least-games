@@ -151,6 +151,9 @@
 
 <script type="module">
 import * as L from './lg-core.js?v=6';
+import SFX_BOX from './sfx-box.js?v=7';
+const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
+let drumPlayed = '';
 import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=6';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
@@ -405,15 +408,28 @@ function drawBuyout() {
 function drawFinale() {
   const g = state.game; const box = $('fin'); if (!box || !g) return;
   const f = g.finalists || [];
-  const card = (u, extra = '') => `<div class="fcard ${g.chooser === u && g.status !== 'playing' ? 'chooser' : ''}">${avatar(players[u], 150, u)}<div class="fn">${esc(nameOf(players[u]))}</div>${extra}</div>`;
-  let mid = '', msg = '';
-  if (g.status === 'intro') { mid = `<div class="fvs">VS</div>`; msg = esc(GAMES.finale.rules) + (state.boxSealedAt ? `<br><span style="color:var(--dim);font-size:24px">The box was sealed at ${new Date(state.boxSealedAt).toLocaleTimeString()}</span>` : ''); }
-  else if (g.status === 'playing') { mid = `<div class="fvs">⏱️</div>`; msg = 'SHOWDOWN: one round of Clock Out. Closest wins the choice.'; }
-  else if (g.status === 'offer' || g.status === 'locked') { mid = `<div class="fchoice"><div class="opt">💰<br>500,000,000</div><div class="or">OR</div><div class="opt">📦<br>THE BOX${g.sweet ? `<small>+${fmtC(g.sweet)}</small>` : ''}</div></div>`; msg = g.status === 'locked' ? `<span style="color:var(--gold)">${esc(nameOf(players[g.chooser]))}</span> has locked in a choice…` : `<span style="color:var(--gold)">${esc(nameOf(players[g.chooser]))}</span> won the showdown and must choose.`; }
-  else if (g.status === 'chosen') { mid = `<div class="fchoice"><div class="opt pick">${g.choice === 'box' ? '📦<br>THE BOX' : '💰<br>500,000,000'}</div></div>`; msg = `${esc(nameOf(players[g.chooser]))} took ${g.choice === 'box' ? 'THE BOX' : 'THE 500 MILLION'}`; }
-  else if (g.status === 'opened') { mid = `<div class="fchoice"><div class="opt pick open">📦<br>${esc(g.box.label)}<small>${fmtC(g.box.coins)} coins</small></div></div>`; msg = g.juryWinner ? `Jury Jackpot (100,000,000): <span style="color:var(--gold)">${esc(nameOf(players[g.juryWinner]))}</span>` : 'THE BOX HELD…'; }
-  const sc = (u) => g.status === 'playing' && live[u] ? `<div class="fs">${live[u].s || 0} pts</div>` : '';
-  box.innerHTML = `<div class="frow">${card(f[0], sc(f[0]))}${mid}${card(f[1], sc(f[1]))}</div><div class="fmsg">${msg}</div>`;
+  const nm = (u) => esc(nameOf(players[u]));
+  const bt = (x) => x ? `${esc(x.label)}${x.coins ? `<small>${fmtC(x.coins)} coins</small>` : ''}` : '';
+  const role = (u) => g.status === 'playing' || g.status === 'intro' ? '' : u === g.holder ? '<div class="fs">📦 HOLDS THE BOX</div>' : '<div class="fs">🤔 DECIDES</div>';
+  const card = (u, extra = '') => `<div class="fcard ${g.holder === u && g.status !== 'playing' ? 'chooser' : ''}">${avatar(players[u], 150, u)}<div class="fn">${nm(u)}</div>${extra}</div>`;
+  let mid = '', msg = '', left = f[0], right = f[1];
+  if (g.holder && g.status !== 'playing' && g.status !== 'intro') { left = g.holder; right = g.decider; }
+  if (g.status === 'intro') { mid = `<div class="fvs">VS</div>`; msg = esc(GAMES.finale.rules) + (state.boxSealedAt ? `<br><span style="color:var(--dim);font-size:24px">The boxes were sealed at ${new Date(state.boxSealedAt).toLocaleTimeString()}</span>` : ''); }
+  else if (g.status === 'playing') { mid = `<div class="fvs">⏱️</div>`; msg = 'SHOWDOWN: one round of Clock Out. The winner holds the box.'; }
+  else if (g.status === 'talk') { mid = `<div class="fchoice"><div class="opt">📦<br>${nm(g.holder).toUpperCase()}'S BOX<small>only they know</small></div><div class="or">OR</div><div class="opt">📦<br>THE OTHER BOX<small>nobody knows</small></div></div>`; msg = g.decided ? `<span style="color:var(--gold)">${nm(g.decider)}</span> has locked in a decision…` : `<span style="color:var(--gold)">${nm(g.decider)}</span>: steal ${nm(g.holder)}'s box, or take the other one?`; }
+  else if (g.status === 'drumroll') {
+    mid = `<div class="fchoice"><div class="opt pick">📦<br>WHAT'S IN<br>THE BOX?!</div></div>`; msg = '';
+    const k = g.key + ':' + g.drumAt;
+    if (drumPlayed !== k && L.now() - (g.drumAt || 0) < 5000) { drumPlayed = k; try { boxSound.currentTime = 0; boxSound.play().catch(() => {}); } catch (e) {} }
+  }
+  else if (g.status === 'opened') {
+    const r = g.result || {};
+    const who = (u) => `<small style="color:var(--dim);margin:0 0 8px">${nm(u).toUpperCase()} GETS</small>`;
+    mid = `<div class="fchoice"><div class="opt pick open">${who(g.holder)}📦<br>${bt(r.holderGets)}</div><div class="or">&nbsp;</div><div class="opt pick open">${who(g.decider)}📦<br>${bt(r.deciderGets)}</div></div>`;
+    msg = `${nm(g.decider)} ${g.pick === 'steal' ? '<span style="color:var(--gold)">STOLE THE BOX!</span>' : 'took <span style="color:var(--gold)">THE OTHER BOX</span>.'}` + (g.juryWinner ? `<br>Jury Jackpot (100,000,000): <span style="color:var(--gold)">${nm(g.juryWinner)}</span>` : '');
+  }
+  const sc = (u) => g.status === 'playing' && live[u] ? `<div class="fs">${live[u].s || 0} pts</div>` : role(u);
+  box.innerHTML = `<div class="frow">${card(left, sc(left))}${mid}${card(right, sc(right))}</div><div class="fmsg">${msg}</div>`;
 }
 
 /* ---------------- groups ---------------- */
