@@ -158,6 +158,12 @@ function gameCard() {
       const fin = !finaleDone ? `<div class="btns"><button class="btn go" data-act="addFinale"${two ? '' : ' disabled'}>Set up the finale: What's in the Box</button></div>${two ? '' : `<p class="dim" style="font-size:12px">The finale needs exactly 2 players left. Eliminate or revive players in the Players card until 2 remain.</p>`}` : '';
       return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${finaleDone ? 'Plan finished' : 'Time for the finale'}</div><p class="dim">${aliveUids().length} players left.</p>${fin}<div class="btns"><button class="btn red" data-act="endShow">End the show</button></div></div>`;
     }
+    const mm = planMismatch();
+    if (mm) return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${step + 1}. ${esc(GAMES[next.type].name)}</div>
+      <div class="secret" style="border-color:var(--red)"><b class="tag" style="color:var(--red)">PLAYER COUNT DOESN'T MATCH</b>
+      <div>${mm}</div></div>
+      <div class="btns"><button class="btn go" data-act="planAuto">Re-plan from ${aliveUids().length} players</button></div>
+      <p class="dim" style="font-size:12px;margin-bottom:0">Re-planning resets the cut numbers for every game not played yet so the night still ends with 2. Or fix the numbers yourself in the Round plan card.</p></div>`;
     return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${step + 1}. ${esc(GAMES[next.type].name)}</div>
       <p class="dim">${aliveUids().length} players → ${next.cutTo ?? '?'} survive${next.type === 'circle' ? ` (${next.rounds || 1} rounds)` : ''}</p>
       <div class="btns"><button class="btn go" data-act="loadGame">Load ${esc(GAMES[next.type].name)}</button></div>
@@ -542,7 +548,7 @@ function planCard() {
     <div class="it ${i === cur ? 'cur' : ''} ${i < step && i !== cur ? 'done' : ''}">
       <b>${i + 1}</b>
       <select data-plantype="${i}" ${i < step ? 'disabled' : ''}>${Object.keys(GAMES).map((k) => `<option value="${k}" ${k === it.type ? 'selected' : ''}>${GAMES[k].name}</option>`).join('')}</select>
-      <span class="dim grow">${it.from ?? '?'} →</span>
+      <span class="dim grow" ${i === step && (!state.game || state.game.status === 'done') && planMismatch() ? 'style="color:var(--red);font-weight:700" title="Doesn\'t match the players still in"' : ''}>${it.from ?? '?'} →</span>
       <input type="number" data-plancut="${i}" value="${it.cutTo ?? ''}" ${i < step ? 'disabled' : ''}>
       ${i >= step ? `<button class="btn mini" data-planup="${i}">↑</button><button class="btn mini" data-plandel="${i}">✕</button>` : ''}
     </div>`).join('')}</div>
@@ -588,7 +594,7 @@ function bind() {
   app.querySelectorAll('[data-kick]').forEach((el) => el.onclick = () => { if (confirm('Remove ' + nameOf(players[el.dataset.kick]) + ' from the game?')) L.remove('players/' + el.dataset.kick); });
   app.querySelectorAll('[data-link]').forEach((el) => el.onclick = () => L.update('players/' + el.dataset.link, { ytId: 'manual:' + el.dataset.link }));
   app.querySelectorAll('[data-plantype]').forEach((el) => el.onchange = () => { const it = plan.items[+el.dataset.plantype]; it.type = el.value; if (el.value === 'circle') it.rounds = it.rounds || 2; savePlan(); });
-  app.querySelectorAll('[data-plancut]').forEach((el) => el.onchange = () => { plan.items[+el.dataset.plancut].cutTo = Number(el.value); savePlan(); });
+  app.querySelectorAll('[data-plancut]').forEach((el) => el.onchange = () => { const i = +el.dataset.plancut; plan.items[i].cutTo = Number(el.value); for (let k = i + 1; k < plan.items.length; k++) { const prevIt = plan.items[k - 1]; plan.items[k].from = prevIt.type === 'buyout' ? prevIt.from : prevIt.cutTo; } savePlan(); });
   app.querySelectorAll('[data-planup]').forEach((el) => el.onclick = () => { const i = +el.dataset.planup; if (i <= (plan.step || 0)) return; [plan.items[i - 1], plan.items[i]] = [plan.items[i], plan.items[i - 1]]; savePlan(); });
   app.querySelectorAll('[data-plandel]').forEach((el) => el.onclick = () => { plan.items.splice(+el.dataset.plandel, 1); savePlan(); });
 }
@@ -745,9 +751,22 @@ function makeGroups() {
   return out;
 }
 
+// The next game in the plan must expect exactly the players who are still in.
+function planMismatch() {
+  const step = (plan && plan.step) || 0;
+  const it = plan && plan.items && plan.items[step];
+  if (!it) return '';
+  const n = aliveUids().length;
+  if (it.type === 'finale') return n === 2 ? '' : `The finale needs exactly 2 players. ${n} are still in.`;
+  if (it.from == null) return `This game hasn't been planned yet. ${n} players are still in.`;
+  if (it.from !== n) return `The plan expects <b>${it.from}</b> players for this game, but <b>${n}</b> are still in.`;
+  if (it.type !== 'buyout' && it.cutTo != null && (it.cutTo < 1 || it.cutTo > n)) return `The plan keeps ${it.cutTo} of ${n} players, which isn't possible.`;
+  return '';
+}
 async function loadGame() {
   const step = plan.step || 0;
   const it = plan.items[step];
+  if (planMismatch()) return render();
   const n = aliveUids().length;
   let cutTo = Math.min(it.cutTo ?? n - 1, n - 1);
   if (it.type === 'sacrifice') cutTo = n - L.groupSizes(n).length;
