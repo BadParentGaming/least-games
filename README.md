@@ -31,7 +31,11 @@ Demo mode only works inside one browser. Real players on their phones need Step 
 
 ---
 
-## Step 2: Firebase, the live link between phones (about 15 minutes, free)
+## Step 2: Firebase, the live link between phones (DONE)
+
+This is already set up for the `least-games` project. `config.js` and `database.rules.json` in this zip already contain your settings. The steps below are kept for reference only.
+
+### Reference
 
 If any screen doesn't match these steps, tell me what you see and I'll adjust them.
 

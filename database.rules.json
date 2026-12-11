@@ -1,8 +1,8 @@
 {
   "rules": {
     "lg": {
-      ".read": "auth != null && auth.uid === 'PASTE_HOST_UID_HERE'",
-      ".write": "auth != null && auth.uid === 'PASTE_HOST_UID_HERE'",
+      ".read": "auth != null && auth.uid === '3TF5FGxXsgSVosWm6Q1f3FPrUvG2'",
+      ".write": "auth != null && auth.uid === '3TF5FGxXsgSVosWm6Q1f3FPrUvG2'",
 
       "state":     { ".read": "auth != null" },
       "plan":      { ".read": "auth != null" },
