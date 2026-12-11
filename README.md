@@ -7,7 +7,14 @@ Version 1 has four pages:
 - **overlay.html**: the stream overlay during games, used as an OBS browser source, 1920×1080
 - **intermission.html**: the between-games screen with big cams and the story so far
 
-The games are **Tower Stack**, **Group Sacrifice** and **Circle of Trust**, plus the round planner and `!join` linking through Streamer.bot.
+The games are:
+
+- **Opener:** The Buyout
+- **Skill games:** Tower Stack, Red Light Green Light, Snake, Dalgona, Memory Tiles and Clock Out
+- **Social games:** Group Sacrifice, Marbles, Allegiance Chain, The Train, Elimination Vote and Circle of Trust
+- **Finale:** What's in the Box
+
+It also includes the Jury Jackpot, coin payouts, the round planner and `!join` linking through Streamer.bot.
 
 The overlay never shows secrets: no votes before the reveal, no Circle of Trust giver and no box contents. Secrets only show in the host panel.
 
@@ -125,12 +132,66 @@ Eliminated players stay on their phones as the Jury. They play Tower Stack as gh
 
 ---
 
-## What's not in version 1 yet
+## Version 2 games: host notes
 
-- The other skill games: Red Light, Snake, Dalgona, Memory Tiles, Clock Out, Marbles
-- The other social games: Allegiance Chain, The Train, Elimination Vote, Buyout
-- The Jury Jackpot and the What's in the Box finale
-- Coin payouts through Streamer.bot. Fix the coin cap (`int` → `long`) before adding these.
+- **Skill games** (Red Light, Snake, Dalgona, Memory Tiles) work exactly like Tower Stack: **Load → Start → watch the live ranking → Eliminate**. Each has its own default length, which you can change before starting.
+- **Allegiance Chain:**
+  1. Pick the first saver. The suggestion is the top scorer from the last skill game.
+  2. Click **Start the chain**.
+  3. Each saver picks on their phone, and the overlay updates live.
+  4. If a saver stalls for 30 seconds, the highest scorer left is saved for them. Use **Pick for them now** to skip the wait.
+- **The Train:**
+  1. Pick the captain and click **Start**.
+  2. The captain picks riders on their phone. You see the picks in the secret box.
+  3. Reveal the riders one at a time, then click **Eliminate**.
+  - If the captain sends the train in time, a 50M coin bonus is recorded for the payout system that comes later.
+
+## Version 3: the full show
+
+**Full-night lineup.** In the Round plan card, click **Full-night lineup**. It loads all 14 games:
+
+Buyout → Tower Stack → Red Light → Group Sacrifice → Snake → Clock Out → The Train → Dalgona → Marbles → Allegiance Chain → Memory Tiles → Elimination Vote → Circle of Trust → What's in the Box.
+
+That's about 4 hours. Remove games with ✕ for a shorter night, then click **Auto-plan**.
+
+**The Buyout (opener):**
+1. Click **Open the Buyout**. Players tap "Take the money and leave."
+2. When it closes, click **Send them home + record payouts**. Their shares of the pot are recorded.
+3. Click **Auto-plan** again so the cut lines fit the new player count.
+
+**Clock Out:** a skill game with three rounds that alternate between HOLD and COUNT. Highest total survives. Same buttons as the other skill games.
+
+**Marbles:** players are paired off, and anyone left over gets a bye (the top scorer). Pairs play at their own pace on their phones. When time runs out, whoever has more marbles wins. Exactly half the paired players go home.
+
+**Elimination Vote:**
+1. Click **Start voting**. Only you can see the live tally.
+2. Voting locks by itself when time runs out.
+3. Click **Reveal the votes**, then **Eliminate**.
+
+**Jury Jackpot (100,000,000):** eliminated players earn points two ways:
+- **Ghost play:** they keep playing skill games. Top ghost +100, then 70, 50, 35…
+- **Predictions:** they pick who goes home in each game. A correct pick is +100.
+
+The leaders show on the intermission screen. You award the jackpot at the end of the finale.
+
+**What's in the Box finale:**
+1. **Before the show:** fill in the **Mystery box** card (what's inside and its coin value) and click **Seal the box**. Only you can see it. The overlay shows the time it was sealed.
+2. When exactly 2 players are left, load the finale and click **Start the showdown**. It's one Clock Out round, and the winner chooses.
+3. Optional: offer a sweetener to take the box.
+4. Click **Reveal their choice**, then **Open the box**. Payouts are recorded automatically.
+5. Click **Award the Jury Jackpot**, then **End the show**.
+
+## Paying coins through Streamer.bot
+
+Every prize lands in the **Coin payouts** card: Buyout shares, the Train captain's bonus, the finale and the Jury Jackpot. To pay them automatically:
+
+1. In Streamer.bot, create an action named exactly **`Least Games - Pay`**. Give it one **Core → C# → Execute C# Code** sub-action, paste in `streamerbot/Least Games - Pay.cs` from this zip, then click **Compile** and **Save**. It needs no trigger.
+2. In the host panel, connect Streamer.bot (Streamer.bot card).
+3. Click **Pay N via Streamer.bot**. Each winner's coins are added and announced in chat.
+
+Notes:
+- Players who weren't linked with `!join`, and test bots, are marked ⚠ and can't be paid automatically. Pay those by hand, then click **Mark all paid**.
+- **Before paying out big prizes:** your other coin actions still store coins as `int`, which caps balances at about 2.1 billion. The Pay action uses `long`, but switch your other coin actions to `long` too.
 
 ## Known limits
 

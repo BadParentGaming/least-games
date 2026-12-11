@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Least Games – Overlay</title>
-<link rel="stylesheet" href="lg-style.css">
-<script src="config.js"></script>
+<link rel="stylesheet" href="lg-style.css?v=6">
+<script src="config.js?v=6"></script>
 <style>
   html,body{width:1920px;height:1080px;overflow:hidden;background:transparent}
   #top{position:absolute;left:40px;right:40px;top:28px;height:130px;display:flex;align-items:flex-start;gap:30px}
@@ -40,6 +40,69 @@
   .tw .h{font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
   .tw .rk{position:absolute;top:6px;left:8px;font:400 34px 'Luckiest Guy',Impact;text-shadow:0 2px 4px #000}
   .tw .boom{position:absolute;top:6px;right:8px;font-size:30px}
+  /* red light track */
+  #track{position:absolute;inset:0;display:flex;gap:20px}
+  .doll{width:220px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:background .15s;flex:none}
+  .dollhead{font-size:110px}.dollword{font:400 46px 'Luckiest Guy',Impact;color:#fff;text-shadow:0 4px 0 #0006}
+  .lanes{flex:1;display:flex;flex-direction:column;justify-content:center;gap:2px}
+  .ln{display:flex;align-items:center;gap:10px;background:#0007;border-radius:10px;padding:0 10px;border:2px solid transparent}
+  .ln.danger{border-color:var(--red)}
+  .lnname{width:200px;display:flex;align-items:center;gap:8px;font:700 16px Inter;overflow:hidden;white-space:nowrap;flex:none}
+  .lnrun{position:relative;flex:1;height:60%;background:#ffffff10;border-radius:99px;border-right:6px solid #fff}
+  .lnbar{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#01b8e455,#2fd6ff);border-radius:99px}
+  .lndot{position:absolute;top:50%;transform:translateY(-50%);transition:left .25s linear}
+  .lnpct{width:90px;text-align:right;font:400 26px 'Luckiest Guy',Impact;color:var(--gold)}
+  /* allegiance */
+  #ally,.ally{position:absolute;inset:0}
+  .ally{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;grid-template-rows:1fr auto}
+  .acol{background:#000a;border:2px solid #fff2;border-radius:20px;padding:16px;overflow:hidden}
+  .ah{font:400 32px 'Luckiest Guy',Impact;color:var(--gold);display:flex;justify-content:space-between;margin-bottom:10px}
+  .achain,.apool{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .ap{display:flex;flex-direction:column;align-items:center;gap:4px;font:700 16px Inter;max-width:110px;text-align:center}
+  .ap.saver .av{box-shadow:0 0 0 5px var(--gold),0 0 30px var(--gold)}
+  .ap.gone .av{filter:grayscale(1) brightness(.5)}
+  .arrow{font-size:26px;color:var(--gold)}
+  .amsg{grid-column:1/-1;text-align:center;font:700 34px Inter;text-shadow:0 2px 6px #000}
+  /* train */
+  #train{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:30px}
+  .trainwrap{display:flex;align-items:center;gap:16px;justify-content:center;flex-wrap:wrap}
+  .cap{display:flex;flex-direction:column;align-items:center;gap:6px;font:800 18px Inter;text-align:center;margin-right:20px}
+  .engine{font-size:120px}
+  .cars{display:flex;gap:14px;flex-wrap:wrap}
+  .seat{width:150px;height:160px;border-radius:18px;background:#000a;border:3px solid #fff3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:400 60px 'Luckiest Guy',Impact;color:#fff4}
+  .seat.full{border-color:var(--red);background:#4a1620;font:800 18px Inter;color:#fff;animation:fadein .4s}
+  .tmsg{text-align:center;font:700 36px Inter;text-shadow:0 2px 6px #000}
+  /* marbles */
+  #marb{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+  .mgrid{display:grid;gap:16px}
+  .mpair{background:#000a;border:2px solid #fff2;border-radius:18px;padding:12px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start}
+  .mside{display:flex;flex-direction:column;align-items:center;gap:4px}.mside.lost{opacity:.35}.mside.won .av{box-shadow:0 0 0 4px var(--green)}
+  .mn{font:700 16px Inter;max-width:140px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mc{font:400 38px 'Luckiest Guy',Impact;color:var(--gold)}
+  .md{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;max-width:150px}.md i{width:12px;height:12px;border-radius:50%;display:inline-block}
+  .mvs{font:400 28px 'Luckiest Guy',Impact;color:var(--dim);align-self:center}
+  .mlast{grid-column:1/-1;text-align:center;font:600 15px Inter;color:#cfe}
+  /* vote */
+  #vote,#buy,#fin{position:absolute;inset:0}
+  .vbars{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 120px}
+  .vb{display:flex;align-items:center;gap:12px;background:#000a;border-radius:12px;padding:4px 14px;font:800 22px Inter}
+  .vb.out{background:#4a1620}.vn{width:240px;overflow:hidden;white-space:nowrap}
+  .vt{flex:1;height:22px;background:#ffffff12;border-radius:99px;overflow:hidden}.vt div{height:100%;background:var(--red)}
+  /* buyout */
+  .pot{font:400 120px 'Luckiest Guy',Impact;color:var(--gold);text-shadow:0 6px 0 #05506a}
+  .takers{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:20px;max-width:1600px}
+  /* finale */
+  .frow{display:flex;align-items:center;justify-content:center;gap:50px;margin-top:20px}
+  .fcard{display:flex;flex-direction:column;align-items:center;gap:10px;width:300px}
+  .fcard.chooser .av{box-shadow:0 0 0 8px var(--gold),0 0 50px var(--gold)}
+  .fn{font:400 40px 'Luckiest Guy',Impact;text-align:center}.fs{font:400 44px 'Luckiest Guy',Impact;color:var(--gold)}
+  .fvs{font:400 90px 'Luckiest Guy',Impact;color:var(--dim)}
+  .fchoice{display:flex;align-items:center;gap:24px}
+  .opt{width:300px;height:260px;border-radius:24px;background:#000b;border:4px solid var(--cyan);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font:400 46px 'Luckiest Guy',Impact;line-height:1.2}
+  .opt small{display:block;font:800 22px Inter;color:var(--gold);margin-top:6px}
+  .opt.pick{border-color:var(--gold);box-shadow:0 0 60px var(--gold);width:420px;animation:slam .5s}
+  .opt.open{font-size:40px}
+  .or{font:400 40px 'Luckiest Guy',Impact;color:var(--dim)}
+  .fmsg{text-align:center;font:700 34px Inter;margin-top:30px;text-shadow:0 2px 6px #000;padding:0 100px}
   /* groups */
   #groups{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
   .grp{background:#000a;border:3px solid #fff2;border-radius:20px;padding:16px}
@@ -87,7 +150,8 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js';
+import * as L from './lg-core.js?v=6';
+import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=6';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -103,11 +167,11 @@ L.on('state', (v) => { const prevOut = state.lastOut; state = v || {}; watchLive
 
 function watchLive() {
   const g = state.game;
-  const k = g && g.type === 'tower' ? g.key : null;
+  const k = g && (L.isSkill(g.type) || g.type === 'finale') ? g.key : null;
   if (k === liveKey) return;
   if (unsubLive) unsubLive();
   liveKey = k; live = {};
-  unsubLive = k ? L.on('live/' + k, (v) => { live = v || {}; drawTowers(); }) : null;
+  unsubLive = k ? L.on('live/' + k, (v) => { live = v || {}; if (state.game && state.game.type === 'finale') drawFinale(); else drawSkill(); }) : null;
 }
 
 const aliveUids = () => L.alive(players).sort(L.byJoin(players));
@@ -138,7 +202,7 @@ function buildStage() {
     return updateStage();
   }
   const info = GAMES[g.type] || {};
-  if (g.status === 'intro' && g.type !== 'sacrifice') {
+  if (g.status === 'intro' && !['sacrifice', 'finale', 'buyout', 'marbles'].includes(g.type)) {
     st.innerHTML = `<div class="center"><div class="huge">${esc(info.name)}</div>
       <div class="rules">${esc(info.rules)}</div>
       <div class="sub" style="margin-top:26px">${g.from} players · <span style="color:var(--gold)">${g.cutTo} survive</span></div></div>`;
@@ -148,7 +212,14 @@ function buildStage() {
     st.innerHTML = `<div class="center"><div class="huge">${esc(info.name)}</div><div class="sub">is over. ${aliveUids().length} players remain.</div></div>`;
     return;
   }
-  if (g.type === 'tower') { st.innerHTML = `<div id="towers"></div>`; return drawTowers(true); }
+  if (g.type === 'redlight') { st.innerHTML = `<div id="track"></div>`; return drawSkill(true); }
+  if (L.isSkill(g.type)) { st.innerHTML = `<div id="towers"></div>`; return drawSkill(true); }
+  if (g.type === 'allegiance') { st.innerHTML = `<div id="ally"></div>`; return updateStage(); }
+  if (g.type === 'train') { st.innerHTML = `<div id="train"></div>`; return updateStage(); }
+  if (g.type === 'marbles') { st.innerHTML = `<div id="marb"></div>`; return updateStage(); }
+  if (g.type === 'vote') { st.innerHTML = `<div id="vote"></div>`; return updateStage(); }
+  if (g.type === 'buyout') { st.innerHTML = `<div id="buy"></div>`; return updateStage(); }
+  if (g.type === 'finale') { st.innerHTML = `<div id="fin"></div>`; return updateStage(); }
   if (g.type === 'sacrifice') { st.innerHTML = `<div id="groups"></div>`; return updateStage(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
@@ -160,16 +231,24 @@ function updateStage() {
     if (grid) grid.innerHTML = allUids().map((u) => `<div class="lp">${avatar(players[u], 48, u)}${esc(nameOf(players[u]))}</div>`).join('');
     return;
   }
-  if (g.type === 'tower') return drawTowers(true);
+  if (L.isSkill(g.type)) return drawSkill(true);
+  if (g.type === 'allegiance') return drawAlly();
+  if (g.type === 'train') return drawTrain();
+  if (g.type === 'marbles') return drawMarbles();
+  if (g.type === 'vote') return drawVote();
+  if (g.type === 'buyout') return drawBuyout();
+  if (g.type === 'finale') return drawFinale();
   if (g.type === 'sacrifice') return drawGroups();
   if (g.type === 'circle') return drawCircle();
 }
 
 /* ---------------- towers ---------------- */
 let towerSig = '';
+function drawSkill(rebuild) { const g = state.game; if (!g) return; if (g.type === 'redlight') return drawTrack(rebuild); return drawTowers(rebuild); }
+function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; return s; }
 function drawTowers(rebuild) {
   const g = state.game; const box = $('towers');
-  if (!g || g.type !== 'tower' || !box) return;
+  if (!g || !L.isSkill(g.type) || !box) return;
   const results = g.status === 'results';
   const us = results ? (g.ranking || []) : aliveUids();
   const n = us.length || 1;
@@ -187,12 +266,15 @@ function drawTowers(rebuild) {
   box.querySelectorAll('.tw').forEach((el) => {
     const u = el.dataset.u; const l = live[u] || {};
     const rank = results ? (g.ranking || []).indexOf(u) : order.indexOf(u);
-    el.querySelector('.h').textContent = l.h || 0;
+    el.querySelector('.h').textContent = fmtScore(g.type, l.s ?? l.h);
     el.querySelector('.boom').textContent = l.dead ? '💥' : '';
     el.querySelector('.rk').textContent = g.status === 'playing' || results ? '#' + (rank + 1) : '';
     el.classList.toggle('danger', g.status === 'playing' && rank >= g.cutTo);
     el.classList.toggle('cut', results && rank >= g.cutTo);
-    drawTower(el.querySelector('canvas'), l.b || [[(TOWER.W - TOWER.baseW) / 2, TOWER.baseW]]);
+    const cv = el.querySelector('canvas');
+    if (g.type === 'tower') drawTower(cv, l.b || [[(TOWER.W - TOWER.baseW) / 2, TOWER.baseW]]);
+    else if (g.type === 'memory') drawMemoryCard(cv, l);
+    else SKILL[g.type].draw(cv, l, g);
   });
 }
 function drawTower(cv, blocks) {
@@ -210,6 +292,129 @@ function drawTower(cv, blocks) {
     ctx.fillStyle = i === 0 ? '#555' : `hsl(${(i * 23) % 360} 80% 58%)`;
     ctx.fillRect(5 + x * s, h - (i - start + 1) * bh, Math.max(1, bw * s), bh - 2);
   }
+}
+
+function drawMemoryCard(cv, l) {
+  const w = cv.clientWidth, h = cv.clientHeight - 38; if (!w) return;
+  if (cv.width !== w) { cv.width = w; cv.height = cv.clientHeight; }
+  const c = cv.getContext('2d'); c.clearRect(0, 0, cv.width, cv.height);
+  const lv = (l && l.s) || 0;
+  const n = 9, gap = 4, sz = Math.min((w - 20 - gap * 2) / 3, (h - 20 - gap * 2) / 3), ox = (w - sz * 3 - gap * 2) / 2, oy = (h - sz * 3 - gap * 2) / 2;
+  const cols = ['#ff4b5c', '#2fd6ff', '#38e08c', '#ffd23f', '#ff5fd2', '#8b3dff', '#ff9a3c', '#4fb3ff', '#c6ff4f'];
+  for (let i = 0; i < n; i++) { c.globalAlpha = l && l.dead ? 0.15 : i < Math.min(9, lv) ? 0.9 : 0.18; c.fillStyle = cols[i]; c.fillRect(ox + (i % 3) * (sz + gap), oy + Math.floor(i / 3) * (sz + gap), sz, sz); }
+  c.globalAlpha = 1; c.fillStyle = '#fff'; c.font = `400 ${Math.round(sz * 1.3)}px 'Luckiest Guy',Impact`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.shadowColor = '#000'; c.shadowBlur = 8; c.fillText(String(lv), w / 2, h / 2 + 4); c.shadowBlur = 0;
+}
+
+/* ---------------- red light, green light: one shared track ---------------- */
+let rlSegs = null, rlSeed = null;
+function drawTrack() {
+  const g = state.game; const box = $('track'); if (!box) return;
+  if (rlSeed !== g.seed) { rlSeed = g.seed; rlSegs = g.seed ? lightSchedule(g.seed) : null; }
+  const results = g.status === 'results';
+  const us = results ? (g.ranking || []) : aliveUids();
+  const order = L.rankTower(aliveUids(), live).map((r) => r.uid);
+  const lane = Math.max(18, Math.min(60, Math.floor(560 / Math.max(1, us.length))));
+  const light = g.status === 'playing' && rlSegs ? lightAt(rlSegs, L.now() - g.startedAt) : 'wait';
+  const col = { green: '#1fbf6a', yellow: '#e0b220', red: '#e0303f', wait: '#555' }[light] || '#555';
+  if (box.dataset.sig !== us.join(',') + g.status) {
+    box.dataset.sig = us.join(',') + g.status;
+    box.innerHTML = `<div class="doll" id="doll"><div class="dollhead">👧</div><div class="dollword" id="dollword"></div></div>
+      <div class="lanes">${us.map((u) => `<div class="ln" data-u="${u}" style="height:${lane}px"><div class="lnname">${avatar(players[u], Math.min(lane - 4, 40), u)}<span>${esc(nameOf(players[u]))}</span></div><div class="lnrun"><div class="lnbar"></div><div class="lndot">${avatar(players[u], Math.min(lane - 4, 40), u)}</div></div><div class="lnpct"></div></div>`).join('')}</div>`;
+  }
+  const d = $('doll'); d.style.background = col;
+  $('dollword').textContent = g.status === 'playing' ? (light === 'red' ? 'RED' : light === 'wait' ? 'READY' : 'GREEN') : results ? 'FINISH' : '';
+  box.querySelectorAll('.ln').forEach((el) => {
+    const u = el.dataset.u, l = live[u] || {}, s = l.s || 0;
+    const rank = results ? (g.ranking || []).indexOf(u) : order.indexOf(u);
+    el.querySelector('.lnbar').style.width = s + '%';
+    el.querySelector('.lndot').style.left = `calc(${s}% - ${Math.min(lane - 4, 40) / 2}px)`;
+    el.querySelector('.lnpct').textContent = (s >= 100 ? '🏁 ' : '') + Math.floor(s) + '%';
+    el.classList.toggle('danger', (g.status === 'playing' || results) && rank >= g.cutTo);
+  });
+}
+
+/* ---------------- allegiance chain ---------------- */
+function drawAlly() {
+  const g = state.game; const box = $('ally'); if (!box) return;
+  const chain = g.chain || [];
+  const pool = aliveUids().filter((u) => !chain.includes(u));
+  const done = g.status === 'results';
+  if (g.status === 'intro') { box.innerHTML = `<div class="center"><div class="huge">ALLEGIANCE CHAIN</div><div class="rules">${esc(GAMES.allegiance.rules)}</div><div class="sub" style="margin-top:20px">${g.from} players · <span style="color:var(--gold)">${g.cutTo} get saved</span></div></div>`; return; }
+  const big = chain.length + pool.length <= 12 ? 64 : 44;
+  box.innerHTML = `<div class="ally">
+    <div class="acol"><div class="ah">🛟 SAVED <span>${chain.length}/${g.cutTo}</span></div><div class="achain">${chain.map((u, i) => `${i ? '<span class="arrow">➜</span>' : ''}<div class="ap ${u === g.saver ? 'saver' : ''}">${avatar(players[u], big, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>
+    <div class="acol pool"><div class="ah">${done ? '🚪 NOT SAVED' : '😰 WAITING TO BE SAVED'}</div><div class="apool">${pool.map((u) => `<div class="ap ${done ? 'gone' : ''}">${avatar(players[u], big, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>
+    ${g.saver && !done ? `<div class="amsg"><span style="color:var(--gold)">${esc(nameOf(players[g.saver]))}</span> is choosing who to save… <b data-cd="${g.deadline}"></b></div>` : ''}
+    ${done ? `<div class="amsg">The lifeboat is full.</div>` : ''}</div>`;
+}
+
+/* ---------------- the train ---------------- */
+function drawTrain() {
+  const g = state.game; const box = $('train'); if (!box) return;
+  if (g.status === 'intro') { box.innerHTML = `<div class="center"><div class="huge">THE TRAIN</div><div class="rules">${esc(GAMES.train.rules)}</div><div class="sub" style="margin-top:20px">${g.seats} seat${g.seats > 1 ? 's' : ''} · captain: <span style="color:var(--gold)">${esc(nameOf(players[g.captain]))}</span></div></div>`; return; }
+  const riders = g.riders || [], shown = g.revealed || 0;
+  const seats = Array.from({ length: g.seats }, (_, i) => i < shown ? `<div class="seat full">${avatar(players[riders[i]], 84, riders[i])}<span>${esc(nameOf(players[riders[i]]))}</span></div>` : `<div class="seat">❔</div>`).join('');
+  let msg = '';
+  if (g.status === 'picking') msg = `Captain <span style="color:var(--gold)">${esc(nameOf(players[g.captain]))}</span> is choosing who rides the train home…`;
+  else if (shown < riders.length) msg = g.forced ? 'The captain ran out of time… and is riding the train.' : 'The captain has chosen.';
+  else msg = 'All aboard. Next stop: home.';
+  box.innerHTML = `<div class="trainwrap"><div class="cap">${avatar(players[g.captain], 90, g.captain)}<span>CAPTAIN<br>${esc(nameOf(players[g.captain]))}</span></div>
+    <div class="engine">🚂</div><div class="cars">${seats}</div></div><div class="tmsg">${msg}</div>`;
+}
+
+const fmtC = (n) => Number(n || 0).toLocaleString('en-US');
+/* ---------------- marbles ---------------- */
+function drawMarbles() {
+  const g = state.game; const box = $('marb'); if (!box) return;
+  const pairs = g.pairs || [];
+  const cols = pairs.length <= 2 ? pairs.length : pairs.length <= 6 ? 3 : 4;
+  const dots = (n, c) => Array.from({ length: Math.min(n, 20) }, () => `<i style="background:${c}"></i>`).join('') + (n > 20 ? `<b>+${n - 20}</b>` : '');
+  box.innerHTML = (g.status === 'intro' ? `<div class="sub" style="text-align:center;margin-bottom:14px">${esc(GAMES.marbles.rules)}</div>` : '') +
+    `<div class="mgrid" style="grid-template-columns:repeat(${Math.max(1, cols)},1fr)">${pairs.map((p) => {
+      const side = (u, m, c) => `<div class="mside ${p.winner && p.winner !== u ? 'lost' : ''} ${p.winner === u ? 'won' : ''}">${avatar(players[u], 50, u)}<div class="mn">${esc(nameOf(players[u]))}</div><div class="mc">${m}</div><div class="md">${dots(m, c)}</div></div>`;
+      const L2 = p.last;
+      return `<div class="mpair">${side(p.a, p.ma, '#2fd6ff')}<div class="mvs">VS</div>${side(p.b, p.mb, '#ff9a3c')}
+        <div class="mlast">${p.winner ? `<b style="color:var(--green)">${esc(nameOf(players[p.winner]))} wins</b>` : L2 ? `${esc(nameOf(players[L2.hider]))} hid ${L2.hide} · ${esc(nameOf(players[L2.guesser]))} said ${L2.guess} · ${L2.correct ? 'RIGHT' : 'WRONG'} (${L2.amt})` : 'Round 1'}</div></div>`;
+    }).join('')}</div>${g.bye ? `<div class="sub" style="text-align:center;margin-top:10px">Bye: ${esc(nameOf(players[g.bye]))} is safe</div>` : ''}`;
+}
+
+/* ---------------- elimination vote ---------------- */
+function drawVote() {
+  const g = state.game; const box = $('vote'); if (!box) return;
+  if (g.status !== 'reveal') {
+    box.innerHTML = `<div class="center"><div class="huge" style="font-size:96px">🗳️ THE VOTE</div><div class="sub">${g.status === 'voting' ? `${g.voted || 0} of ${aliveUids().length} have voted` : g.status === 'locked' ? 'The votes are in…' : esc(GAMES.vote.rules)}</div><div class="sub" style="margin-top:16px;color:var(--gold)">${g.from - g.cutTo} will go home</div></div>`;
+    return;
+  }
+  const t = g.tally || {}; const out = g.out || [];
+  const us = aliveUids().concat(out.filter((u) => !aliveUids().includes(u))).sort((a, b) => (t[b] || 0) - (t[a] || 0));
+  const max = Math.max(1, ...Object.values(t));
+  box.innerHTML = `<div class="vbars">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}">${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
+}
+
+/* ---------------- buyout ---------------- */
+function drawBuyout() {
+  const g = state.game; const box = $('buy'); if (!box) return;
+  const tk = g.takers || []; const share = tk.length ? Math.floor(g.pot / tk.length) : g.pot;
+  box.innerHTML = `<div class="center"><div class="huge" style="font-size:90px">THE BUYOUT</div>
+    <div class="pot">💰 ${fmtC(g.pot)}</div>
+    <div class="sub">${g.status === 'intro' ? esc(GAMES.buyout.rules) : tk.length ? `${tk.length} took it · <span style="color:var(--gold)">${fmtC(share)}</span> each` : 'Nobody has taken it… yet.'}</div>
+    <div class="takers">${tk.map((u) => `<div class="ap">${avatar(players[u], 70, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+}
+
+/* ---------------- finale ---------------- */
+function drawFinale() {
+  const g = state.game; const box = $('fin'); if (!box || !g) return;
+  const f = g.finalists || [];
+  const card = (u, extra = '') => `<div class="fcard ${g.chooser === u && g.status !== 'playing' ? 'chooser' : ''}">${avatar(players[u], 150, u)}<div class="fn">${esc(nameOf(players[u]))}</div>${extra}</div>`;
+  let mid = '', msg = '';
+  if (g.status === 'intro') { mid = `<div class="fvs">VS</div>`; msg = esc(GAMES.finale.rules) + (state.boxSealedAt ? `<br><span style="color:var(--dim);font-size:24px">The box was sealed at ${new Date(state.boxSealedAt).toLocaleTimeString()}</span>` : ''); }
+  else if (g.status === 'playing') { mid = `<div class="fvs">⏱️</div>`; msg = 'SHOWDOWN: one round of Clock Out. Closest wins the choice.'; }
+  else if (g.status === 'offer' || g.status === 'locked') { mid = `<div class="fchoice"><div class="opt">💰<br>500,000,000</div><div class="or">OR</div><div class="opt">📦<br>THE BOX${g.sweet ? `<small>+${fmtC(g.sweet)}</small>` : ''}</div></div>`; msg = g.status === 'locked' ? `<span style="color:var(--gold)">${esc(nameOf(players[g.chooser]))}</span> has locked in a choice…` : `<span style="color:var(--gold)">${esc(nameOf(players[g.chooser]))}</span> won the showdown and must choose.`; }
+  else if (g.status === 'chosen') { mid = `<div class="fchoice"><div class="opt pick">${g.choice === 'box' ? '📦<br>THE BOX' : '💰<br>500,000,000'}</div></div>`; msg = `${esc(nameOf(players[g.chooser]))} took ${g.choice === 'box' ? 'THE BOX' : 'THE 500 MILLION'}`; }
+  else if (g.status === 'opened') { mid = `<div class="fchoice"><div class="opt pick open">📦<br>${esc(g.box.label)}<small>${fmtC(g.box.coins)} coins</small></div></div>`; msg = g.juryWinner ? `Jury Jackpot (100,000,000): <span style="color:var(--gold)">${esc(nameOf(players[g.juryWinner]))}</span>` : 'THE BOX HELD…'; }
+  const sc = (u) => g.status === 'playing' && live[u] ? `<div class="fs">${live[u].s || 0} pts</div>` : '';
+  box.innerHTML = `<div class="frow">${card(f[0], sc(f[0]))}${mid}${card(f[1], sc(f[1]))}</div><div class="fmsg">${msg}</div>`;
 }
 
 /* ---------------- groups ---------------- */
@@ -282,6 +487,8 @@ function maybeSplash(prev) {
 
 /* ---------------- timer ---------------- */
 setInterval(() => {
+  document.querySelectorAll('[data-cd]').forEach((el) => { const e = Number(el.dataset.cd); el.textContent = e ? fmtClock(e - L.now()) : ''; });
+  const gg = state.game; if (gg && gg.type === 'redlight' && gg.status === 'playing') drawTrack();
   const g = state.game;
   const e = g && g.endsAt;
   $('timerBox').style.display = e ? '' : 'none';

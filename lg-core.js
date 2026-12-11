@@ -7,6 +7,8 @@ let impl = null;
 
 /* ---------------------------------------------------------------- backend */
 
+const strip = (v) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+
 export async function init(role) {
   const cfg = (window.LG_CONFIG || {}).firebase;
   if (cfg && cfg.apiKey) {
@@ -51,8 +53,9 @@ async function firebaseImpl(cfg, role) {
     hostLogin: async (e, pw) => (await authM.signInWithEmailAndPassword(auth, e, pw)).user.uid,
     logout: () => authM.signOut(auth),
     on: (p, cb) => dbM.onValue(r(p), (s) => cb(s.val()), (err) => console.warn('[LG] read denied', p, err.message)),
-    set: (p, v) => dbM.set(r(p), v),
-    update: (p, v) => dbM.update(r(p), v),
+    // Firebase refuses `undefined` anywhere in a write; drop those fields first.
+    set: (p, v) => dbM.set(r(p), strip(v)).catch((e) => { console.error('[LG] write failed', p, e); throw e; }),
+    update: (p, v) => dbM.update(r(p), strip(v)).catch((e) => { console.error('[LG] update failed', p, e); throw e; }),
     get: async (p) => (await dbM.get(r(p))).val(),
     onDisconnectSet: (p, v) => dbM.onDisconnect(r(p)).set(v),
     TS: dbM.serverTimestamp()
@@ -136,12 +139,56 @@ function demoImpl(role) {
 
 export const GAMES = {
   tower: {
-    name: 'Tower Stack', kind: 'skill',
+    name: 'Tower Stack', kind: 'skill', secs: 150,
     rules: 'A block swings back and forth. Tap to drop it on your stack. Anything hanging over the edge gets sliced off, so your block shrinks. Miss completely and your tower falls. Tallest towers survive.'
   },
   sacrifice: {
     name: 'Group Sacrifice', kind: 'social',
     rules: 'You are in a group. Each group must send ONE player home. Pick someone in your group, or pick yourself to volunteer. Any volunteer goes first. No volunteer? Most votes goes. Ties or no votes: the lowest scorer from the last skill game goes.'
+  },
+  redlight: {
+    name: 'Red Light, Green Light', kind: 'skill', secs: 75,
+    rules: 'Hold the RUN button to move toward the finish. When the light turns RED you must let go. Get caught moving on red and you go all the way back to the start. Furthest along, or first to finish, survives.'
+  },
+  snake: {
+    name: 'Snake', kind: 'skill', secs: 120,
+    rules: 'Classic snake. Swipe or tap the arrows to turn. Eat the red dots to grow. Hit a wall or yourself and your run is over. Everyone gets the same dots. Longest snake survives.'
+  },
+  dalgona: {
+    name: 'Dalgona', kind: 'skill', secs: 120,
+    rules: 'Trace the shape pressed into your cookie with your finger. Stay on the line: wander off and the cookie cracks, and if it breaks you are done. Whoever traces the most of their shape survives. Ties go to the fastest.'
+  },
+  memory: {
+    name: 'Memory Tiles', kind: 'skill', secs: 180,
+    rules: 'Watch the tiles light up, then tap them back in the same order. Every level adds one more tile. One wrong tap and you are done. Highest level survives. Ties go to whoever got there first.'
+  },
+  clockout: {
+    name: 'Clock Out', kind: 'skill', secs: 120,
+    rules: 'Three rounds of timing. HOLD rounds: press and hold, the countdown shows for 3 seconds and then vanishes, so let go when you think it hits zero (going over scores nothing). COUNT rounds: tap START, count in your head, tap STOP at the target time. Closest to perfect scores the most. Highest total survives.'
+  },
+  marbles: {
+    name: 'Marbles', kind: 'social',
+    rules: 'Head-to-head pairs, 10 marbles each. Each round one of you hides some of your marbles, and the other bets marbles and guesses ODD or EVEN. Guess right and you win your bet from them; guess wrong and you pay it. Take all their marbles to win. When time runs out, whoever has more marbles wins. Exactly half of you go home.'
+  },
+  vote: {
+    name: 'Elimination Vote', kind: 'social',
+    rules: 'Everyone secretly votes for one player to send home. The players with the most votes are out. Ties are broken by the last skill game: the lower scorer goes. Nobody sees who you voted for. Not even chat.'
+  },
+  buyout: {
+    name: 'The Buyout', kind: 'social',
+    rules: 'A pot of 50,000,000 cult coins is on the table. Anyone who takes the buyout leaves the game right now and splits the pot with everyone else who took it. Stay in, and you are playing for 500 million. Once you take it, there is no coming back.'
+  },
+  finale: {
+    name: "What's in the Box", kind: 'finale',
+    rules: "The final two play one Clock Out round. The winner chooses: the 500,000,000-coin grand prize, or the mystery box. The other finalist gets whatever is left."
+  },
+  allegiance: {
+    name: 'Allegiance Chain', kind: 'social',
+    rules: 'The top scorer from the last game is safe and saves one player. That player saves the next, and so on down the chain until the lifeboat is full. Anyone left unsaved goes home. Stall for 30 seconds and the game saves the highest scorer for you.'
+  },
+  train: {
+    name: 'The Train', kind: 'social',
+    rules: 'The train has a set number of seats, and every seat goes home. The captain (top scorer from the last game) picks who rides. Pick in time and the captain earns 50 million coins. Refuse or run out of time and the captain rides the train, with the lowest scorers filling the other seats.'
   },
   circle: {
     name: 'Circle of Trust', kind: 'social',
@@ -170,7 +217,7 @@ export function groupSizes(n) {
 // Fill in the cut line for every game so the night lands on `final` players.
 // Skill games share the big cuts; Group Sacrifice cuts one per group; Circle of Trust one per round.
 export function autoPlan(lineup, N, final = 2) {
-  const items = lineup.map((x) => ({ type: x.type, rounds: x.rounds || (x.type === 'circle' ? 2 : undefined) }));
+  const items = lineup.map((x) => ({ type: x.type, rounds: x.rounds || (x.type === 'circle' ? 2 : undefined), cut: x.cut }));
   const run = (f, force = {}) => {
     let n = N; const cuts = [];
     items.forEach((it, i) => {
@@ -178,6 +225,9 @@ export function autoPlan(lineup, N, final = 2) {
       if (i in force) c = force[i];
       else if (it.type === 'sacrifice') c = n >= 4 ? groupSizes(n).length : 0;
       else if (it.type === 'circle') c = it.rounds;
+      else if (it.type === 'train' || it.type === 'allegiance' || it.type === 'vote') c = it.cut || 2;
+      else if (it.type === 'marbles') c = Math.floor(n / 2);
+      else if (it.type === 'buyout' || it.type === 'finale') c = 0;
       else c = Math.round(n * f);
       c = Math.max(0, Math.min(c, n - final));
       cuts.push(c); n -= c;
@@ -186,7 +236,8 @@ export function autoPlan(lineup, N, final = 2) {
   };
   let best = null;
   for (let f = 0.05; f <= 0.75; f += 0.005) {
-    const s = run(f); const score = Math.abs(s.n - final) * 100 + Math.abs(f - 0.3);
+    const s = run(f); const zeros = s.cuts.filter((x) => x === 0).length;
+    const score = Math.abs(s.n - final) * 100 + zeros * 5 + Math.abs(f - 0.3);
     if (!best || score < best.score) best = { ...s, score, f };
   }
   let res = best;
@@ -200,17 +251,21 @@ export function autoPlan(lineup, N, final = 2) {
   items.forEach((it, i) => {
     it.from = n; it.cutTo = n - res.cuts[i]; n = it.cutTo;
     if (it.type === 'circle') it.rounds = Math.max(1, res.cuts[i]);
+    if (it.type === 'train' || it.type === 'allegiance' || it.type === 'vote') it.cut = res.cuts[i];
   });
   return { items, end: n };
 }
 
-// Tower ranking: taller first; same height -> whoever reached it first.
+// Skill ranking: higher score first; same score -> whoever reached it first.
 export function rankTower(uids, live) {
   return uids.map((u) => {
     const l = (live || {})[u] || {};
-    return { uid: u, h: l.h || 0, t: l.t || Infinity, dead: !!l.dead };
-  }).sort((a, b) => b.h - a.h || a.t - b.t);
+    const s = l.s ?? l.h ?? 0;
+    return { uid: u, h: s, s, t: l.t || Infinity, dead: !!l.dead };
+  }).sort((a, b) => b.s - a.s || a.t - b.t);
 }
+export const rankSkill = rankTower;
+export const isSkill = (type) => (GAMES[type] || {}).kind === 'skill';
 
 // Decide who leaves each group. fallbackRank(uid) -> lower is better.
 export function resolveSacrifice(groups, inputs, fallbackRank) {

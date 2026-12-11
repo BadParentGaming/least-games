@@ -1,0 +1,475 @@
+// LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
+// Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
+import { rng } from './lg-core.js?v=6';
+
+const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w, h };
+}
+function hash(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
+// Throttled live push: always sends the latest state at most every `ms`.
+function pusher(ctx, ms) {
+  let last = 0, pending = null, timer = 0, best = -1;
+  const send = () => { timer = 0; last = performance.now(); const p = pending; pending = null; const better = p.s > best || p.force; if (p.s > best) best = p.s; delete p.force; ctx.push(p, better); };
+  return (obj) => { pending = obj; if (timer) return; const wait = Math.max(0, ms - (performance.now() - last)); timer = setTimeout(send, wait); };
+}
+
+/* =========================================================== RED LIGHT, GREEN LIGHT */
+// The light schedule is the same for everyone: worked out from the game's seed.
+export function lightSchedule(seed) {
+  const r = rng(seed + 77);
+  const segs = []; let t = 0;
+  segs.push({ c: 'green', from: 0, to: 3000 }); t = 3000;
+  while (t < 15 * 60 * 1000) {
+    const red = 1800 + r() * 1700; segs.push({ c: 'red', from: t, to: t + red }); t += red;
+    const green = 1300 + r() * 3200; segs.push({ c: 'green', from: t, to: t + green }); t += green;
+  }
+  return segs;
+}
+export function lightAt(segs, ms) {
+  if (ms < 0) return 'wait';
+  for (const s of segs) if (ms >= s.from && ms < s.to) {
+    if (s.c === 'green' && s.to - ms < 650) return 'yellow';
+    return s.c;
+  }
+  return 'green';
+}
+const RL = { speed: 7.5, grace: 300 };
+
+const redlight = {
+  name: 'Red Light, Green Light', secs: 75,
+  rules: 'Hold the RUN button to move toward the finish. When the light turns RED you must let go. Get caught moving on red and you go all the way back to the start. Furthest along (or first to finish) survives.',
+  play(root, ctx) {
+    const g = ctx.game;
+    const segs = lightSchedule(g.seed);
+    let dist = (ctx.restore && ctx.restore.s) || 0, caught = (ctx.restore && ctx.restore.k) || 0, fin = dist >= 100, holding = false, flashUntil = 0;
+    const push = pusher(ctx, 250);
+    root.innerHTML = `<div class="rl">
+      <div class="rl-light" id="rlLight"><div class="rl-word" id="rlWord">WAIT</div></div>
+      <div class="rl-track"><div class="rl-fill" id="rlFill"></div><div class="rl-flag">🏁</div></div>
+      <div class="rl-stats"><span id="rlDist">0%</span><span id="rlCaught"></span></div>
+      <button class="rl-btn" id="rlBtn">HOLD TO RUN</button></div>`;
+    const btn = root.querySelector('#rlBtn');
+    const down = (e) => { e.preventDefault(); holding = true; btn.classList.add('on'); };
+    const up = (e) => { e && e.preventDefault(); holding = false; btn.classList.remove('on'); };
+    btn.addEventListener('pointerdown', down); window.addEventListener('pointerup', up); btn.addEventListener('pointerleave', up); btn.addEventListener('pointercancel', up);
+    const kd = (e) => { if (e.code === 'Space') { e.preventDefault(); holding = true; btn.classList.add('on'); } };
+    const ku = (e) => { if (e.code === 'Space') up(e); };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    push({ s: dist, k: caught, dead: false, force: true });
+    let lastT = performance.now(), raf = 0;
+    const loop = (tt) => {
+      const dt = Math.min(0.05, (tt - lastT) / 1000); lastT = tt;
+      const now = ctx.now(); const ms = now - g.startedAt;
+      const over = now >= g.endsAt;
+      const light = over ? 'over' : lightAt(segs, ms);
+      const redFor = (() => { for (const s of segs) if (ms >= s.from && ms < s.to) return s.c === 'red' ? ms - s.from : -1; return -1; })();
+      if (!fin && !over && ms >= 0 && holding) {
+        if (light === 'red' && redFor > RL.grace) {
+          dist = 0; caught++; flashUntil = tt + 1500; holding = false; btn.classList.remove('on');
+          push({ s: dist, k: caught, dead: false });
+        } else if (light === 'green' || light === 'yellow' || (light === 'red' && redFor <= RL.grace)) {
+          dist = Math.min(100, dist + RL.speed * dt);
+          if (dist >= 100) { fin = true; push({ s: 100, k: caught, dead: false, fin: true }); }
+          else push({ s: Math.round(dist * 10) / 10, k: caught, dead: false });
+        }
+      }
+      const L = root.querySelector('#rlLight'), W = root.querySelector('#rlWord');
+      if (L) {
+        const caughtNow = tt < flashUntil;
+        L.className = 'rl-light ' + (caughtNow ? 'caught' : light);
+        W.textContent = caughtNow ? 'CAUGHT! BACK TO START' : fin ? 'FINISHED!' : { wait: 'GET READY', green: 'GREEN · GO', yellow: 'GREEN · GO', red: 'RED · STOP', over: 'TIME!' }[light];
+        root.querySelector('#rlFill').style.width = dist + '%';
+        root.querySelector('#rlDist').textContent = Math.floor(dist) + '%';
+        root.querySelector('#rlCaught').textContent = caught ? `Caught ${caught}×` : '';
+        btn.disabled = fin || over;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); } };
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key));
+    const rate = 1.1 + r() * 1.6, catchAt = r() < 0.4 ? 8 + r() * 30 : 1e9;
+    const el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    let s = el > catchAt ? (el - catchAt) * rate : el * rate;
+    s = Math.min(100, Math.round(s * 10) / 10);
+    return { s, k: el > catchAt ? 1 : 0, dead: false, fin: s >= 100 };
+  }
+};
+
+/* =========================================================== SNAKE */
+const SN = { N: 18 };
+function snakeFood(seed, i, body) {
+  const r = rng(seed + 1000 + i * 7919);
+  for (let k = 0; k < 400; k++) {
+    const x = Math.floor(r() * SN.N), y = Math.floor(r() * SN.N);
+    if (!body.some((b) => b[0] === x && b[1] === y)) return [x, y];
+  }
+  return [0, 0];
+}
+function drawSnake(ctx, w, h, b, f, dead, pad = 0) {
+  const n = SN.N, cell = Math.min((w - pad * 2) / n, (h - pad * 2) / n);
+  const ox = (w - cell * n) / 2, oy = (h - cell * n) / 2;
+  ctx.fillStyle = '#071a24'; ctx.fillRect(ox, oy, cell * n, cell * n);
+  ctx.strokeStyle = '#0d2c3a'; ctx.lineWidth = 1;
+  ctx.strokeRect(ox + 0.5, oy + 0.5, cell * n - 1, cell * n - 1);
+  if (f) { ctx.fillStyle = '#ff4b5c'; ctx.beginPath(); ctx.arc(ox + (f[0] + 0.5) * cell, oy + (f[1] + 0.5) * cell, cell * 0.38, 0, 7); ctx.fill(); }
+  for (let i = 0; i < b.length; i += 2) {
+    const seg = i / 2;
+    ctx.fillStyle = dead ? '#666' : seg === 0 ? '#9dfcff' : `hsl(${190 - Math.min(seg, 40) * 2} 90% ${55 - Math.min(seg, 30) * 0.5}%)`;
+    ctx.fillRect(ox + b[i] * cell + 1, oy + b[i + 1] * cell + 1, cell - 2, cell - 2);
+  }
+}
+const snake = {
+  name: 'Snake', secs: 120,
+  rules: 'Classic snake. Swipe or tap the arrows to turn. Eat the red dots to grow. Hit a wall or yourself and your run is over. Everyone gets the same dots. Longest snake survives.',
+  play(root, ctx) {
+    const g = ctx.game;
+    root.innerHTML = `<div class="sn"><canvas id="snCv"></canvas><div class="sn-msg" id="snMsg"></div>
+      <div class="sn-pad"><button data-d="0,-1">▲</button><div><button data-d="-1,0">◀</button><button data-d="1,0">▶</button></div><button data-d="0,1">▼</button></div></div>`;
+    const cv = root.querySelector('#snCv');
+    const push = pusher(ctx, 300);
+    let body, dir = [1, 0], nextDir = [1, 0], food, foodIdx = 0, dead = false, acc = 0;
+    const R = ctx.restore;
+    if (R && R.b && R.b.length) { body = []; for (let i = 0; i < R.b.length; i += 2) body.push([R.b[i], R.b[i + 1]]); dead = !!R.dead; foodIdx = R.fi || 0; }
+    else body = [[8, 9], [7, 9], [6, 9]];
+    food = snakeFood(g.seed, foodIdx, body);
+    const flat = () => body.flat();
+    const send = (force) => push({ s: body.length, dead, b: flat(), f: food, fi: foodIdx, force });
+    send(true);
+    const turn = (dx, dy) => { if (dx === -dir[0] && dy === -dir[1]) return; nextDir = [dx, dy]; };
+    root.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = b.dataset.d.split(',').map(Number); turn(x, y); }));
+    let sx = 0, sy = 0;
+    cv.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
+    cv.addEventListener('pointerup', (e) => { const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return; if (Math.abs(dx) > Math.abs(dy)) turn(Math.sign(dx), 0); else turn(0, Math.sign(dy)); });
+    const kd = (e) => { const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (m) { e.preventDefault(); turn(...m); } };
+    window.addEventListener('keydown', kd);
+    let lastT = performance.now(), raf = 0;
+    const loop = (tt) => {
+      const dt = tt - lastT; lastT = tt;
+      const now = ctx.now(); const live = now >= g.startedAt && now < g.endsAt && !dead;
+      const msg = root.querySelector('#snMsg');
+      if (live) {
+        acc += dt;
+        const step = Math.max(85, 165 - body.length * 2.5);
+        while (acc >= step) {
+          acc -= step; dir = nextDir;
+          const head = [body[0][0] + dir[0], body[0][1] + dir[1]];
+          const hit = head[0] < 0 || head[1] < 0 || head[0] >= SN.N || head[1] >= SN.N || body.slice(0, -1).some((b) => b[0] === head[0] && b[1] === head[1]);
+          if (hit) { dead = true; send(); break; }
+          body.unshift(head);
+          if (head[0] === food[0] && head[1] === food[1]) { foodIdx++; food = snakeFood(g.seed, foodIdx, body); }
+          else body.pop();
+          send();
+        }
+      }
+      if (msg) msg.innerHTML = now < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - now) / 1000)}</span>` : dead ? `<span class="title">CRASHED<br>Length ${body.length}</span>` : now >= g.endsAt ? `<span class="title">TIME!<br>Length ${body.length}</span>` : '';
+      const { ctx: c, w, h } = fitCanvas(cv); c.clearRect(0, 0, w, h);
+      drawSnake(c, w, h, flat(), food, dead, 2);
+      c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.fillText('Length ' + body.length, 8, 20);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); } };
+  },
+  draw(cv, l) { const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h); drawSnake(ctx, w, h, (l && l.b) || [8, 9, 7, 9, 6, 9], l && l.f, l && l.dead, 6); },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key));
+    const target = 4 + Math.floor(r() * 18), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const len = Math.min(target, 3 + Math.floor(el / (2 + r() * 2)));
+    const cells = []; let x = 1, y = 2 + Math.floor(r() * 12), dx = 1;
+    for (let i = 0; i < len; i++) { cells.push([x, y]); x += dx; if (x >= SN.N - 1 || x <= 0) { dx = -dx; y++; } }
+    return { s: len, dead: len >= target && el > 20, b: cells.reverse().flat(), f: [Math.floor(r() * SN.N), Math.floor(r() * SN.N)] };
+  }
+};
+
+/* =========================================================== DALGONA */
+const DG = { M: 120, tol: 15, near: 13 };
+function shapePoints(kind) {
+  const pts = []; const M = DG.M, cx = 150, cy = 150;
+  const poly = (verts) => { // evenly sample a closed polygon
+    const segs = verts.map((v, i) => [v, verts[(i + 1) % verts.length]]);
+    const lens = segs.map(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1])); const tot = lens.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < M; k++) { let d = (k / M) * tot, i = 0; while (d > lens[i]) { d -= lens[i]; i++; } const [a, b] = segs[i]; const u = d / lens[i]; pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); }
+  };
+  if (kind === 'circle') for (let k = 0; k < M; k++) { const a = (k / M) * Math.PI * 2; pts.push([cx + Math.cos(a) * 95, cy + Math.sin(a) * 95]); }
+  else if (kind === 'triangle') poly([[150, 45], [255, 235], [45, 235]]);
+  else if (kind === 'star') { const v = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? 48 : 112; v.push([cx + Math.cos(a) * rr, cy + 8 + Math.sin(a) * rr]); } poly(v); }
+  else { // umbrella: dome + handle with a hook
+    const v = [];
+    for (let i = 0; i <= 16; i++) { const a = Math.PI + (i / 16) * Math.PI; v.push([150 + Math.cos(a) * 110, 150 + Math.sin(a) * 95]); }
+    v.push([160, 150], [160, 230], [140, 250], [118, 236], [126, 228], [140, 238], [148, 228], [148, 150]);
+    poly(v);
+  }
+  return pts;
+}
+const SHAPES = ['circle', 'triangle', 'star', 'umbrella'];
+function drawCookie(ctx, w, h, pts, cov, meter, cracked, trail) {
+  const s = Math.min(w, h) / 300, ox = (w - 300 * s) / 2, oy = (h - 300 * s) / 2;
+  ctx.fillStyle = cracked ? '#6b4a1f' : '#d9a441'; ctx.beginPath(); ctx.arc(ox + 150 * s, oy + 150 * s, 146 * s, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c9902e'; ctx.beginPath(); ctx.arc(ox + 150 * s, oy + 150 * s, 132 * s, 0, 7); ctx.fill();
+  ctx.lineWidth = Math.max(2, 5 * s); ctx.lineCap = 'round';
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    ctx.strokeStyle = cov && cov[i] === '1' ? '#2fd6ff' : '#7a5410';
+    ctx.beginPath(); ctx.moveTo(ox + a[0] * s, oy + a[1] * s); ctx.lineTo(ox + b[0] * s, oy + b[1] * s); ctx.stroke();
+  }
+  if (trail && trail.length) { ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 2; ctx.beginPath(); trail.forEach((p, i) => (i ? ctx.lineTo(ox + p[0] * s, oy + p[1] * s) : ctx.moveTo(ox + p[0] * s, oy + p[1] * s))); ctx.stroke(); }
+  if (meter > 33 || cracked) { // cracks
+    ctx.strokeStyle = cracked ? '#ff4b5c' : '#3b2508'; ctx.lineWidth = Math.max(1.5, 3 * s);
+    const n = cracked ? 6 : meter > 66 ? 3 : 1;
+    for (let k = 0; k < n; k++) { const a = k * 2.1 + 0.4; ctx.beginPath(); ctx.moveTo(ox + (150 + Math.cos(a) * 146) * s, oy + (150 + Math.sin(a) * 146) * s); ctx.lineTo(ox + (150 + Math.cos(a + 0.3) * 90) * s, oy + (150 + Math.sin(a + 0.3) * 90) * s); ctx.lineTo(ox + (150 + Math.cos(a - 0.2) * 40) * s, oy + (150 + Math.sin(a - 0.2) * 40) * s); ctx.stroke(); }
+  }
+}
+const dalgona = {
+  name: 'Dalgona', secs: 120,
+  rules: 'Trace the shape pressed into your cookie with your finger. Stay on the line: wander off it and the cookie starts to crack. Three bad cracks and it breaks. Whoever traces the most of their shape survives; ties go to the fastest.',
+  shapeFor: (seed) => SHAPES[seed % SHAPES.length],
+  play(root, ctx) {
+    const g = ctx.game;
+    const pts = shapePoints(this.shapeFor(g.seed));
+    root.innerHTML = `<div class="dg"><canvas id="dgCv"></canvas><div class="dg-msg" id="dgMsg"></div><div class="dg-hud"><span id="dgPct">0%</span><span id="dgCrack"></span></div></div>`;
+    const cv = root.querySelector('#dgCv');
+    const push = pusher(ctx, 350);
+    const cov = new Array(DG.M).fill('0');
+    let meter = 0, cracked = false, trail = [];
+    const R = ctx.restore;
+    if (R && R.c) { R.c.split('').forEach((ch, i) => cov[i] = ch); meter = R.m || 0; cracked = !!R.dead; }
+    const pct = () => { const n = cov.filter((c) => c === '1').length; const p = (n / DG.M) * 100; return p >= 98 ? 100 : Math.round(p * 10) / 10; };
+    const send = (force) => push({ s: pct(), dead: cracked, c: cov.join(''), m: Math.round(meter), force });
+    send(true);
+    const toWorld = (e) => { const r = cv.getBoundingClientRect(); const s = Math.min(r.width, r.height) / 300; const ox = (r.width - 300 * s) / 2, oy = (r.height - 300 * s) / 2; return [(e.clientX - r.left - ox) / s, (e.clientY - r.top - oy) / s]; };
+    let drawing = false;
+    const active = () => { const n = ctx.now(); return n >= g.startedAt && n < g.endsAt && !cracked && pct() < 100; };
+    const move = (e) => {
+      if (!drawing || !active()) return;
+      e.preventDefault();
+      const p = toWorld(e); trail.push(p); if (trail.length > 40) trail.shift();
+      let best = 1e9;
+      pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (d < DG.near) cov[i] = '1'; });
+      if (best > DG.tol) { meter += Math.min(12, (best - DG.tol) * 0.35 + 2.5); if (meter >= 100) { cracked = true; drawing = false; } }
+      send();
+    };
+    cv.addEventListener('pointerdown', (e) => { drawing = true; trail = []; cv.setPointerCapture(e.pointerId); move(e); });
+    cv.addEventListener('pointermove', move);
+    cv.addEventListener('pointerup', () => { drawing = false; trail = []; });
+    let raf = 0;
+    const loop = () => {
+      const { ctx: c, w, h } = fitCanvas(cv); c.clearRect(0, 0, w, h);
+      drawCookie(c, w, h, pts, cov.join(''), meter, cracked, trail);
+      const n = ctx.now(), msg = root.querySelector('#dgMsg');
+      if (msg) msg.innerHTML = n < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>` : cracked ? '<span class="title">IT CRACKED!</span>' : pct() >= 100 ? '<span class="title">PERFECT!</span>' : n >= g.endsAt ? '<span class="title">TIME!</span>' : '';
+      const P = root.querySelector('#dgPct'); if (P) P.textContent = pct() + '% traced';
+      const C = root.querySelector('#dgCrack'); if (C) C.textContent = cracked ? 'BROKEN' : meter > 66 ? '⚠⚠ cracking!' : meter > 33 ? '⚠ careful' : '';
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); } };
+  },
+  draw(cv, l, g) { const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h); drawCookie(ctx, w, h - 36, shapePoints(this.shapeFor(g.seed)), l && l.c, (l && l.m) || 0, l && l.dead); },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const crackAt = r() < 0.35 ? 10 + r() * 40 : 1e9, rate = 0.8 + r() * 2;
+    const done = Math.min(DG.M, Math.floor(Math.min(el, crackAt) * rate));
+    const s = done >= DG.M * 0.98 ? 100 : Math.round((done / DG.M) * 1000) / 10;
+    return { s, dead: el > crackAt, c: '1'.repeat(done) + '0'.repeat(DG.M - done), m: el > crackAt ? 100 : 10 };
+  }
+};
+
+/* =========================================================== MEMORY TILES */
+const TILE_COLORS = ['#ff4b5c', '#2fd6ff', '#38e08c', '#ffd23f', '#ff5fd2', '#8b3dff', '#ff9a3c', '#4fb3ff', '#c6ff4f'];
+const memory = {
+  name: 'Memory Tiles', secs: 180,
+  rules: 'Watch the tiles light up, then tap them back in the same order. Every level adds one more tile. One wrong tap and you are done. Highest level survives; ties go to whoever got there first.',
+  play(root, ctx) {
+    const g = ctx.game;
+    const seq = Array.from({ length: 60 }, ((r) => () => Math.floor(r() * 9))(rng(g.seed + 5)));
+    let level = (ctx.restore && ctx.restore.s) || 0, dead = !!(ctx.restore && ctx.restore.dead), phase = 'wait', pos = 0, timers = [];
+    root.innerHTML = `<div class="mt"><div class="mt-hud"><span id="mtLvl">Level 0</span><span id="mtPhase"></span></div>
+      <div class="mt-grid">${TILE_COLORS.map((c, i) => `<button class="mt-t" data-i="${i}" style="--c:${c}"></button>`).join('')}</div><div class="mt-msg" id="mtMsg"></div></div>`;
+    const push = pusher(ctx, 200);
+    push({ s: level, dead, force: true });
+    const tiles = [...root.querySelectorAll('.mt-t')];
+    const lit = (i, on) => tiles[i].classList.toggle('lit', on);
+    const setPhase = (p, txt) => { phase = p; const e = root.querySelector('#mtPhase'); if (e) e.textContent = txt; };
+    const show = () => {
+      const n = level + 3; const on = Math.max(260, 560 - level * 28), gap = 170;
+      setPhase('show', 'WATCH…');
+      timers.forEach(clearTimeout); timers = [];
+      for (let k = 0; k < n; k++) {
+        timers.push(setTimeout(() => lit(seq[k], true), 500 + k * (on + gap)));
+        timers.push(setTimeout(() => lit(seq[k], false), 500 + k * (on + gap) + on));
+      }
+      timers.push(setTimeout(() => { pos = 0; setPhase('input', 'YOUR TURN'); }, 500 + n * (on + gap)));
+    };
+    tiles.forEach((t) => t.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (phase !== 'input' || dead || ctx.now() >= g.endsAt) return;
+      const i = +t.dataset.i; lit(i, true); setTimeout(() => lit(i, false), 160);
+      if (i !== seq[pos]) { dead = true; setPhase('dead', 'WRONG!'); push({ s: level, dead: true }); return; }
+      pos++;
+      if (pos >= level + 3) { level++; push({ s: level, dead: false }); setPhase('ok', 'NICE!'); timers.push(setTimeout(show, 700)); }
+    }));
+    let raf = 0, started = false;
+    const loop = () => {
+      const n = ctx.now(), msg = root.querySelector('#mtMsg');
+      if (!started && n >= g.startedAt && !dead) { started = true; show(); }
+      if (n >= g.endsAt && phase !== 'over') { timers.forEach(clearTimeout); setPhase('over', 'TIME!'); }
+      if (msg) msg.innerHTML = n < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>` : dead ? `<span class="title">OUT AT LEVEL ${level}</span>` : n >= g.endsAt ? `<span class="title">TIME!<br>Level ${level}</span>` : '';
+      const L = root.querySelector('#mtLvl'); if (L) L.textContent = 'Level ' + level;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); timers.forEach(clearTimeout); } };
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const target = 2 + Math.floor(r() * 9);
+    const lvl = Math.min(target, Math.floor(el / (5 + r() * 3)));
+    return { s: lvl, dead: lvl >= target };
+  }
+};
+
+/* =========================================================== CLOCK OUT */
+// Each round is HOLD (a countdown shows for 3 seconds, then hides; let go at zero, going over scores nothing)
+// or COUNT (tap START, then STOP when you think the target time has passed). Points: 1000 minus 1 per 10 ms off.
+export function clockRounds(g) {
+  const cfg = g.clock || {};
+  const n = cfg.rounds || 3;
+  const r = rng((g.seed || 1) + 31);
+  return Array.from({ length: n }, (_, i) => ({ mode: cfg.mode || (i % 2 ? 'count' : 'hold'), T: (7 + Math.floor(r() * 9)) * 1000 }));
+}
+const clockPts = (mode, el, T) => (mode === 'hold' && el > T ? 0 : Math.max(0, Math.round(1000 - Math.abs(el - T) / 10)));
+const clockout = {
+  name: 'Clock Out', secs: 120,
+  play(root, ctx) {
+    const g = ctx.game;
+    const rounds = clockRounds(g);
+    const res = (ctx.restore && ctx.restore.r) ? ctx.restore.r.slice() : [];
+    let i = res.length, phase = 'ready', t0 = 0, last = null;
+    const push = pusher(ctx, 100);
+    const total = () => res.reduce((a, b) => a + (b || 0), 0);
+    push({ s: total(), r: res, dead: false, force: true });
+    root.innerHTML = `<div class="co"><div class="co-hud"><span id="coRound"></span><span id="coTotal"></span></div>
+      <div class="co-card"><div class="co-mode" id="coMode"></div><div class="co-clock" id="coClock"></div><div class="co-sub" id="coSub"></div></div>
+      <button class="co-btn" id="coBtn"></button><div class="co-msg" id="coMsg"></div></div>`;
+    const btn = root.querySelector('#coBtn');
+    const finish = (el) => {
+      const R = rounds[i]; const p = clockPts(R.mode, el, R.T);
+      last = { el, T: R.T, p, mode: R.mode };
+      res.push(p); i++; phase = 'result';
+      push({ s: total(), r: res.slice(), dead: false });
+      setTimeout(() => { if (phase === 'result') phase = i >= rounds.length ? 'done' : 'ready'; }, 2600);
+    };
+    const down = (e) => {
+      e.preventDefault();
+      const n = ctx.now(); if (n < g.startedAt || n >= g.endsAt || i >= rounds.length) return;
+      const R = rounds[i];
+      if (R.mode === 'hold' && phase === 'ready') { phase = 'holding'; t0 = performance.now(); btn.classList.add('on'); }
+      else if (R.mode === 'count' && phase === 'ready') { phase = 'counting'; t0 = performance.now(); }
+      else if (R.mode === 'count' && phase === 'counting') finish(performance.now() - t0);
+    };
+    const up = (e) => { if (phase === 'holding') { btn.classList.remove('on'); finish(performance.now() - t0); } };
+    btn.addEventListener('pointerdown', down); window.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up);
+    let raf = 0;
+    const fmt = (ms) => (ms / 1000).toFixed(2);
+    const loop = () => {
+      const n = ctx.now(), R = rounds[Math.min(i, rounds.length - 1)];
+      const $ = (id) => root.querySelector(id);
+      if (!$('#coBtn')) return;
+      $('#coRound').textContent = `Round ${Math.min(i + 1, rounds.length)} of ${rounds.length}`;
+      $('#coTotal').textContent = total() + ' pts';
+      const msg = $('#coMsg'); msg.innerHTML = n < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>` : '';
+      if (n >= g.endsAt && phase !== 'done') phase = 'over';
+      if (phase === 'result' && last) {
+        $('#coMode').textContent = last.mode === 'hold' ? 'HOLD' : 'COUNT';
+        $('#coClock').textContent = `${fmt(last.el)}s`;
+        $('#coSub').innerHTML = `Target ${fmt(last.T)}s · ${last.mode === 'hold' && last.el > last.T ? '<b style="color:var(--red)">WENT OVER: 0 pts</b>' : `<b style="color:var(--cyan)">+${last.p} pts</b>`}`;
+        btn.textContent = '…'; btn.disabled = true;
+      } else if (phase === 'done' || phase === 'over' || i >= rounds.length) {
+        $('#coMode').textContent = phase === 'over' && i < rounds.length ? "TIME'S UP" : 'ALL DONE';
+        $('#coClock').textContent = total() + ' pts'; $('#coSub').textContent = res.map((p, k) => `R${k + 1}: ${p}`).join(' · ');
+        btn.textContent = 'Finished'; btn.disabled = true;
+      } else if (R.mode === 'hold') {
+        $('#coMode').textContent = `HOLD · target ${fmt(R.T)}s`;
+        const el = phase === 'holding' ? performance.now() - t0 : 0;
+        $('#coClock').textContent = phase === 'holding' ? (el < 3000 ? fmt(Math.max(0, R.T - el)) : '? ? ?') : fmt(R.T);
+        $('#coSub').textContent = phase === 'holding' ? (el < 3000 ? 'Watch it now… it disappears in a second' : 'Let go when you think it hits zero. Going over = 0 pts.') : 'Press and HOLD. The clock counts down, then vanishes.';
+        btn.textContent = phase === 'holding' ? 'HOLDING…' : 'PRESS & HOLD'; btn.disabled = n < g.startedAt;
+      } else {
+        $('#coMode').textContent = `COUNT · ${fmt(R.T)}s`;
+        $('#coClock').textContent = phase === 'counting' ? '…counting…' : fmt(R.T);
+        $('#coSub').textContent = phase === 'counting' ? 'Tap STOP when you think the time is up.' : 'Tap START, count in your head, tap STOP at the target.';
+        btn.textContent = phase === 'counting' ? 'STOP' : 'START'; btn.disabled = n < g.startedAt;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); window.removeEventListener('pointerup', up); } };
+  },
+  draw(cv, l, g) {
+    const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+    const rounds = clockRounds(g), r = (l && l.r) || [], H = h - 48;
+    const bw = Math.min(60, (w - 30) / rounds.length - 10);
+    rounds.forEach((R, k) => {
+      const x = (w - rounds.length * (bw + 10)) / 2 + k * (bw + 10), p = r[k];
+      ctx.fillStyle = '#ffffff12'; ctx.fillRect(x, 14, bw, H - 14);
+      if (p != null) { const hh = (H - 14) * (p / 1000); ctx.fillStyle = p === 0 ? '#ff4b5c' : '#2fd6ff'; ctx.fillRect(x, H - hh, bw, Math.max(3, hh)); }
+      ctx.fillStyle = '#fff9'; ctx.font = '700 12px Inter,Arial'; ctx.textAlign = 'center'; ctx.fillText(R.mode === 'hold' ? 'HOLD' : 'COUNT', x + bw / 2, H + 12);
+    });
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const rounds = clockRounds(g), done = Math.min(rounds.length, Math.floor(el / (10 + r() * 6)));
+    const res = []; for (let k = 0; k < done; k++) res.push(r() < 0.2 && rounds[k].mode === 'hold' ? 0 : 400 + Math.floor(r() * 590));
+    return { s: res.reduce((a, b) => a + b, 0), r: res, dead: false };
+  }
+};
+
+export const SKILL = { redlight, snake, dalgona, memory, clockout };
+
+// Styles for the phone engines (injected once).
+export const PHONE_CSS = `
+.co{position:relative;display:flex;flex-direction:column;gap:12px;flex:1}
+.co-hud{display:flex;justify-content:space-between;font-weight:800;font-size:18px}
+.co-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;text-align:center}
+.co-mode{font:800 16px Inter;letter-spacing:.1em;color:var(--cyan)}
+.co-clock{font:400 72px 'Luckiest Guy',Impact;line-height:1.1;margin:8px 0}
+.co-sub{color:var(--dim);font-size:15px;min-height:40px}
+.co-btn{flex:1;min-height:170px;border-radius:22px;border:0;font:400 40px 'Luckiest Guy',Impact;background:#06364a;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+.co-btn.on{background:#01b8e4;color:#001a24}.co-btn:disabled{opacity:.5}
+.co-msg{position:absolute;left:0;right:0;top:30%;text-align:center;pointer-events:none;text-shadow:0 3px 8px #000}
+.rl{display:flex;flex-direction:column;gap:12px;flex:1}
+.rl-light{border-radius:18px;height:34vh;display:flex;align-items:center;justify-content:center;background:#333;transition:background .15s}
+.rl-light.green{background:#1fbf6a}.rl-light.yellow{background:#e0b220}.rl-light.red{background:#e0303f}.rl-light.caught{background:#5a0010}.rl-light.over{background:#222}
+.rl-word{font:400 34px 'Luckiest Guy',Impact;color:#fff;text-shadow:0 3px 0 #0006;text-align:center;padding:0 10px}
+.rl-track{position:relative;height:26px;border-radius:99px;background:#0b0a14;border:1px solid var(--line);overflow:hidden}
+.rl-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#01b8e4,#2fd6ff)}
+.rl-flag{position:absolute;right:6px;top:1px}
+.rl-stats{display:flex;justify-content:space-between;font-weight:800}
+.rl-btn{flex:1;min-height:150px;border-radius:22px;border:0;font:400 40px 'Luckiest Guy',Impact;background:#06364a;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+.rl-btn.on{background:#01b8e4;color:#001a24}.rl-btn:disabled{opacity:.4}
+.sn{position:relative;display:flex;flex-direction:column;gap:10px;flex:1}
+.sn canvas{width:100%;aspect-ratio:1;border-radius:12px;touch-action:none}
+.sn-msg,.dg-msg,.mt-msg{position:absolute;left:0;right:0;top:20%;text-align:center;font-size:30px;pointer-events:none;text-shadow:0 3px 8px #000}
+.sn-pad{display:flex;flex-direction:column;align-items:center;gap:6px}
+.sn-pad div{display:flex;gap:70px}
+.sn-pad button{width:72px;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:#fff;font-size:24px;touch-action:none}
+.dg{position:relative;flex:1;display:flex;flex-direction:column}
+.dg canvas{width:100%;aspect-ratio:1;touch-action:none}
+.dg-hud,.mt-hud{display:flex;justify-content:space-between;font-weight:800;font-size:18px;padding:6px 2px}
+.mt{position:relative;display:flex;flex-direction:column;gap:10px}
+.mt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mt-t{aspect-ratio:1;border-radius:16px;border:0;background:color-mix(in srgb,var(--c) 22%,#111);touch-action:none}
+.mt-t.lit{background:var(--c);box-shadow:0 0 30px var(--c)}
+`;

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Least Games</title>
-<link rel="stylesheet" href="lg-style.css">
-<script src="config.js"></script>
+<link rel="stylesheet" href="lg-style.css?v=6">
+<script src="config.js?v=6"></script>
 <style>
   body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overscroll-behavior:none}
   header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0008;border-bottom:1px solid var(--line)}
@@ -38,8 +38,10 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js';
+import * as L from './lg-core.js?v=6';
+import { SKILL, PHONE_CSS } from './lg-games.js?v=6';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
+document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
 const $main = document.getElementById('main');
 const $me = document.getElementById('me');
@@ -49,7 +51,7 @@ let unsubInput = null, inputPath = null;
 await L.init('player');
 uid = L.LG.uid;
 
-L.on('players', (v) => { players = L.clean(v); render(); });
+L.on('players', (v) => { players = L.clean(v); watchJury(); render(); });
 L.on('state', (v) => { state = v || {}; watchInput(); render(); });
 L.on('private/' + uid, (v) => { priv = v; render(); });
 
@@ -62,11 +64,22 @@ function me() {
 function game() { return state.game || null; }
 
 // Keep my own secret input for the current game/round in view.
+let juryPath = null, unsubJury = null, myJury = null;
+function watchJury() {
+  const g = game();
+  const p = me();
+  const path = g && p && p.status === 'out' && g.type !== 'finale' && g.type !== 'buyout' && g.status !== 'done' ? `inputs/${g.key}_jury/${uid}` : null;
+  if (path === juryPath) return;
+  if (unsubJury) unsubJury();
+  juryPath = path; myJury = null; unsubJury = path ? L.on(path, (v) => { myJury = v; render(); }) : null;
+}
 function watchInput() {
+  watchJury();
   const g = game();
   let key = null;
   if (g && g.type === 'sacrifice') key = g.key;
   if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale'].includes(g.type)) key = g.key;
   const path = key ? `inputs/${key}/${uid}` : null;
   if (path === inputPath) return;
   if (unsubInput) unsubInput();
@@ -88,9 +101,12 @@ function render() {
   $me.innerHTML = p ? `${avatar(p, 28, uid)}<span>${esc(nameOf(p))}</span><span class="chip ${p.status}">${p.status === 'alive' ? 'IN' : 'JURY'}</span>` : '';
   const g = game();
   // the tower canvas must not be rebuilt while playing
-  const view = !p ? 'join' : (g && g.type === 'tower' && (g.status === 'playing') ? 'tower:' + g.key : 'other');
-  if (view.startsWith('tower:')) { if (lastView !== view) { lastView = view; renderTower(); } else updateTowerHud(); return; }
+  const playing = g && g.status === 'playing';
+  const view = !p ? 'join' : (playing && g.type === 'tower' ? 'tower:' + g.key : playing && (SKILL[g.type] || (g.type === 'finale' && (g.finalists || []).includes(uid))) ? 'skill:' + g.key : 'other');
+  if (view.startsWith('tower:')) { if (lastView !== view) { if (lastView.startsWith('skill:')) stopSkill(); lastView = view; renderTower(); } else updateJuryHost(); return; }
+  if (view.startsWith('skill:')) { if (lastView !== view) { if (lastView.startsWith('tower:')) stopTower(); lastView = view; renderSkill(); } else updateJuryHost(); return; }
   if (lastView.startsWith('tower:')) stopTower();
+  if (lastView.startsWith('skill:')) stopSkill();
   lastView = view;
   if (!p) return renderJoin();
   $main.innerHTML = topBanners(p) + body(p, g);
@@ -130,14 +146,20 @@ function body(p, g) {
   if (state.phase === 'over') return `<div class="card center"><div class="big">That's the show!</div><p class="dim">Thanks for playing Least Games.</p></div>`;
   const info = GAMES[g.type] || { name: g.type, rules: '' };
   const head = `<div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}</div><div class="timer" data-ends="${g.endsAt || ''}"></div></div>`;
-  if (g.status === 'intro') {
-    return head + `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(info.rules)}</p>
+  if (g.status === 'intro' && g.type !== 'finale' && g.type !== 'buyout') {
+    return head + juryBox(p, g) + `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(info.rules)}</p>
       <p class="dim">${g.from} players in this game. ${g.cutTo} survive.</p></div>
       <div class="center dim">Get ready. Ferb will start it soon.</div>`;
   }
-  if (g.type === 'tower') return head + towerAfter(p, g);
-  if (g.type === 'sacrifice') return head + sacrificeView(p, g);
-  if (g.type === 'circle') return head + circleView(p, g);
+  if (g.type === 'tower' || SKILL[g.type]) return head + juryBox(p, g) + towerAfter(p, g);
+  if (g.type === 'allegiance') return head + juryBox(p, g) + allegianceView(p, g);
+  if (g.type === 'train') return head + trainView(p, g);
+  if (g.type === 'marbles') return head + juryBox(p, g) + marblesView(p, g);
+  if (g.type === 'vote') return head + juryBox(p, g) + voteView(p, g);
+  if (g.type === 'buyout') return head + buyoutView(p, g);
+  if (g.type === 'finale') return head + finaleView(p, g);
+  if (g.type === 'sacrifice') return head + juryBox(p, g) + sacrificeView(p, g);
+  if (g.type === 'circle') return head + juryBox(p, g) + circleView(p, g);
   return head;
 }
 
@@ -157,9 +179,10 @@ let tw = null, raf = 0;
 function renderTower() {
   const g = game();
   $main.innerHTML = topBanners(me()) + `
-    <div class="bar"><div class="title" style="font-size:26px">Tower Stack${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div>
+    <div class="bar"><div class="title" style="font-size:26px">Tower Stack${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div><div id="juryHost"></div>
     <div id="towerWrap"><canvas id="towerCanvas"></canvas><div id="towerHud"><span id="hH">Height 0</span><span id="hT"></span></div><div id="towerMsg"></div></div>
     <div class="center dim">Tap anywhere on the tower to drop the block.</div>`;
+  updateJuryHost();
   const wrap = document.getElementById('towerWrap');
   const cv = document.getElementById('towerCanvas');
   const rand = L.rng(g.seed || 1);
@@ -253,6 +276,176 @@ function loop(t) {
   raf = requestAnimationFrame(loop);
 }
 
+/* ---------------- v2 skill games (live play) ---------------- */
+let skillEngine = null;
+async function renderSkill() {
+  const g = game();
+  const info = g.type === 'finale' ? { name: 'Showdown: Clock Out' } : GAMES[g.type];
+  $main.innerHTML = topBanners(me()) + `
+    <div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div>
+    <div id="juryHost"></div><div id="skillRoot" style="position:relative;display:flex;flex-direction:column;flex:1"></div>`;
+  updateJuryHost();
+  const restore = await L.get(`live/${g.key}/${uid}`);
+  const root = document.getElementById('skillRoot');
+  if (!root || lastView !== 'skill:' + g.key) return;
+  const key = g.key;
+  skillEngine = SKILL[g.type === 'finale' ? 'clockout' : g.type].play(root, {
+    game: g, uid, now: L.now, restore,
+    push: (obj, better) => L.update(`live/${key}/${uid}`, better ? { ...obj, t: L.TS() } : obj)
+  });
+}
+function updateJuryHost() {
+  const h = document.getElementById('juryHost'); if (!h) return;
+  const g = game();
+  h.innerHTML = juryBox(me(), g);
+  h.querySelectorAll('[data-jury]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}_jury/${uid}`, { pick: el.dataset.jury, at: L.TS() }));
+}
+function stopSkill() { if (skillEngine) { try { skillEngine.stop(); } catch (e) {} } skillEngine = null; }
+
+/* ---------------- allegiance chain ---------------- */
+function allegianceView(p, g) {
+  const chain = g.chain || [];
+  const unsaved = aliveUids().filter((u) => !chain.includes(u));
+  const savedList = `<div class="card"><div class="dim" style="margin-bottom:6px">SAVED SO FAR (${chain.length}/${g.cutTo})</div><div class="list">${chain.map((u, i) => `<div class="row">${avatar(players[u], 30, u)}<b>${i + 1}. ${esc(nameOf(players[u]))}</b></div>`).join('')}</div></div>`;
+  if (g.status === 'picking') {
+    if (g.saver === uid) {
+      const picked = myInput && myInput.pick;
+      if (picked) return `<div class="card center"><div class="big">You saved ${esc(nameOf(players[picked]))}</div></div>` + savedList;
+      return `<div class="card"><div class="big">🛟 You're safe. Who do you save?</div><p class="dim">Tap one player to pull them into the lifeboat. Everyone left at the end goes home. You have 30 seconds or the game picks for you.</p>
+        <div class="pickgrid">${unsaved.map((u) => `<div class="pick" data-save="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>` + savedList;
+    }
+    const st = chain.includes(uid) ? '<div class="banner safe center">You are SAFE.</div>' : '<div class="banner warn center">You are NOT saved yet. Start begging.</div>';
+    return st + `<div class="card center"><div class="big">${esc(nameOf(players[g.saver]))} is choosing who to save…</div></div>` + savedList;
+  }
+  if (g.status === 'results') {
+    const safe = chain.includes(uid);
+    return `<div class="banner ${safe ? 'safe' : 'out'} center big">${safe ? 'SAVED' : 'NOT SAVED'}</div>` + savedList;
+  }
+  return savedList;
+}
+
+/* ---------------- the train ---------------- */
+let trainSel = [];
+function trainView(p, g) {
+  const seats = g.seats || 1;
+  const riders = g.riders || [];
+  const shown = riders.slice(0, g.revealed || 0);
+  const ridersCard = shown.length ? `<div class="card"><div class="dim" style="margin-bottom:6px">ON THE TRAIN</div><div class="list">${shown.map((u) => `<div class="row">${avatar(players[u], 30, u)}<b>${esc(nameOf(players[u]))}</b></div>`).join('')}</div></div>` : '';
+  if (g.status === 'picking') {
+    if (g.captain === uid) {
+      if (myInput && myInput.picks) return `<div class="card center"><div class="big">🚂 Your riders are locked in.</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+      trainSel = trainSel.filter((u) => aliveUids().includes(u) && u !== uid);
+      const opts = aliveUids().filter((u) => u !== uid);
+      return `<div class="card"><div class="big">🚂 You're the captain</div>
+        <p class="dim">Pick exactly <b>${seats}</b> player${seats > 1 ? 's' : ''} to ride the train home. Send it before time runs out to earn <b>50,000,000 coins</b>. If you don't, YOU ride the train.</p>
+        <div class="pickgrid">${opts.map((u) => `<div class="pick ${trainSel.includes(u) ? 'sel' : ''}" data-ride="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
+        <div style="height:10px"></div><button class="btn go" style="width:100%" data-act="sendTrain" ${trainSel.length === seats ? '' : 'disabled'}>Send the train (${trainSel.length}/${seats})</button></div>`;
+    }
+    return `<div class="card center"><div class="big">🚂 ${esc(nameOf(players[g.captain]))} is the captain</div><p class="dim">They're choosing ${seats} player${seats > 1 ? 's' : ''} to send home.</p></div>`;
+  }
+  if (g.status === 'chosen' || g.status === 'reveal') {
+    const me2 = shown.includes(uid);
+    return (me2 ? '<div class="banner out center big">YOU\'RE ON THE TRAIN</div>' : '') + `<div class="card center"><div class="big">The captain has chosen.</div><p class="dim">${shown.length}/${seats} riders revealed.</p></div>` + ridersCard;
+  }
+  return ridersCard;
+}
+
+/* ---------------- jury predictions ---------------- */
+function juryBox(p, g) {
+  if (!p || p.status !== 'out' || !g || g.status === 'done' || g.type === 'finale' || g.type === 'buyout') return '';
+  const pts = (state.jury || {})[uid] || 0;
+  const pick = myJury && myJury.pick;
+  const al = aliveUids();
+  return `<div class="card" style="border-color:#8b3dff"><div class="row" style="justify-content:space-between"><b>⚖️ JURY: who goes home this game?</b><span class="chip">${pts} pts</span></div>
+    <p class="dim" style="margin:6px 0">Right pick = +100 points toward the 100,000,000 Jury Jackpot. Change it any time before the eliminations.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${al.map((u) => `<button class="btn" style="padding:6px 10px;font-size:13px;${pick === u ? 'background:#3a1a66;border-color:#8b3dff' : ''}" data-jury="${u}">${esc(nameOf(players[u]))}</button>`).join('')}</div></div>`;
+}
+
+/* ---------------- marbles ---------------- */
+let marbHide = 1, marbBet = 1;
+function marblesView(p, g) {
+  const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid);
+  if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`;
+  if (!pr) return `<div class="card center dim">Watching Marbles from the Jury.</div>`;
+  const meA = pr.a === uid, opp = meA ? pr.b : pr.a, mine = meA ? pr.ma : pr.mb, theirs = meA ? pr.mb : pr.ma;
+  const dots = (n, c) => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${Array.from({ length: Math.min(n, 20) }, () => `<span style="width:16px;height:16px;border-radius:50%;background:${c};display:inline-block"></span>`).join('')}${n > 20 ? ' +' + (n - 20) : ''}</div>`;
+  const score = `<div class="card"><div class="row" style="justify-content:space-between"><b>You: ${mine}</b><b>${esc(nameOf(players[opp]))}: ${theirs}</b></div>${dots(mine, 'var(--cyan)')}${dots(theirs, '#ff9a3c')}</div>`;
+  const L2 = pr.last;
+  const lastTxt = L2 ? `<div class="card dim" style="font-size:14px">Last round: ${esc(nameOf(players[L2.hider]))} hid <b>${L2.hide}</b> (${L2.hide % 2 ? 'odd' : 'even'}). ${esc(nameOf(players[L2.guesser]))} bet ${L2.bet} on ${L2.guess} and ${L2.correct ? 'WON' : 'LOST'} ${L2.amt}.</div>` : '';
+  if (pr.winner) return `<div class="banner ${pr.winner === uid ? 'safe' : 'out'} center big">${pr.winner === uid ? 'YOU WIN THE PAIR' : 'YOU LOST YOUR MARBLES'}</div>` + score + lastTxt;
+  if (g.status === 'intro') return `<div class="card center">You're paired with <b>${esc(nameOf(players[opp]))}</b>. Get ready.</div>` + score;
+  if (g.status !== 'playing') return score + lastTxt;
+  const iHide = (pr.hider === 'a') === meA;
+  const sent = myInput && myInput.round === pr.round;
+  if (sent) return score + `<div class="card center">Locked in. Waiting for ${esc(nameOf(players[opp]))}…</div>` + lastTxt;
+  marbHide = Math.min(Math.max(1, marbHide), mine); marbBet = Math.min(Math.max(1, marbBet), mine);
+  const stepper = (id, v, max) => `<div class="row" style="justify-content:center;gap:16px;margin:10px 0"><button class="btn" data-step="${id}" data-d="-1">−</button><span class="title" style="font-size:44px;min-width:60px;text-align:center">${v}</span><button class="btn" data-step="${id}" data-d="1">+</button></div><div class="dim center">of your ${max}</div>`;
+  if (iHide) return score + `<div class="card"><div class="big">🤲 You HIDE this round</div><p class="dim">Hide some of your marbles. ${esc(nameOf(players[opp]))} will guess odd or even.</p>${stepper('hide', marbHide, mine)}<div style="height:8px"></div><button class="btn go" style="width:100%" data-act="marbHide">Hide ${marbHide}</button></div>` + lastTxt;
+  return score + `<div class="card"><div class="big">🎲 You GUESS this round</div><p class="dim">Bet some marbles and guess if ${esc(nameOf(players[opp]))} is hiding an ODD or EVEN number.</p>${stepper('bet', marbBet, mine)}
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn go" style="flex:1" data-guessoe="odd">Bet ${marbBet} on ODD</button><button class="btn go" style="flex:1" data-guessoe="even">Bet ${marbBet} on EVEN</button></div></div>` + lastTxt;
+}
+
+/* ---------------- elimination vote ---------------- */
+function voteView(p, g) {
+  if (p.status !== 'alive') {
+    if (g.status === 'reveal') return voteResults(g);
+    return `<div class="card center dim">The players are voting.</div>`;
+  }
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    const o = aliveUids().filter((u) => u !== uid);
+    return `<div class="card"><div class="big">🗳️ Who should go home?</div><p class="dim">Your vote is secret. You can change it until time runs out.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-pick="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+  }
+  if (g.status === 'locked') return `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream.</p></div>`;
+  if (g.status === 'reveal') return voteResults(g);
+  return '';
+}
+function voteResults(g) {
+  const t = g.tally || {}; const out = g.out || [];
+  const mine = out.includes(uid);
+  return (mine ? '<div class="banner out center big">YOU WERE VOTED OUT</div>' : '') + `<div class="card"><div class="list">${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${esc(nameOf(players[u]))}</span><b>${t[u]}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+}
+
+/* ---------------- buyout ---------------- */
+function buyoutView(p, g) {
+  const takers = g.takers || [];
+  const share = takers.length ? Math.floor(g.pot / takers.length) : g.pot;
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const took = myInput && myInput.quit;
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.buyout.rules)}</p></div><div class="center dim">Get ready. Ferb will open it soon.</div>`;
+  if (g.status === 'open') {
+    if (took) return `<div class="card center"><div class="big">💰 You took the buyout.</div><p class="dim">Your share right now: ${fmt(share)} coins. It shrinks if more people take it.</p></div>`;
+    return `<div class="card center"><div class="dim">THE POT</div><div class="title" style="font-size:44px;color:var(--cyan)">${fmt(g.pot)}</div>
+      <p class="dim">${takers.length} taken so far. Take it now and your share is ${fmt(Math.floor(g.pot / (takers.length + 1)))} coins.</p>
+      <button class="btn red" style="width:100%;font-size:20px;padding:18px" data-act="takeBuyout">TAKE THE MONEY AND LEAVE</button></div>`;
+  }
+  return `<div class="card center">${took ? `You took the buyout: <b>${fmt(share)}</b> coins.` : `You stayed in. ${takers.length} player${takers.length === 1 ? '' : 's'} took the money.`}</div>`;
+}
+
+/* ---------------- finale ---------------- */
+function finaleView(p, g) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const f = g.finalists || [];
+  const iam = f.includes(uid);
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.finale.rules)}</p></div><div class="card center"><b>${f.map((u) => esc(nameOf(players[u]))).join(' vs ')}</b></div>`;
+  if (g.status === 'playing') return `<div class="card center">The showdown is on…</div>`;
+  if (g.status === 'offer' || g.status === 'locked') {
+    if (g.chooser === uid) {
+      const c = myInput && myInput.choice;
+      return `<div class="card center"><div class="big">You won the showdown. Choose.</div>
+        ${g.sweet ? `<p>Ferb will add <b>${fmt(g.sweet)}</b> coins if you take the box.</p>` : ''}
+        <button class="btn ${c === 'prize' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="prize">💰 500,000,000 COINS</button>
+        <button class="btn ${c === 'box' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="box">📦 THE MYSTERY BOX</button>
+        <p class="dim">${c ? 'Locked in: ' + (c === 'box' ? 'THE BOX' : 'THE 500M') + '. You can still change it until Ferb reveals.' : 'The other finalist gets whatever you leave.'}</p></div>`;
+    }
+    return `<div class="card center"><div class="big">${esc(nameOf(players[g.chooser]))} is choosing…</div><p class="dim">${iam ? 'You get whatever they leave.' : ''}</p></div>`;
+  }
+  if (g.status === 'chosen') return `<div class="card center"><div class="big">${esc(nameOf(players[g.chooser]))} took ${g.choice === 'box' ? 'THE BOX' : 'THE 500,000,000'}</div><p class="dim">Time to open the box…</p></div>`;
+  if (g.status === 'opened') return `<div class="card center"><div class="dim">THE BOX HELD</div><div class="title" style="font-size:36px;color:var(--cyan)">${esc(g.box.label)}</div><p>${fmt(g.box.coins)} coins</p></div>`;
+  return '';
+}
+
 /* ---------------- group sacrifice ---------------- */
 function myGroup(g) { return (g.groups || []).findIndex((gr) => gr.includes(uid)); }
 function sacrificeView(p, g) {
@@ -318,6 +511,19 @@ function bind() {
   const g = game();
   $main.querySelectorAll('[data-pick]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.pick, at: L.TS() }));
   $main.querySelectorAll('[data-give]').forEach((el) => el.onclick = () => { if (confirm('Send the box to ' + el.textContent.trim() + '?')) L.set(`inputs/${g.roundKey}/${uid}`, { give: el.dataset.give, at: L.TS() }); });
+  $main.querySelectorAll('[data-jury]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}_jury/${uid}`, { pick: el.dataset.jury, at: L.TS() }));
+  $main.querySelectorAll('[data-step]').forEach((el) => el.onclick = () => { const d = Number(el.dataset.d); if (el.dataset.step === 'hide') marbHide += d; else marbBet += d; render(); });
+  $main.querySelectorAll('[data-act=marbHide]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, hide: marbHide }); });
+  $main.querySelectorAll('[data-guessoe]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, bet: marbBet, guess: el.dataset.guessoe }); });
+  $main.querySelectorAll('[data-act=takeBuyout]').forEach((el) => el.onclick = () => { if (confirm('Take the buyout and leave the game? This cannot be undone.')) L.set(`inputs/${g.key}/${uid}`, { quit: true, at: L.TS() }); });
+  $main.querySelectorAll('[data-choice]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { choice: el.dataset.choice, at: L.TS() }));
+  $main.querySelectorAll('[data-save]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.save, at: L.TS() }));
+  $main.querySelectorAll('[data-ride]').forEach((el) => el.onclick = () => {
+    const u = el.dataset.ride; const seats = g.seats || 1;
+    if (trainSel.includes(u)) trainSel = trainSel.filter((x) => x !== u); else if (trainSel.length < seats) trainSel.push(u);
+    render();
+  });
+  $main.querySelectorAll('[data-act=sendTrain]').forEach((el) => el.onclick = () => { if (trainSel.length === (g.seats || 1)) L.set(`inputs/${g.key}/${uid}`, { picks: trainSel.slice(), at: L.TS() }); });
   $main.querySelectorAll('[data-guess]').forEach((el) => el.onclick = () => L.set(`inputs/${g.roundKey}/${uid}`, { guess: el.dataset.guess, at: L.TS() }));
 }
 setInterval(() => {

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Least Games – Intermission</title>
-<link rel="stylesheet" href="lg-style.css">
-<script src="config.js"></script>
+<link rel="stylesheet" href="lg-style.css?v=6">
+<script src="config.js?v=6"></script>
 <style>
   html,body{width:1920px;height:1080px;overflow:hidden;background:transparent}
   #top{position:absolute;left:40px;right:40px;top:26px;height:116px;display:flex;align-items:center;gap:26px}
@@ -45,10 +45,11 @@
 <div id="panel">
   <div class="card" id="next"></div>
   <div class="card" id="alive"><h2>STILL IN THE GAME</h2><div class="grid"></div></div>
+  <div class="card" id="jury" style="padding:12px 24px"><h2 style="margin-bottom:6px">JURY JACKPOT LEADERS · 100,000,000</h2><div id="jl" style="display:flex;gap:26px;font:700 20px Inter;flex-wrap:wrap"></div></div>
   <div class="card" id="story"><h2>THE STORY SO FAR</h2><div id="ev"></div></div>
 </div>
 <script type="module">
-import * as L from './lg-core.js';
+import * as L from './lg-core.js?v=6';
 const { GAMES, esc, avatar, nameOf } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -77,7 +78,7 @@ function render() {
   else if (g && g.status !== 'done') { label = 'NOW PLAYING'; name = GAMES[g.type].name; rules = GAMES[g.type].rules; cut = `${g.from} players · ${g.cutTo} survive`; }
   else {
     const it = plan && plan.items && plan.items[plan.step || 0];
-    if (it) { name = GAMES[it.type].name; rules = GAMES[it.type].rules; cut = `${alive.length} players · ${Math.min(it.cutTo ?? alive.length, alive.length)} survive`; }
+    if (it) { name = GAMES[it.type].name; rules = GAMES[it.type].rules; cut = it.type === 'finale' ? 'The final two' : it.type === 'buyout' ? `${alive.length} players · how many will take the money?` : `${alive.length} players · ${Math.min(it.cutTo ?? alive.length, alive.length)} survive`; }
     else { name = 'THE FINALE'; rules = `${alive.length} players left.`; }
   }
   $('next').innerHTML = `<h2>${label}</h2><div class="name">${esc(name)}</div>${rules ? `<div class="rules">${esc(rules)}</div>` : ''}${cut ? `<div class="cut">${esc(cut)}</div>` : ''}`;
@@ -88,8 +89,14 @@ function render() {
   grid.style.setProperty('--pw', (sz + 30) + 'px'); grid.style.setProperty('--pf', (sz > 50 ? 15 : 12) + 'px');
   grid.innerHTML = alive.map((u) => `<div class="p">${avatar(players[u], sz, u)}<span class="n">${esc(nameOf(players[u]))}</span></div>`).join('') || '<div class="empty">Nobody yet.</div>';
 
+  // Jury leaders
+  const j = state.jury || {};
+  const jl = Object.keys(j).filter((u) => players[u]).sort((a, b) => j[b] - j[a]).slice(0, 4);
+  $('jury').style.display = jl.length ? '' : 'none';
+  $('jl').innerHTML = jl.map((u, k) => `<span style="display:flex;align-items:center;gap:8px">${k + 1}. ${avatar(players[u], 34, u)}${esc(nameOf(players[u]))} <b style="color:var(--gold)">${j[u]}</b></span>`).join('');
+
   // Story so far (newest first)
-  const hist = Object.entries(state.history || {}).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 7);
+  const hist = Object.entries(state.history || {}).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 6);
   $('ev').innerHTML = hist.map(([, h]) => `<div class="ev"><div class="t">${esc(h.title === 'Host' ? 'Removed' : h.title)}</div><div class="who">${(h.uids || []).map((u) => `<span>${avatar(players[u], 30, u)}${esc(nameOf(players[u]))}</span>`).join('')}</div></div>`).join('')
     || '<div class="empty">No one has gone home yet.</div>';
 }

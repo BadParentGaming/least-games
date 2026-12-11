@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Least Games – Host</title>
-<link rel="stylesheet" href="lg-style.css">
-<script src="config.js"></script>
+<link rel="stylesheet" href="lg-style.css?v=6">
+<script src="config.js?v=6"></script>
 <style>
   body{font-size:14px}
   .top{position:sticky;top:0;z-index:5;background:#0f0d1af0;border-bottom:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -51,10 +51,12 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js';
+import * as L from './lg-core.js?v=6';
+import { SKILL } from './lg-games.js?v=6';
 const { GAMES, esc, avatar, nameOf, fmtClock } = L;
 
-let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {};
+let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
+let unsubJury = null, juryKey = null;
 let unsubLive = null, unsubInputs = null, liveKey = null, inputKey = null;
 const ui = JSON.parse(localStorage.getItem('lg-host-ui') || '{}');
 ui.towerSecs ??= 150; ui.sacSecs ??= 180; ui.guessSecs ??= 60; ui.sbHost ??= '127.0.0.1'; ui.sbPort ??= 8080; ui.sbPass ??= '';
@@ -89,7 +91,7 @@ function start() {
   L.on('hostonly', (v) => { hostonly = v || {}; render(); });
   setTimeout(async () => {
     if (!(await L.get('state'))) await L.set('state', { phase: 'lobby', joinOpen: true });
-    if (!(await L.get('plan'))) await L.set('plan', { step: 0, items: [{ type: 'tower' }, { type: 'sacrifice' }, { type: 'circle', rounds: 2 }] });
+    if (!(await L.get('plan'))) await L.set('plan', { step: 0, items: FULL_NIGHT.map((t) => ({ type: t })) });
   }, 300);
   if (ui.sbAuto) sbConnect();
   setInterval(tick, 500);
@@ -97,11 +99,14 @@ function start() {
 
 function watchGame() {
   const g = state.game;
-  const lk = g && g.type === 'tower' ? g.key : null;
+  const lk = g && (L.isSkill(g.type) || g.type === 'finale') ? g.key : null;
   if (lk !== liveKey) { if (unsubLive) unsubLive(); liveKey = lk; live = {}; unsubLive = lk ? L.on('live/' + lk, (v) => { live = v || {}; render(); }) : null; }
   let ik = null;
   if (g && g.type === 'sacrifice') ik = g.key;
   if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale'].includes(g.type)) ik = g.key;
+  const jk = g && g.type !== 'finale' && g.type !== 'buyout' ? g.key + '_jury' : null;
+  if (jk !== juryKey) { if (unsubJury) unsubJury(); juryKey = jk; juryInputs = {}; unsubJury = jk ? L.on('inputs/' + jk, (v) => { juryInputs = v || {}; render(); }) : null; }
   if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
 }
 
@@ -119,7 +124,7 @@ function render() {
   if (!L.LG.uid) return;
   const al = aliveUids().length, tot = allUids().length;
   document.getElementById('counts').textContent = `${al} alive · ${tot} joined`;
-  document.getElementById('app').innerHTML = gameCard() + planCard() + playersCard() + shareCard() + settingsCard();
+  document.getElementById('app').innerHTML = gameCard() + planCard() + playersCard() + juryCard() + boxCard() + payoutsCard() + shareCard() + settingsCard();
   bind();
 }
 
@@ -148,7 +153,13 @@ function gameCard() {
       <p class="dim" style="font-size:12px;margin-bottom:0">Loading shows the rules on the overlay and players' phones. Nothing starts until you press Start.</p></div>`;
   }
   const head = `<h3>Now playing · ${esc(GAMES[g.type].name)}</h3><div class="row"><div class="big grow">${g.from} → ${g.cutTo}</div><div class="big" style="color:var(--gold)" data-ends="${g.endsAt || ''}"></div></div>`;
-  if (g.type === 'tower') return `<div class="card">${head}${towerCtl(g)}</div>`;
+  if (L.isSkill(g.type)) return `<div class="card">${head}${towerCtl(g)}</div>`;
+  if (g.type === 'allegiance') return `<div class="card">${head}${allegianceCtl(g)}</div>`;
+  if (g.type === 'train') return `<div class="card">${head}${trainCtl(g)}</div>`;
+  if (g.type === 'marbles') return `<div class="card">${head}${marblesCtl(g)}</div>`;
+  if (g.type === 'vote') return `<div class="card">${head}${voteCtl(g)}</div>`;
+  if (g.type === 'buyout') return `<div class="card"><h3>Now playing · The Buyout</h3>${buyoutCtl(g)}</div>`;
+  if (g.type === 'finale') return `<div class="card"><h3>Finale · What's in the Box</h3>${finaleCtl(g)}</div>`;
   if (g.type === 'sacrifice') return `<div class="card">${head}${sacCtl(g)}</div>`;
   if (g.type === 'circle') return `<div class="card">${head}${circleCtl(g)}</div>`;
   return '';
@@ -168,23 +179,28 @@ function rankList(order, cutTo, extra = () => '') {
 }
 
 function towerCtl(g) {
+  const nm = esc(GAMES[g.type].name), sk = 'secs_' + g.type;
+  if (g.type === 'tower' && ui[sk] == null) ui[sk] = ui.towerSecs;
+  if (ui[sk] == null) ui[sk] = GAMES[g.type].secs || 120;
   if (g.status === 'intro') return `<p class="dim">Rules are showing. Start when everyone's ready.</p>
-    <div class="row">Length <input class="sm" type="number" min="30" max="600" data-ui="towerSecs" value="${ui.towerSecs}"> sec</div>
-    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="towerStart">Start Tower Stack</button></div>`;
+    <div class="row">Length <input class="sm" type="number" min="20" max="900" data-ui="${sk}" value="${ui[sk]}"> sec</div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="towerStart">Start ${nm}</button></div>`;
   const order = L.rankTower(aliveUids(), live);
   if (g.status === 'playing') {
     const playing = aliveUids().filter((u) => live[u]).length;
-    return `<p class="dim">${playing}/${aliveUids().length} players building. Live ranking:</p>${rankList(order, g.cutTo, (r) => `<b>${r.h}</b>${r.dead ? ' 💥' : ''}`)}
+    return `<p class="dim">${playing}/${aliveUids().length} players in. Live ranking:</p>${rankList(order, g.cutTo, (r) => `<b>${fmtScore(g.type, r.s)}</b>${r.dead ? ' 💥' : ''}`)}
       ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerEnd">End now</button></div>`;
   }
   if (g.status === 'results') {
-    const ord = (g.ranking || []).map((u) => ({ uid: u, h: (live[u] || {}).h || 0 }));
-    return `<p class="dim">Final ranking is on the overlay. Adjust the cut if you need to, then confirm.</p>${rankList(ord, g.cutTo, (r) => `<b>${r.h}</b>`)}
+    const ord = (g.ranking || []).map((u) => ({ uid: u, s: (live[u] || {}).s ?? (live[u] || {}).h ?? 0 }));
+    return `<p class="dim">Final ranking is on the overlay. Adjust the cut if you need to, then confirm.</p>${rankList(ord, g.cutTo, (r) => `<b>${fmtScore(g.type, r.s)}</b>`)}
       ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerConfirm">Eliminate ${ord.length - g.cutTo} player${ord.length - g.cutTo === 1 ? '' : 's'}</button></div>`;
   }
   return '';
 }
 
+function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; return s; }
+function bestAlive() { return aliveUids().slice().sort((a, b) => fallbackRank(a) - fallbackRank(b)); }
 function fallbackRank(u) {
   const s = lastSkill && scores[lastSkill];
   if (s && s[u] !== undefined) return s[u];
@@ -258,6 +274,221 @@ function circleCtl(g) {
 }
 function hash(s) { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
+/* ---------------- allegiance chain ---------------- */
+function allegianceCtl(g) {
+  const chain = g.chain || [];
+  const unsaved = aliveUids().filter((u) => !chain.includes(u));
+  const list = `<div class="grpbox"><b>Saved (${chain.length}/${g.cutTo})</b>${chain.map((u, i) => `<div class="row" style="margin-top:3px">${i + 1}. ${avatar(players[u], 20, u)} ${pName(u)}</div>`).join('')}</div>`;
+  if (g.status === 'intro') {
+    const opts = bestAlive();
+    ui.allyFirst = opts.includes(ui.allyFirst) ? ui.allyFirst : (g.first || opts[0]);
+    return `<p class="dim">The first saver is safe and starts the chain. Suggested: the top scorer from the last skill game.</p>
+      <select data-ui="allyFirst">${opts.map((u) => `<option value="${u}" ${u === ui.allyFirst ? 'selected' : ''}>${pName(u)}</option>`).join('')}</select>
+      ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="allyStart">Start the chain</button></div>`;
+  }
+  if (g.status === 'picking') return `<p class="dim"><b>${pName(g.saver)}</b> is choosing on their phone. Picks show on the overlay as they happen. If they stall 30 seconds, the highest scorer left is saved for them.</p>
+    <div class="row">Time left: <b data-ends="${g.deadline}"></b></div>
+    <div class="btns"><button class="btn" data-act="allySkip">Pick for them now</button></div>${list}`;
+  if (g.status === 'results') return `<p class="dim">The lifeboat is full. ${unsaved.length} player${unsaved.length === 1 ? '' : 's'} not saved.</p>${list}
+    <div class="btns"><button class="btn red" data-act="allyConfirm">Eliminate ${unsaved.length}</button></div>`;
+  return list;
+}
+async function allegianceSave(pick) {
+  const g = state.game;
+  if (!g || g.type !== 'allegiance' || g.status !== 'picking') return;
+  const chain = (g.chain || []).slice();
+  const unsaved = aliveUids().filter((u) => !chain.includes(u));
+  if (!pick) pick = unsaved.slice().sort((a, b) => fallbackRank(a) - fallbackRank(b))[0];
+  if (!pick) return;
+  chain.push(pick);
+  const auto = !(inputs[g.saver] && inputs[g.saver].pick === pick);
+  const log = (g.log || []).concat([{ by: g.saver, saved: pick, auto }]);
+  if (chain.length >= g.cutTo || chain.length >= aliveUids().length) await G({ chain, log, status: 'results', saver: null, deadline: null });
+  else await G({ chain, log, saver: pick, deadline: L.now() + 30000 });
+}
+
+/* ---------------- the train ---------------- */
+function trainCtl(g) {
+  const p = inputs[g.captain] && inputs[g.captain].picks;
+  const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b><div>Captain's picks: <b>${p ? p.map(pName).join(', ') : '…choosing'}</b></div></div>`;
+  if (g.status === 'intro') {
+    const opts = bestAlive();
+    ui.trainCaptain = opts.includes(ui.trainCaptain) ? ui.trainCaptain : (g.captain || opts[0]);
+    return `<p class="dim">${g.seats} seat${g.seats > 1 ? 's' : ''} on the train. Suggested captain: the top scorer from the last skill game.</p>
+      <select data-ui="trainCaptain">${opts.map((u) => `<option value="${u}" ${u === ui.trainCaptain ? 'selected' : ''}>${pName(u)}</option>`).join('')}</select>
+      <div class="row" style="margin-top:6px">Captain's time <input class="sm" type="number" min="20" max="600" data-ui="trainSecs" value="${ui.trainSecs ?? 90}"> sec</div>
+      <div class="btns"><button class="btn go" data-act="trainStart">Start The Train</button></div>`;
+  }
+  if (g.status === 'picking') return `<p class="dim"><b>${pName(g.captain)}</b> is picking ${g.seats} rider${g.seats > 1 ? 's' : ''}. If time runs out, the captain rides and the lowest scorers fill the rest.</p>${secret}`;
+  if (g.status === 'chosen' || g.status === 'reveal') {
+    const riders = g.riders || [], shown = g.revealed || 0;
+    return `<p class="dim">${g.forced ? 'The captain ran out of time. They ride, plus the lowest scorers.' : 'The captain sent the train in time (50M bonus).'} Reveal the riders one at a time.</p>
+      <div class="grpbox">${riders.map((u, i) => `<div class="row" style="margin-top:3px">${i < shown ? '🚂' : '❔'} ${pName(u)}</div>`).join('')}</div>
+      <div class="btns">${shown < riders.length ? `<button class="btn go" data-act="trainReveal">Reveal rider ${shown + 1}</button>` : `<button class="btn red" data-act="trainConfirm">Eliminate ${riders.length}</button>`}</div>`;
+  }
+  return '';
+}
+async function trainChosen(riders, forced) {
+  const g = state.game;
+  if (!g || g.type !== 'train' || g.status !== 'picking') return;
+  const upd = { status: 'chosen', riders, forced, revealed: 0, endsAt: null };
+  await G(upd);
+  if (!forced) await L.update('', payoutUpd(g.captain, 50000000, 'Train captain bonus'));
+}
+function trainTimeout() {
+  const g = state.game;
+  const others = aliveUids().filter((u) => u !== g.captain).sort((a, b) => fallbackRank(b) - fallbackRank(a));
+  trainChosen([g.captain].concat(others.slice(0, Math.max(0, g.seats - 1))), true);
+}
+
+/* ---------------- payouts ---------------- */
+function payoutUpd(uid, coins, why) {
+  const p = players[uid] || {};
+  return { ['state/payouts/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)]: { uid, name: nameOf(p), ytId: p.ytId || null, coins: Math.round(coins), why, paid: false } };
+}
+const fmtCoins = (n) => Number(n || 0).toLocaleString('en-US');
+
+/* ---------------- marbles ---------------- */
+function marblesCtl(g) {
+  const pairs = g.pairs || [];
+  const rows = pairs.map((p, i) => {
+    const hid = p.hider === 'a' ? p.a : p.b, gue = p.hider === 'a' ? p.b : p.a;
+    const ih = inputs[hid], ig = inputs[gue];
+    return `<div class="grpbox"><b>${pName(p.a)}</b> ${p.ma} · ${p.mb} <b>${pName(p.b)}</b>${p.winner ? ` · <span style="color:var(--green)">${pName(p.winner)} wins</span>` : ` <span class="dim">(round ${p.round}: ${pName(hid)} hides ${ih && ih.round === p.round ? '✓' : '…'}, ${pName(gue)} guesses ${ig && ig.round === p.round ? '✓' : '…'})</span>`}</div>`;
+  }).join('');
+  if (g.status === 'intro') return `<p class="dim">${pairs.length} pairs${g.bye ? `, and ${pName(g.bye)} gets a bye (top scorer)` : ''}. Exactly ${pairs.length} go home.</p>
+    <div class="row">Time limit <input class="sm" type="number" min="60" max="900" data-ui="marbleSecs" value="${ui.marbleSecs ?? 240}"> sec</div>
+    <div class="btns"><button class="btn" data-act="marbShuffle">Shuffle pairs</button><button class="btn go" data-act="marbStart">Start Marbles</button></div>${rows}`;
+  if (g.status === 'playing') return `<p class="dim">Pairs play at their own pace. When time runs out, more marbles wins (ties: better last-game score).</p>
+    <div class="btns"><button class="btn red" data-act="marbEnd">End now</button></div>${rows}`;
+  if (g.status === 'results') { const losers = pairs.map((p) => (p.winner === p.a ? p.b : p.a)); return `<p class="dim">All pairs decided.</p>${rows}<div class="btns"><button class="btn red" data-act="marbConfirm">Eliminate ${losers.length}</button></div>`; }
+  return rows;
+}
+async function marblesResolve() {
+  const g = state.game; const pairs = JSON.parse(JSON.stringify(g.pairs || [])); let changed = false;
+  for (const p of pairs) {
+    if (p.winner) continue;
+    const hid = p.hider === 'a' ? p.a : p.b, gue = p.hider === 'a' ? p.b : p.a;
+    const ih = inputs[hid], ig = inputs[gue];
+    if (!(ih && ig && ih.round === p.round && ig.round === p.round && ih.hide && ig.bet && ig.guess)) continue;
+    const hm = p.hider === 'a' ? 'ma' : 'mb', gm = p.hider === 'a' ? 'mb' : 'ma';
+    const hide = Math.max(1, Math.min(ih.hide, p[hm])), bet = Math.max(1, Math.min(ig.bet, p[gm]));
+    const parity = hide % 2 ? 'odd' : 'even', correct = ig.guess === parity;
+    const amt = correct ? Math.min(bet, p[hm]) : bet;
+    if (correct) { p[gm] += amt; p[hm] -= amt; } else { p[gm] -= amt; p[hm] += amt; }
+    p.last = { hider: hid, hide, guesser: gue, bet, guess: ig.guess, correct, amt };
+    if (p.ma <= 0) p.winner = p.b; else if (p.mb <= 0) p.winner = p.a;
+    p.round++; p.hider = p.hider === 'a' ? 'b' : 'a'; changed = true;
+  }
+  if (changed) await G({ pairs, ...(pairs.every((p) => p.winner) ? { status: 'results', endsAt: null } : {}) });
+}
+async function marblesTimeout() {
+  const g = state.game; const pairs = JSON.parse(JSON.stringify(g.pairs || []));
+  for (const p of pairs) if (!p.winner) p.winner = p.ma > p.mb ? p.a : p.mb > p.ma ? p.b : (fallbackRank(p.a) <= fallbackRank(p.b) ? p.a : p.b);
+  await G({ pairs, status: 'results', endsAt: null });
+}
+
+/* ---------------- elimination vote ---------------- */
+function voteCtl(g) {
+  const outN = g.from - g.cutTo;
+  const al = aliveUids();
+  const tally = {}; al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p) tally[p] = (tally[p] || 0) + 1; });
+  const secret = `<div class="secret"><b class="tag">SECRET · LIVE TALLY</b>${Object.keys(tally).sort((a, b) => tally[b] - tally[a]).map((u) => `<div>${pName(u)}: <b>${tally[u]}</b></div>`).join('') || '<div class="dim">No votes yet</div>'}</div>`;
+  if (g.status === 'intro') return `<p class="dim">${outN} player${outN === 1 ? '' : 's'} with the most votes go home.</p>
+    <div class="row">Voting time <input class="sm" type="number" min="20" max="900" data-ui="voteSecs" value="${ui.voteSecs ?? 120}"> sec</div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="voteStart">Start voting</button></div>`;
+  if (g.status === 'voting') return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="voteLock">Lock votes now</button></div>${secret}`;
+  if (g.status === 'locked') return `<p class="dim">Votes are locked. Reveal the tally on the overlay.</p><div class="btns"><button class="btn go" data-act="voteReveal">Reveal the votes</button></div>${secret}`;
+  if (g.status === 'reveal') return `<p>Going home: <b>${(g.out || []).map(pName).join(', ')}</b></p><div class="btns"><button class="btn red" data-act="voteConfirm">Eliminate ${(g.out || []).length}</button></div>`;
+  return '';
+}
+async function voteLock() {
+  const g = state.game; if (!g || g.status !== 'voting') return;
+  const al = aliveUids(); const tally = {};
+  al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && al.includes(p) && p !== u) tally[p] = (tally[p] || 0) + 1; });
+  const order = al.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || fallbackRank(b) - fallbackRank(a));
+  const out = order.slice(0, Math.max(0, g.from - g.cutTo));
+  await L.set('hostonly/' + g.key, { tally, out });
+  await G({ status: 'locked', endsAt: null });
+}
+
+/* ---------------- buyout ---------------- */
+function buyoutCtl(g) {
+  const takers = g.takers || [];
+  const share = takers.length ? Math.floor(g.pot / takers.length) : g.pot;
+  if (g.status === 'intro') return `<p class="dim">Pot: <b>${fmtCoins(g.pot)}</b> split between everyone who takes it.</p>
+    <div class="row">Pot <input class="sm" style="width:130px" type="number" data-ui="buyoutPot" value="${ui.buyoutPot ?? 50000000}"> Time <input class="sm" type="number" data-ui="buyoutSecs" value="${ui.buyoutSecs ?? 60}"> sec</div>
+    <div class="btns"><button class="btn go" data-act="buyStart">Open the Buyout</button></div>`;
+  if (g.status === 'open') return `<p class="dim">${takers.length} taken so far (${fmtCoins(share)} each).</p><div>${takers.map(pName).join(', ')}</div><div class="btns"><button class="btn red" data-act="buyClose">Close it now</button></div>`;
+  if (g.status === 'results') return `<p><b>${takers.length}</b> took the buyout${takers.length ? ` at ${fmtCoins(share)} coins each` : ''}.</p><div>${takers.map(pName).join(', ')}</div>
+    <div class="btns"><button class="btn red" data-act="buyConfirm">${takers.length ? 'Send them home + record payouts' : 'Nobody took it: continue'}</button></div>
+    <p class="dim" style="font-size:12px">Afterwards, click Auto-plan again so the cut lines fit the new player count.</p>`;
+  return '';
+}
+
+/* ---------------- finale ---------------- */
+function finaleCtl(g) {
+  const f = g.finalists || [];
+  const box = hostonly.box;
+  const boxLine = box ? `<div class="secret"><b class="tag">THE BOX (SECRET)</b><div>${esc(box.label)} · ${fmtCoins(box.coins)} coins</div></div>` : `<p style="color:var(--red)">No box sealed yet. Set it in the Mystery box card below (or it will be an empty box).</p>`;
+  if (g.status === 'intro') {
+    if (aliveUids().length !== 2) return `<p style="color:var(--red)">The finale needs exactly 2 players left. Right now there are ${aliveUids().length}.</p>`;
+    return `<p>Finalists: <b>${f.map(pName).join(' vs ')}</b>. First, a one-round Clock Out showdown. The winner chooses.</p>${boxLine}
+      <div class="btns"><button class="btn go" data-act="finShowdown">Start the showdown</button></div>`;
+  }
+  if (g.status === 'playing') return `<p class="dim">Showdown in progress…</p>${f.map((u) => `<div>${pName(u)}: <b>${(live[u] && live[u].s) || 0}</b> pts</div>`).join('')}<div class="btns"><button class="btn" data-act="finShowEnd">End showdown now</button></div>`;
+  if (g.status === 'offer' || g.status === 'locked') {
+    const c = inputs[g.chooser] && inputs[g.chooser].choice;
+    return `<p><b>${pName(g.chooser)}</b> chooses. ${pName(g.other)} gets the leftover.</p>
+      <div class="row">Sweetener to take the box: <input class="sm" style="width:130px" type="number" data-ui="finSweet" value="${ui.finSweet ?? 0}"><button class="btn mini" data-act="finSweet">Offer</button></div>
+      <p class="dim">Current offer: +${fmtCoins(g.sweet || 0)} coins if they take the box.</p>
+      <div class="secret"><b class="tag">SECRET</b><div>Their pick: <b>${c ? (c === 'box' ? 'THE BOX' : 'THE 500M') : '…thinking'}</b></div></div>${boxLine}
+      <div class="btns"><button class="btn go" data-act="finRevealChoice" ${c ? '' : 'disabled'}>Reveal their choice</button></div>`;
+  }
+  if (g.status === 'chosen') return `<p>${pName(g.chooser)} took <b>${g.choice === 'box' ? 'THE BOX' : 'THE 500 MILLION'}</b>.</p>${boxLine}<div class="btns"><button class="btn go" data-act="finOpen">Open the box</button></div>`;
+  if (g.status === 'opened') {
+    const top = juryLeaders()[0];
+    return `<p>The box held: <b>${esc(g.box.label)}</b> (${fmtCoins(g.box.coins)} coins).</p>
+      ${g.juryWinner ? `<p>Jury Jackpot: <b>${pName(g.juryWinner)}</b></p>` : top ? `<div class="btns"><button class="btn go" data-act="finJury">Award the Jury Jackpot to ${pName(top.uid)}</button></div>` : '<p class="dim">No Jury points yet.</p>'}
+      <div class="btns"><button class="btn red" data-act="finEnd">End the show</button></div>`;
+  }
+  return '';
+}
+async function finaleShowdownEnd() {
+  const g = state.game; if (!g || g.status !== 'playing') return;
+  const order = L.rankTower(g.finalists || [], live).map((r) => r.uid);
+  await G({ status: 'offer', chooser: order[0], other: order[1], endsAt: null, sweet: 0 });
+}
+function juryLeaders() { const j = state.jury || {}; return Object.keys(j).filter((u) => players[u]).map((u) => ({ uid: u, pts: j[u] })).sort((a, b) => b.pts - a.pts); }
+
+/* ---------------- jury / box / payouts cards ---------------- */
+function juryCard() {
+  const lead = juryLeaders();
+  const g = state.game;
+  const preds = Object.keys(juryInputs).length;
+  return `<div class="card"><h3>Jury Jackpot (100,000,000)</h3>
+    ${g && g.status !== 'done' && juryKey ? `<p class="dim" style="margin-top:0">${preds} jury prediction${preds === 1 ? '' : 's'} for this game.</p>` : ''}
+    ${lead.slice(0, 8).map((r, i) => `<div class="row">${i + 1}. ${avatar(players[r.uid], 20, r.uid)} <span class="grow">${pName(r.uid)}</span><b>${r.pts}</b></div>`).join('') || '<p class="dim">Eliminated players earn points by playing skill games as ghosts and by predicting who goes home next.</p>'}</div>`;
+}
+function boxCard() {
+  const box = hostonly.box;
+  return `<div class="card"><h3>Mystery box (secret)</h3>
+    ${box ? `<p>Sealed: <b>${esc(box.label)}</b> · ${fmtCoins(box.coins)} coins<br><span class="dim">Sealed at ${new Date(box.at).toLocaleTimeString()}</span></p>` : '<p class="dim">Seal the box before the show. Only you see this card.</p>'}
+    <input data-ui="boxLabel" placeholder="What's in the box? e.g. 750 MILLION COINS or A baby carrot" value="${esc(ui.boxLabel || '')}"><div style="height:6px"></div>
+    <div class="row">Coins in the box <input class="sm" style="width:150px" type="number" data-ui="boxCoins" value="${ui.boxCoins ?? 0}"></div>
+    <div class="btns"><button class="btn mini go" data-act="boxSeal">${box ? 'Re-seal' : 'Seal the box'}</button></div></div>`;
+}
+function payoutsCard() {
+  const p = state.payouts || {};
+  const ids = Object.keys(p);
+  if (!ids.length) return '';
+  const unpaid = ids.filter((k) => !p[k].paid);
+  return `<div class="card"><h3>Coin payouts</h3>
+    ${ids.map((k) => { const x = p[k]; const ok = x.ytId && !String(x.ytId).startsWith('manual') && x.ytId !== 'bot'; return `<div class="row" style="margin-top:3px"><span class="grow">${esc(x.name)} · ${esc(x.why)}</span><b>${fmtCoins(x.coins)}</b> ${x.paid ? '✅' : ok ? '' : '<span title="Not linked to YouTube" style="color:var(--red)">⚠</span>'}</div>`; }).join('')}
+    <div class="btns">${unpaid.length ? `<button class="btn mini go" data-act="payAll">Pay ${unpaid.length} via Streamer.bot</button><button class="btn mini" data-act="payMark">Mark all paid</button>` : '<span class="dim">All paid.</span>'}</div>
+    <p class="dim" style="font-size:12px;margin-bottom:0">⚠ = not linked to YouTube (or a test bot), so Streamer.bot can't pay them. Pay those by hand.</p></div>`;
+}
+
 /* ---------------- plan card ---------------- */
 function planCard() {
   if (!plan) return '';
@@ -272,7 +503,7 @@ function planCard() {
       <input type="number" data-plancut="${i}" value="${it.cutTo ?? ''}" ${i < step ? 'disabled' : ''}>
       ${i >= step ? `<button class="btn mini" data-planup="${i}">↑</button><button class="btn mini" data-plandel="${i}">✕</button>` : ''}
     </div>`).join('')}</div>
-    <div class="btns"><button class="btn mini" data-act="planAdd">+ Add game</button><button class="btn mini go" data-act="planAuto">Auto-plan from ${aliveUids().length} players</button></div>
+    <div class="btns"><button class="btn mini" data-act="planFull">Full-night lineup</button><button class="btn mini" data-act="planAdd">+ Add game</button><button class="btn mini go" data-act="planAuto">Auto-plan from ${aliveUids().length} players</button></div>
     <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number.</p></div>`;
 }
 
@@ -319,6 +550,7 @@ function bind() {
   app.querySelectorAll('[data-plandel]').forEach((el) => el.onclick = () => { plan.items.splice(+el.dataset.plandel, 1); savePlan(); });
 }
 const savePlan = () => L.set('plan', plan);
+const FULL_NIGHT = ['buyout', 'tower', 'redlight', 'sacrifice', 'snake', 'clockout', 'train', 'dalgona', 'marbles', 'allegiance', 'memory', 'vote', 'circle', 'finale'];
 const G = (patch) => L.update('state/game', patch);
 
 async function act(a, el) {
@@ -328,6 +560,7 @@ async function act(a, el) {
     case 'copyDiscord': copy(`🎮 LEAST GAMES is starting! Join on your phone: ${document.getElementById('joinLink').value}\nThen type !join + your code in YouTube chat so your pic shows up.`); break;
     case 'joinOpen': L.update('state', { joinOpen: el.checked }); break;
     case 'planAdd': plan.items.push({ type: 'tower' }); savePlan(); break;
+    case 'planFull': { if (!confirm('Replace the games not played yet with the full-night lineup?')) return; const step = plan.step || 0; plan.items = plan.items.slice(0, step).concat(FULL_NIGHT.map((t) => ({ type: t }))); const res = L.autoPlan(plan.items.slice(step), aliveUids().length); plan.items = plan.items.slice(0, step).concat(res.items); savePlan(); break; }
     case 'planAuto': {
       const step = plan.step || 0;
       const res = L.autoPlan(plan.items.slice(step), aliveUids().length);
@@ -339,15 +572,19 @@ async function act(a, el) {
     case 'cut+': G({ cutTo: Math.min(g.from, g.cutTo + 1) }); break;
     case 'towerStart': {
       const t = L.now();
-      G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + ui.towerSecs * 1000 });
+      G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + (ui['secs_' + g.type] || GAMES[g.type].secs || 120) * 1000 });
       break;
     }
     case 'towerEnd': return towerFinish();
     case 'towerConfirm': {
       const rk = g.ranking || [];
       const sc = {}; rk.forEach((u, i) => sc[u] = i);
-      await L.update('', { ['scores/' + g.key]: sc, lastSkill: g.key });
-      await eliminate(rk.slice(g.cutTo), GAMES.tower.name);
+      const ghosts = Object.keys(live).filter((u) => players[u] && players[u].status === 'out');
+      const gr = L.rankTower(ghosts, live).filter((r) => r.s > 0);
+      const table = [100, 70, 50, 35, 25, 15, 10];
+      const jp = {}; gr.forEach((r, i) => { jp['state/jury/' + r.uid] = ((state.jury || {})[r.uid] || 0) + (table[i] ?? 5); });
+      await L.update('', { ['scores/' + g.key]: sc, lastSkill: g.key, ...jp });
+      await eliminate(rk.slice(g.cutTo), GAMES[g.type].name);
       await G({ status: 'done' }); break;
     }
     case 'sacShuffle': G({ groups: makeGroups() }); break;
@@ -393,6 +630,49 @@ async function act(a, el) {
       G({ status: 'between', gives, history, receiver: null, result: null, endsAt: null }); break;
     }
     case 'circleDone': G({ status: 'done' }); break;
+    case 'allyStart': { const first = ui.allyFirst || bestAlive()[0]; const done = g.cutTo <= 1; await G({ status: done ? 'results' : 'picking', chain: [first], saver: done ? null : first, deadline: done ? null : L.now() + 30000, log: [] }); break; }
+    case 'allySkip': return allegianceSave(null);
+    case 'allyConfirm': { const out = aliveUids().filter((u) => !(g.chain || []).includes(u)); await eliminate(out, GAMES.allegiance.name); G({ status: 'done' }); break; }
+    case 'trainStart': G({ status: 'picking', captain: ui.trainCaptain || g.captain, endsAt: L.now() + (ui.trainSecs ?? 90) * 1000 }); break;
+    case 'trainReveal': G({ status: 'reveal', revealed: (g.revealed || 0) + 1 }); break;
+    case 'trainConfirm': await eliminate(g.riders || [], GAMES.train.name); G({ status: 'done' }); break;
+    case 'marbShuffle': { const n = aliveUids().length; let us = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9)); let bye = null; if (us.length % 2) { bye = bestAlive()[0]; us = us.filter((u) => u !== bye); } const pairs = []; for (let i = 0; i < us.length; i += 2) pairs.push({ a: us[i], b: us[i + 1], ma: 10, mb: 10, round: 1, hider: 'a', last: null, winner: null }); G({ pairs, bye }); break; }
+    case 'marbStart': G({ status: 'playing', endsAt: L.now() + (ui.marbleSecs ?? 240) * 1000 }); break;
+    case 'marbEnd': return marblesTimeout();
+    case 'marbConfirm': { const losers = (g.pairs || []).map((p) => (p.winner === p.a ? p.b : p.a)); await eliminate(losers, GAMES.marbles.name); G({ status: 'done' }); break; }
+    case 'voteStart': G({ status: 'voting', voted: 0, endsAt: L.now() + (ui.voteSecs ?? 120) * 1000 }); break;
+    case 'voteLock': return voteLock();
+    case 'voteReveal': { const h = hostonly[g.key] || {}; G({ status: 'reveal', tally: h.tally || {}, out: h.out || [] }); break; }
+    case 'voteConfirm': await eliminate(g.out || [], GAMES.vote.name); G({ status: 'done' }); break;
+    case 'buyStart': G({ status: 'open', pot: Number(ui.buyoutPot ?? 50000000), endsAt: L.now() + (ui.buyoutSecs ?? 60) * 1000 }); break;
+    case 'buyClose': G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) }); break;
+    case 'buyConfirm': {
+      const tk = g.takers || [];
+      if (tk.length) { const share = Math.floor(g.pot / tk.length); let upd = {}; tk.forEach((u) => Object.assign(upd, payoutUpd(u, share, 'Buyout share'))); await L.update('', upd); await eliminate(tk, GAMES.buyout.name); }
+      G({ status: 'done' }); break;
+    }
+    case 'finShowdown': { const t = L.now(); G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + 40000 }); break; }
+    case 'finShowEnd': return finaleShowdownEnd();
+    case 'finSweet': G({ sweet: Number(ui.finSweet || 0) }); break;
+    case 'finRevealChoice': { const c = inputs[g.chooser] && inputs[g.chooser].choice; if (c) G({ status: 'chosen', choice: c }); break; }
+    case 'finOpen': {
+      const box = hostonly.box || { label: 'Nothing. An empty box.', coins: 0 };
+      const prize = 500000000;
+      let upd = {};
+      if (g.choice === 'box') { Object.assign(upd, payoutUpd(g.chooser, box.coins + (g.sweet || 0), 'Finale: the box' + (g.sweet ? ' + sweetener' : ''))); Object.assign(upd, payoutUpd(g.other, prize, 'Finale: grand prize')); }
+      else { Object.assign(upd, payoutUpd(g.chooser, prize, 'Finale: grand prize')); if (box.coins) Object.assign(upd, payoutUpd(g.other, box.coins, 'Finale: the box')); }
+      await L.update('', upd);
+      G({ status: 'opened', box: { label: box.label, coins: box.coins } }); break;
+    }
+    case 'finJury': { const top = juryLeaders()[0]; if (!top) return; await L.update('', payoutUpd(top.uid, 100000000, 'Jury Jackpot')); G({ juryWinner: top.uid }); break; }
+    case 'finEnd': L.update('state', { phase: 'over' }); break;
+    case 'boxSeal': {
+      const label = (ui.boxLabel || '').trim() || 'A mystery';
+      await L.set('hostonly/box', { label, coins: Number(ui.boxCoins || 0), at: Date.now() });
+      await L.update('state', { boxSealedAt: L.now() }); break;
+    }
+    case 'payAll': return payAll();
+    case 'payMark': { const p = state.payouts || {}; const upd = {}; Object.keys(p).forEach((k) => { if (!p[k].paid) upd['state/payouts/' + k + '/paid'] = true; }); await L.update('', upd); break; }
     case 'endShow': L.update('state', { phase: 'over' }); break;
     case 'reopen': L.update('state', { phase: 'lobby', game: null }); break;
     case 'addBots': return addBots();
@@ -428,6 +708,16 @@ async function loadGame() {
   const game = { key, type: it.type, step, from: n, cutTo, status: 'intro' };
   if (it.type === 'sacrifice') game.groups = makeGroups();
   if (it.type === 'circle') { game.round = 0; game.gives = {}; }
+  if (it.type === 'train') { game.seats = Math.max(1, n - cutTo); game.captain = bestAlive()[0]; }
+  if (it.type === 'allegiance') { game.first = bestAlive()[0]; }
+  if (it.type === 'marbles') {
+    let us = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9));
+    if (us.length % 2) { const bye = bestAlive()[0]; game.bye = bye; us = us.filter((u) => u !== bye); }
+    game.pairs = []; for (let i = 0; i < us.length; i += 2) game.pairs.push({ a: us[i], b: us[i + 1], ma: 10, mb: 10, round: 1, hider: 'a', last: null, winner: null });
+    game.cutTo = n - game.pairs.length;
+  }
+  if (it.type === 'buyout') { game.pot = 50000000; game.cutTo = n; game.takers = []; }
+  if (it.type === 'finale') { game.finalists = aliveUids(); game.clock = { rounds: 1, mode: 'count' }; game.cutTo = n; }
   await L.update('', { 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
 }
 
@@ -436,6 +726,17 @@ async function eliminate(uids, title) {
   const t = L.TS();
   for (const u of uids) { upd['players/' + u + '/status'] = 'out'; upd['players/' + u + '/outIn'] = title; upd['players/' + u + '/outAt'] = t; }
   upd['state/lastOut'] = { uids, title, at: L.now() };
+  const g = state.game;
+  if (g) {
+    const paid = g.juryPaid || {};
+    for (const j of Object.keys(juryInputs)) {
+      const pk = juryInputs[j] && juryInputs[j].pick;
+      if (pk && uids.includes(pk) && !paid[j] && players[j] && players[j].status === 'out') {
+        upd['state/jury/' + j] = ((state.jury || {})[j] || 0) + 100;
+        upd['state/game/juryPaid/' + j] = true;
+      }
+    }
+  }
   if (uids.length) upd['state/history/' + Date.now().toString(36)] = { uids, title, at: L.now() };
   await L.update('', upd);
 }
@@ -449,6 +750,27 @@ async function towerFinish() {
 
 function onInputs() {
   const g = state.game;
+  if (g && g.type === 'marbles' && g.status === 'playing') marblesResolve();
+  if (g && g.type === 'buyout' && g.status === 'open') {
+    const takers = aliveUids().filter((u) => inputs[u] && inputs[u].quit);
+    if (JSON.stringify(takers) !== JSON.stringify(g.takers || [])) G({ takers });
+  }
+  if (g && g.type === 'vote' && g.status === 'voting') {
+    const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
+    if (n !== (g.voted || 0)) G({ voted: n });
+  }
+  if (g && g.type === 'finale' && g.status === 'offer') {
+    const c = inputs[g.chooser] && inputs[g.chooser].choice;
+    if (c === 'prize' || c === 'box') G({ status: 'locked' });
+  }
+  if (g && g.type === 'allegiance' && g.status === 'picking') {
+    const p = inputs[g.saver] && inputs[g.saver].pick;
+    if (p && aliveUids().includes(p) && !(g.chain || []).includes(p)) allegianceSave(p);
+  }
+  if (g && g.type === 'train' && g.status === 'picking') {
+    const p = inputs[g.captain] && inputs[g.captain].picks;
+    if (p && p.length === g.seats && L.now() <= (g.endsAt || Infinity) + 500) trainChosen(p, false);
+  }
   if (g && g.type === 'sacrifice' && g.status === 'voting') {
     const counts = (g.groups || []).map((gr) => gr.filter((u) => inputs[u] && inputs[u].pick).length);
     if (JSON.stringify(counts) !== JSON.stringify(g.picked || [])) G({ picked: counts });
@@ -479,7 +801,13 @@ function tick() {
   const g = state.game;
   document.querySelectorAll('[data-ends]').forEach((el) => { const e = Number(el.dataset.ends); el.textContent = e ? fmtClock(e - L.now()) : ''; });
   if (!g) return;
-  if (g.type === 'tower' && g.status === 'playing' && L.now() > g.endsAt + 1500) towerFinish();
+  if (L.isSkill(g.type) && g.status === 'playing' && L.now() > g.endsAt + 1500) towerFinish();
+  if (g.type === 'allegiance' && g.status === 'picking' && g.deadline && L.now() > g.deadline + 500) allegianceSave(null);
+  if (g.type === 'train' && g.status === 'picking' && g.endsAt && L.now() > g.endsAt + 500) trainTimeout();
+  if (g.type === 'marbles' && g.status === 'playing' && L.now() > g.endsAt + 500) marblesTimeout();
+  if (g.type === 'vote' && g.status === 'voting' && L.now() > g.endsAt + 500) voteLock();
+  if (g.type === 'buyout' && g.status === 'open' && L.now() > g.endsAt + 500) G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) });
+  if (g.type === 'finale' && g.status === 'playing' && (L.now() > g.endsAt + 1000 || (g.finalists || []).every((u) => live[u] && live[u].r && live[u].r.length >= 1))) finaleShowdownEnd();
   if (g.type === 'sacrifice' && g.status === 'voting' && L.now() > g.endsAt + 500) sacLock();
   if (g.type === 'circle' && g.status === 'guessing' && g.endsAt && L.now() > g.endsAt + 500) circleReveal();
   botTick();
@@ -518,6 +846,53 @@ function botTick() {
       }
     }
   }
+  if (SKILL[g.type] && g.status === 'playing' && t > g.startedAt) {
+    for (const b of bots) {
+      const v = SKILL[g.type].bot(b, g, Math.min(t, g.endsAt));
+      if (!v) continue;
+      const prev = live[b];
+      if (prev && prev.s === v.s && !!prev.dead === !!v.dead) continue;
+      L.set(`live/${g.key}/${b}`, (!prev || v.s > (prev.s || 0)) ? { ...v, t: L.TS() } : { ...v, t: prev.t || L.TS() });
+    }
+  }
+  if (g.type === 'allegiance' && g.status === 'picking' && bots.includes(g.saver) && !botDone.has(g.key + g.saver)) {
+    botDone.add(g.key + g.saver);
+    const un = aliveUids().filter((u) => !(g.chain || []).includes(u));
+    setTimeout(() => L.set(`inputs/${g.key}/${g.saver}`, { pick: un[Math.floor(Math.random() * un.length)], at: L.TS() }), 2000);
+  }
+  if (g.type === 'train' && g.status === 'picking' && bots.includes(g.captain) && !botDone.has(g.key + 'train')) {
+    botDone.add(g.key + 'train');
+    const opts = L.shuffle(aliveUids().filter((u) => u !== g.captain), Date.now());
+    setTimeout(() => L.set(`inputs/${g.key}/${g.captain}`, { picks: opts.slice(0, g.seats), at: L.TS() }), 3000);
+  }
+  if (g.type === 'marbles' && g.status === 'playing') {
+    for (const p of g.pairs || []) {
+      if (p.winner) continue;
+      const hid = p.hider === 'a' ? p.a : p.b, gue = p.hider === 'a' ? p.b : p.a, hm = p.hider === 'a' ? p.ma : p.mb, gm = p.hider === 'a' ? p.mb : p.ma;
+      const k1 = g.key + hid + p.round, k2 = g.key + gue + p.round;
+      if (bots.includes(hid) && !botDone.has(k1)) { botDone.add(k1); setTimeout(() => L.set(`inputs/${g.key}/${hid}`, { round: p.round, hide: 1 + Math.floor(Math.random() * Math.min(hm, 6)) }), 900 + Math.random() * 1500); }
+      if (bots.includes(gue) && !botDone.has(k2)) { botDone.add(k2); setTimeout(() => L.set(`inputs/${g.key}/${gue}`, { round: p.round, bet: 1 + Math.floor(Math.random() * Math.min(gm, 5)), guess: Math.random() < 0.5 ? 'odd' : 'even' }), 900 + Math.random() * 1500); }
+    }
+  }
+  if (g.type === 'vote' && g.status === 'voting') {
+    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 800 + Math.random() * 3000); }
+  }
+  if (g.type === 'buyout' && g.status === 'open') {
+    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); if (Math.random() < 0.2) setTimeout(() => L.set(`inputs/${g.key}/${b}`, { quit: true, at: L.TS() }), 2000 + Math.random() * 5000); }
+  }
+  if (g.type === 'finale' && g.status === 'playing') {
+    for (const b of (g.finalists || []).filter((u) => bots.includes(u))) {
+      if (live[b]) continue;
+      const k = g.key + b + 'fin'; if (botDone.has(k)) continue; botDone.add(k);
+      setTimeout(() => L.set(`live/${g.key}/${b}`, { s: 500 + Math.floor(Math.random() * 450), r: [0], dead: false, t: L.TS() }), 6000 + Math.random() * 4000);
+    }
+  }
+  if (g.type === 'finale' && g.status === 'offer' && bots.includes(g.chooser) && !botDone.has(g.key + 'choice')) {
+    botDone.add(g.key + 'choice'); setTimeout(() => L.set(`inputs/${g.key}/${g.chooser}`, { choice: Math.random() < 0.5 ? 'box' : 'prize', at: L.TS() }), 3000);
+  }
+  if (juryKey && g.status !== 'done') {
+    for (const b of bots) { const k = juryKey + b; if (botDone.has(k) || players[b].status !== 'out') continue; botDone.add(k); const o = aliveUids(); if (o.length) setTimeout(() => L.set(`inputs/${juryKey}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 1500 + Math.random() * 3000); }
+  }
   if (g.type === 'sacrifice' && g.status === 'voting') {
     for (const b of bots) {
       const k = g.key + b; if (botDone.has(k)) continue;
@@ -539,6 +914,20 @@ function botTick() {
       setTimeout(() => L.set(`inputs/${g.roundKey}/${g.receiver}`, { guess: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }), 2000);
     }
   }
+}
+
+/* ------------------------------------------------ Streamer.bot payouts */
+async function payAll() {
+  if (!sb || sb.readyState !== 1) { alert('Connect Streamer.bot first (Streamer.bot card).'); return; }
+  const p = state.payouts || {}; const upd = {};
+  for (const k of Object.keys(p)) {
+    const x = p[k];
+    if (x.paid || !x.ytId || String(x.ytId).startsWith('manual') || x.ytId === 'bot') continue;
+    sb.send(JSON.stringify({ request: 'DoAction', id: 'lg-pay-' + k, action: { name: 'Least Games - Pay' }, args: { lgUserId: x.ytId, lgUserName: x.name, lgCoins: String(x.coins), lgWhy: x.why } }));
+    upd['state/payouts/' + k + '/paid'] = true;
+    logSb(`Paid ${x.name} ${fmtCoins(x.coins)} (${x.why})`);
+  }
+  if (Object.keys(upd).length) await L.update('', upd);
 }
 
 /* ------------------------------------------------ Streamer.bot (!join CODE) */
