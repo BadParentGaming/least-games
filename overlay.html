@@ -196,9 +196,8 @@ function buildStage() {
   const st = $('stage');
   if (state.phase === 'over') { st.innerHTML = `<div class="center"><div class="huge">THAT'S THE SHOW</div></div>`; return; }
   if (state.phase === 'lobby' || !g) {
-    const site = (window.LG_CONFIG.siteUrl || '').replace(/^https?:\/\//, '');
     st.innerHTML = `<div class="center"><img class="logoimg" src="logo-stack.png" style="height:230px;border-radius:26px;margin-bottom:24px" alt=""><div class="huge" style="font-size:90px">JOIN THE GAME</div>
-      <div class="sub">Get the link in the Discord${site ? ` · <span style="color:var(--gold)">${esc(site)}</span>` : ''}</div><div id="lobbyGrid"></div></div>`;
+      <div class="sub">Join link and code are in our Discord</div><div id="lobbyGrid"></div></div>`;
     return updateStage();
   }
   const info = GAMES[g.type] || {};
