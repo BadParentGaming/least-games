@@ -51,8 +51,8 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=6';
-import { SKILL } from './lg-games.js?v=6';
+import * as L from './lg-core.js?v=8';
+import { SKILL } from './lg-games.js?v=8';
 const { GAMES, esc, avatar, nameOf, fmtClock } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -106,7 +106,7 @@ function watchGame() {
   let ik = null;
   if (g && g.type === 'sacrifice') ik = g.key;
   if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale'].includes(g.type)) ik = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket'].includes(g.type)) ik = g.key;
   const jk = g && g.type !== 'finale' && g.type !== 'buyout' ? g.key + '_jury' : null;
   if (jk !== juryKey) { if (unsubJury) unsubJury(); juryKey = jk; juryInputs = {}; unsubJury = jk ? L.on('inputs/' + jk, (v) => { juryInputs = v || {}; render(); }) : null; }
   if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
@@ -180,6 +180,9 @@ function gameCard() {
   if (g.type === 'finale') return `<div class="card"><h3>Finale · What's in the Box</h3>${finaleCtl(g)}</div>`;
   if (g.type === 'sacrifice') return `<div class="card">${head}${sacCtl(g)}</div>`;
   if (g.type === 'circle') return `<div class="card">${head}${circleCtl(g)}</div>`;
+  if (g.type === 'lifeboat') return `<div class="card">${head}${lifeboatCtl(g)}</div>`;
+  if (g.type === 'poison') return `<div class="card">${head}${poisonCtl(g)}</div>`;
+  if (g.type === 'ticket') return `<div class="card">${head}${ticketCtl(g)}</div>`;
   return '';
 }
 
@@ -217,7 +220,7 @@ function towerCtl(g) {
   return '';
 }
 
-function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; return s; }
+function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; if (type === 'bridge') return 'Step ' + s; if (type === 'steady') return s + ' m'; return s; }
 function bestAlive() { return aliveUids().slice().sort((a, b) => fallbackRank(a) - fallbackRank(b)); }
 function fallbackRank(u) {
   const s = lastSkill && scores[lastSkill];
@@ -430,6 +433,128 @@ async function voteLock() {
   await G({ status: 'locked', endsAt: null });
 }
 
+
+/* ---------------- lifeboat ---------------- */
+function makeBoats(c) {
+  const us = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9));
+  const boats = Array.from({ length: c }, () => []);
+  us.forEach((u, i) => boats[i % c].push(u));
+  return boats;
+}
+const lifeBidOf = (u) => { const b = inputs[u] && Number(inputs[u].bid); return isFinite(b) && b > 0 ? Math.floor(b) : 0; };
+function lifeboatCtl(g) {
+  const boats = g.boats || [];
+  const res = (hostonly[g.key] || {}).results || [];
+  const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE BIDS</b>${boats.map((b, i) => `<div class="grpbox"><b>Boat ${i + 1}</b>${b.map((u) => `<div class="row" style="margin-top:3px">${avatar(players[u], 20, u)}<span class="grow">${pName(u)}</span><b>${inputs[u] && inputs[u].bid != null ? fmtCoins(lifeBidOf(u)) : '…'}</b></div>`).join('')}${res[i] ? `<div style="color:var(--red);margin-top:4px"><b>Out: ${pName(res[i].out)}</b> <span class="dim">(${esc(res[i].reason)})</span></div>` : ''}</div>`).join('')}</div>`;
+  if (g.status === 'intro') return `<p class="dim">${boats.length} boat${boats.length === 1 ? '' : 's'}, so ${boats.length} go home: the lowest bidder in each boat. Unmute everyone in Discord for the haggling.</p>
+    <div class="row">Bidding time <input class="sm" type="number" min="20" max="900" data-ui="lifeSecs" value="${ui.lifeSecs ?? 90}"> sec</div>
+    <div class="row" style="margin-top:6px">Max bid <input class="sm" style="width:150px" type="number" min="0" data-ui="lifeMax" value="${ui.lifeMax ?? 10000000}"></div>
+    <label class="row" style="margin-top:6px"><input type="checkbox" style="width:auto" data-act="lifeCharge" ${ui.lifeCharge !== false ? 'checked' : ''}> Survivors really pay their bids (Streamer.bot)</label>
+    <div class="btns"><button class="btn" data-act="lifeShuffle">Shuffle boats</button><button class="btn go" data-act="lifeStart">Start bidding</button></div>
+    ${boats.map((b, i) => `<div class="grpbox"><b>Boat ${i + 1}</b>: ${b.map(pName).join(', ')}</div>`).join('')}`;
+  if (g.status === 'bidding') return `<p class="dim">${(g.bidCount || []).reduce((a, b) => a + b, 0)}/${boats.flat().length} have bid (max ${fmtCoins(g.maxBid)}). Bids lock when the timer ends.</p>
+    <div class="btns"><button class="btn red" data-act="lifeLock">Lock bids now</button></div>${secret}`;
+  if (g.status === 'locked' || g.status === 'reveal') {
+    const shown = g.revealed || 0;
+    return `<p class="dim">Bids are locked. Reveal one boat at a time on the overlay.${g.charge ? ' Survivors are charged their bids when you eliminate.' : ''}</p>
+      <div class="btns">${shown < res.length ? `<button class="btn go" data-act="lifeReveal">Reveal boat ${shown + 1}</button>` : `<button class="btn red" data-act="lifeConfirm">Eliminate ${res.length} player${res.length === 1 ? '' : 's'}</button>`}</div>${secret}`;
+  }
+  return '';
+}
+async function lifeLock() {
+  const g = state.game; if (!g || g.type !== 'lifeboat' || g.status !== 'bidding') return;
+  const max = Number(g.maxBid) || 0;
+  const results = (g.boats || []).map((b) => {
+    const bids = {}; b.forEach((u) => { bids[u] = Math.min(lifeBidOf(u), max); });
+    const low = Math.min(...b.map((u) => bids[u]));
+    const lows = b.filter((u) => bids[u] === low);
+    const out = lows.length === 1 ? lows[0] : lows.slice().sort((x, y) => fallbackRank(y) - fallbackRank(x))[0];
+    return { out, bids, reason: lows.length > 1 ? 'tied for the lowest bid, lower score goes' : low === 0 ? 'lowest bid (nothing)' : 'lowest bid' };
+  });
+  await L.set('hostonly/' + g.key, { results });
+  await G({ status: 'locked', endsAt: null, revealed: 0, results: null });
+}
+
+/* ---------------- poison cup ---------------- */
+// Odd rounds: a poisons, b drinks. Even rounds: b poisons, a drinks. After each pair of rounds,
+// if exactly one of them drank poison, the other wins. Otherwise they go again.
+const poisonRoles = (p) => (p.round % 2 ? { poisoner: p.a, drinker: p.b } : { poisoner: p.b, drinker: p.a });
+function makePoisonPairs() {
+  let us = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9)), bye = null;
+  if (us.length % 2) { bye = bestAlive()[0]; us = us.filter((u) => u !== bye); }
+  const pairs = []; for (let i = 0; i < us.length; i += 2) pairs.push({ a: us[i], b: us[i + 1], round: 1, half: null, sa: 0, sb: 0, last: null, winner: null });
+  return { pairs, bye };
+}
+function poisonCtl(g) {
+  const pairs = g.pairs || [];
+  const rows = pairs.map((p) => {
+    const r = poisonRoles(p), ip = inputs[r.poisoner], id = inputs[r.drinker];
+    return `<div class="grpbox"><b>${pName(p.a)}</b> vs <b>${pName(p.b)}</b>${p.winner ? ` · <span style="color:var(--green)">${pName(p.winner)} wins</span>` : ` <span class="dim">(round ${p.round}: ${pName(r.poisoner)} poisons ${ip && ip.round === p.round ? '✓' : '…'}, ${pName(r.drinker)} drinks ${id && id.round === p.round ? '✓' : '…'})</span>`}</div>`;
+  }).join('');
+  if (g.status === 'intro') return `<p class="dim">${pairs.length} pairs${g.bye ? `, and ${pName(g.bye)} gets a bye (top scorer)` : ''}. Exactly ${pairs.length} go home.</p>
+    <div class="row">Time limit <input class="sm" type="number" min="60" max="900" data-ui="poisonSecs" value="${ui.poisonSecs ?? 180}"> sec</div>
+    <div class="btns"><button class="btn" data-act="poisonShuffle">Shuffle pairs</button><button class="btn go" data-act="poisonStart">Start Poison Cup</button></div>${rows}`;
+  if (g.status === 'playing') return `<p class="dim">Pairs play at their own pace. If time runs out mid-pair, a player who drank poison loses; otherwise the better last-game score stays.</p>
+    <div class="btns"><button class="btn red" data-act="poisonEnd">End now</button></div>${rows}`;
+  if (g.status === 'results') return `<p class="dim">All pairs decided.</p>${rows}<div class="btns"><button class="btn red" data-act="poisonConfirm">Eliminate ${pairs.length}</button></div>`;
+  return rows;
+}
+async function poisonResolve() {
+  const g = state.game; if (!g || g.type !== 'poison' || g.status !== 'playing') return;
+  const pairs = JSON.parse(JSON.stringify(g.pairs || [])); let changed = false;
+  for (const p of pairs) {
+    if (p.winner) continue;
+    const { poisoner, drinker } = poisonRoles(p);
+    const ip = inputs[poisoner], id = inputs[drinker];
+    if (!(ip && id && ip.round === p.round && id.round === p.round && ip.cup && id.drink)) continue;
+    const sick = Number(ip.cup) === Number(id.drink);
+    p.last = { poisoner, drinker, cup: Number(ip.cup), drink: Number(id.drink), sick, round: p.round };
+    if (sick) { if (drinker === p.a) p.sa++; else p.sb++; }
+    if (p.round % 2) p.half = sick; // b just drank
+    else { if (sick !== p.half) p.winner = sick ? p.b : p.a; p.half = null; } // a just drank
+    p.round++; changed = true;
+  }
+  if (changed) await G({ pairs, ...(pairs.every((p) => p.winner) ? { status: 'results', endsAt: null } : {}) });
+}
+async function poisonTimeout() {
+  const g = state.game; if (!g || g.type !== 'poison' || g.status !== 'playing') return;
+  const pairs = JSON.parse(JSON.stringify(g.pairs || []));
+  for (const p of pairs) if (!p.winner) p.winner = p.half === true ? p.a : (fallbackRank(p.a) <= fallbackRank(p.b) ? p.a : p.b);
+  await G({ pairs, status: 'results', endsAt: null });
+}
+
+/* ---------------- golden ticket ---------------- */
+function ticketCtl(g) {
+  const outN = g.from - g.cutTo, al = aliveUids(), holder = (hostonly[g.key] || {}).holder;
+  const tally = {}; al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && p !== u) tally[p] = (tally[p] || 0) + 1; });
+  const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b><div>🎫 Ticket holder: <b>${holder ? pName(holder) : '…'}</b></div>${Object.keys(tally).sort((a, b) => tally[b] - tally[a]).map((u) => `<div>${pName(u)}: <b>${tally[u]}</b>${u === holder ? ' 🎫' : ''}</div>`).join('') || '<div class="dim">No votes yet</div>'}</div>`;
+  if (g.status === 'intro') return `<p class="dim">${outN} player${outN === 1 ? '' : 's'} with the most votes go home. The ticket holder can't be one of them. Their phone already shows the ticket.</p>
+    <div class="row">Voting time <input class="sm" type="number" min="20" max="900" data-ui="ticketSecs" value="${ui.ticketSecs ?? 120}"> sec</div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn" data-act="ticketRedraw">Give the ticket to someone else</button><button class="btn go" data-act="ticketStart">Start voting</button></div>${secret}`;
+  if (g.status === 'voting') return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="ticketLock">Lock votes now</button></div>${secret}`;
+  if (g.status === 'locked') { const h = hostonly[g.key] || {}; return `<p class="dim">Votes are locked.${h.saved ? ' <b style="color:var(--gold)">The ticket saved its holder!</b>' : ''} Going home: <b>${(h.out || []).map(pName).join(', ')}</b></p><div class="btns"><button class="btn go" data-act="ticketReveal">Reveal votes + the ticket</button></div>${secret}`; }
+  if (g.status === 'reveal') return `<p>Going home: <b>${(g.out || []).map(pName).join(', ')}</b></p><div class="btns"><button class="btn red" data-act="ticketConfirm">Eliminate ${(g.out || []).length}</button></div>`;
+  return '';
+}
+async function ticketGive(prev) {
+  const g = state.game; const opts = aliveUids().filter((u) => u !== prev);
+  const holder = opts[Math.floor(Math.random() * opts.length)] || prev;
+  const upd = { ['hostonly/' + g.key + '/holder']: holder, ['private/' + holder]: { role: 'ticket', key: g.key } };
+  if (prev && prev !== holder) upd['private/' + prev] = null;
+  await L.update('', upd);
+}
+async function ticketLock() {
+  const g = state.game; if (!g || g.type !== 'ticket' || g.status !== 'voting') return;
+  const al = aliveUids(), holder = (hostonly[g.key] || {}).holder, tally = {};
+  al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && al.includes(p) && p !== u) tally[p] = (tally[p] || 0) + 1; });
+  const order = al.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || fallbackRank(b) - fallbackRank(a));
+  const k = Math.max(0, g.from - g.cutTo);
+  const saved = !!holder && order.slice(0, k).includes(holder);
+  const out = order.filter((u) => u !== holder).slice(0, k);
+  await L.update('', { ['hostonly/' + g.key + '/tally']: tally, ['hostonly/' + g.key + '/out']: out, ['hostonly/' + g.key + '/saved']: saved });
+  await G({ status: 'locked', endsAt: null });
+}
+
 /* ---------------- buyout ---------------- */
 function buyoutCtl(g) {
   const takers = g.takers || [];
@@ -536,9 +661,9 @@ function payoutsCard() {
   const ids = Object.keys(p);
   if (!ids.length) return '';
   const unpaid = ids.filter((k) => !p[k].paid);
-  return `<div class="card"><h3>Coin payouts</h3>
-    ${ids.map((k) => { const x = p[k]; const ok = x.ytId && !String(x.ytId).startsWith('manual') && x.ytId !== 'bot'; return `<div class="row" style="margin-top:3px"><span class="grow">${esc(x.name)} · ${esc(x.why)}</span><b>${fmtCoins(x.coins)}</b> ${x.paid ? '✅' : ok ? '' : '<span title="Not linked to YouTube" style="color:var(--red)">⚠</span>'}</div>`; }).join('')}
-    <div class="btns">${unpaid.length ? `<button class="btn mini go" data-act="payAll">Pay ${unpaid.length} via Streamer.bot</button><button class="btn mini" data-act="payMark">Mark all paid</button>` : '<span class="dim">All paid.</span>'}</div>
+  return `<div class="card"><h3>Coin payouts and charges</h3>
+    ${ids.map((k) => { const x = p[k]; const ok = x.ytId && !String(x.ytId).startsWith('manual') && x.ytId !== 'bot'; return `<div class="row" style="margin-top:3px"><span class="grow">${esc(x.name)} · ${esc(x.why)}</span><b ${x.coins < 0 ? 'style="color:var(--red)"' : ''}>${x.coins < 0 ? '−' + fmtCoins(-x.coins) : fmtCoins(x.coins)}</b> ${x.paid ? '✅' : ok ? '' : '<span title="Not linked to YouTube" style="color:var(--red)">⚠</span>'}</div>`; }).join('')}
+    <div class="btns">${unpaid.length ? `<button class="btn mini go" data-act="payAll">Send ${unpaid.length} to Streamer.bot</button><button class="btn mini" data-act="payMark">Mark all paid</button>` : '<span class="dim">All paid.</span>'}</div>
     <p class="dim" style="font-size:12px;margin-bottom:0">⚠ = not linked to YouTube (or a test bot), so Streamer.bot can't pay them. Pay those by hand.</p></div>`;
 }
 
@@ -709,6 +834,38 @@ async function act(a, el) {
     case 'voteLock': return voteLock();
     case 'voteReveal': { const h = hostonly[g.key] || {}; G({ status: 'reveal', tally: h.tally || {}, out: h.out || [] }); break; }
     case 'voteConfirm': await eliminate(g.out || [], GAMES.vote.name); G({ status: 'done' }); break;
+    case 'lifeShuffle': G({ boats: makeBoats((g.boats || []).length || 1) }); break;
+    case 'lifeCharge': ui.lifeCharge = el.checked; saveUi(); break;
+    case 'lifeStart': G({ status: 'bidding', maxBid: Math.max(0, Number(ui.lifeMax ?? 10000000)), charge: ui.lifeCharge !== false, bidCount: (g.boats || []).map(() => 0), endsAt: L.now() + (ui.lifeSecs ?? 90) * 1000 }); break;
+    case 'lifeLock': return lifeLock();
+    case 'lifeReveal': {
+      const res = (hostonly[g.key] || {}).results || [];
+      const i = g.revealed || 0, results = (g.results || []).slice(); results[i] = res[i];
+      G({ status: 'reveal', revealed: i + 1, results }); break;
+    }
+    case 'lifeConfirm': {
+      const res = (hostonly[g.key] || {}).results || [];
+      const outs = res.map((r) => r.out);
+      if (g.charge) {
+        const upd = {};
+        res.forEach((r) => Object.keys(r.bids || {}).forEach((u) => { if (!outs.includes(u) && r.bids[u] > 0) Object.assign(upd, payoutUpd(u, -r.bids[u], 'Lifeboat seat')); }));
+        if (Object.keys(upd).length) await L.update('', upd);
+      }
+      await eliminate(outs, GAMES.lifeboat.name); G({ status: 'done' }); break;
+    }
+    case 'poisonShuffle': G(makePoisonPairs()); break;
+    case 'poisonStart': G({ status: 'playing', endsAt: L.now() + (ui.poisonSecs ?? 180) * 1000 }); break;
+    case 'poisonEnd': return poisonTimeout();
+    case 'poisonConfirm': { const losers = (g.pairs || []).map((p) => (p.winner === p.a ? p.b : p.a)); await eliminate(losers, GAMES.poison.name); G({ status: 'done' }); break; }
+    case 'ticketRedraw': return ticketGive((hostonly[g.key] || {}).holder);
+    case 'ticketStart': G({ status: 'voting', voted: 0, endsAt: L.now() + (ui.ticketSecs ?? 120) * 1000 }); break;
+    case 'ticketLock': return ticketLock();
+    case 'ticketReveal': {
+      const h = hostonly[g.key] || {};
+      if (h.holder) await L.remove('private/' + h.holder);
+      G({ status: 'reveal', tally: h.tally || {}, out: h.out || [], holder: h.holder || null, saved: !!h.saved }); break;
+    }
+    case 'ticketConfirm': await eliminate(g.out || [], GAMES.ticket.name); G({ status: 'done' }); break;
     case 'buyStart': G({ status: 'open', pot: Number(ui.buyoutPot ?? 50000000), endsAt: L.now() + (ui.buyoutSecs ?? 60) * 1000 }); break;
     case 'buyClose': G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) }); break;
     case 'buyConfirm': {
@@ -771,6 +928,7 @@ function planMismatch() {
   if (it.from == null) return `This game hasn't been planned yet. ${n} players are still in.`;
   if (it.from !== n) return `The plan expects <b>${it.from}</b> players for this game, but <b>${n}</b> are still in.`;
   if (it.type !== 'buyout' && it.cutTo != null && (it.cutTo < 1 || it.cutTo > n)) return `The plan keeps ${it.cutTo} of ${n} players, which isn't possible.`;
+  if (it.type === 'lifeboat' && it.cutTo != null && n - it.cutTo > Math.floor(n / 2)) return `Lifeboat can send at most ${Math.floor(n / 2)} of ${n} players home (every boat needs at least 2 players). The plan sends ${n - it.cutTo}.`;
   return '';
 }
 async function loadGame() {
@@ -793,9 +951,13 @@ async function loadGame() {
     game.pairs = []; for (let i = 0; i < us.length; i += 2) game.pairs.push({ a: us[i], b: us[i + 1], ma: 10, mb: 10, round: 1, hider: 'a', last: null, winner: null });
     game.cutTo = n - game.pairs.length;
   }
+  if (it.type === 'lifeboat') { const c = Math.max(1, Math.min(n - cutTo, Math.floor(n / 2))); game.boats = makeBoats(c); game.cutTo = n - c; }
+  if (it.type === 'poison') { Object.assign(game, makePoisonPairs()); game.cutTo = n - game.pairs.length; }
+  const extra = {};
+  if (it.type === 'ticket') { const al = aliveUids(); const h = al[Math.floor(Math.random() * al.length)]; extra['hostonly/' + key] = { holder: h }; extra['private/' + h] = { role: 'ticket', key }; }
   if (it.type === 'buyout') { game.pot = 50000000; game.cutTo = n; game.takers = []; }
   if (it.type === 'finale') { game.finalists = aliveUids(); game.clock = { rounds: 1, mode: 'count' }; game.cutTo = n; }
-  await L.update('', { 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
+  await L.update('', { ...extra, 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
 }
 
 // Sound effects run in Streamer.bot (its own sound output), so the files stay on this PC.
@@ -855,6 +1017,15 @@ function onInputs() {
     const p = inputs[g.captain] && inputs[g.captain].picks;
     if (p && p.length === g.seats && L.now() <= (g.endsAt || Infinity) + 500) trainChosen(p, false);
   }
+  if (g && g.type === 'lifeboat' && g.status === 'bidding') {
+    const counts = (g.boats || []).map((b) => b.filter((u) => inputs[u] && inputs[u].bid != null).length);
+    if (JSON.stringify(counts) !== JSON.stringify(g.bidCount || [])) G({ bidCount: counts });
+  }
+  if (g && g.type === 'poison' && g.status === 'playing') poisonResolve();
+  if (g && g.type === 'ticket' && g.status === 'voting') {
+    const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
+    if (n !== (g.voted || 0)) G({ voted: n });
+  }
   if (g && g.type === 'sacrifice' && g.status === 'voting') {
     const counts = (g.groups || []).map((gr) => gr.filter((u) => inputs[u] && inputs[u].pick).length);
     if (JSON.stringify(counts) !== JSON.stringify(g.picked || [])) G({ picked: counts });
@@ -894,6 +1065,9 @@ function tick() {
   if (g.type === 'finale' && g.status === 'playing' && (L.now() > g.endsAt + 1000 || (g.finalists || []).every((u) => live[u] && live[u].r && live[u].r.length >= 1))) finaleShowdownEnd();
   if (g.type === 'sacrifice' && g.status === 'voting' && L.now() > g.endsAt + 500) sacLock();
   if (g.type === 'circle' && g.status === 'guessing' && g.endsAt && L.now() > g.endsAt + 500) circleReveal();
+  if (g.type === 'lifeboat' && g.status === 'bidding' && L.now() > g.endsAt + 500) lifeLock();
+  if (g.type === 'poison' && g.status === 'playing' && L.now() > g.endsAt + 500) poisonTimeout();
+  if (g.type === 'ticket' && g.status === 'voting' && L.now() > g.endsAt + 500) ticketLock();
   botTick();
 }
 
@@ -985,6 +1159,21 @@ function botTick() {
       setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: gr[Math.floor(Math.random() * gr.length)], at: L.TS() }), 800 + Math.random() * 4000);
     }
   }
+  if (g.type === 'lifeboat' && g.status === 'bidding') {
+    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const max = g.maxBid || 0; setTimeout(() => L.set(`inputs/${g.key}/${b}`, { bid: Math.round((Math.random() * max) / 100000) * 100000, at: L.TS() }), 800 + Math.random() * 3000); }
+  }
+  if (g.type === 'poison' && g.status === 'playing') {
+    for (const p of g.pairs || []) {
+      if (p.winner) continue;
+      const { poisoner, drinker } = poisonRoles(p);
+      const k1 = g.key + poisoner + 'p' + p.round, k2 = g.key + drinker + 'd' + p.round;
+      if (bots.includes(poisoner) && !botDone.has(k1)) { botDone.add(k1); setTimeout(() => L.set(`inputs/${g.key}/${poisoner}`, { round: p.round, cup: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
+      if (bots.includes(drinker) && !botDone.has(k2)) { botDone.add(k2); setTimeout(() => L.set(`inputs/${g.key}/${drinker}`, { round: p.round, drink: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
+    }
+  }
+  if (g.type === 'ticket' && g.status === 'voting') {
+    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 800 + Math.random() * 3000); }
+  }
   if (g.type === 'circle') {
     const giver = (hostonly[g.key] || {}).giver;
     if (g.status === 'giving' && bots.includes(giver) && !botDone.has(g.roundKey + 'give')) {
@@ -1007,9 +1196,10 @@ async function payAll() {
   for (const k of Object.keys(p)) {
     const x = p[k];
     if (x.paid || !x.ytId || String(x.ytId).startsWith('manual') || x.ytId === 'bot') continue;
-    sb.send(JSON.stringify({ request: 'DoAction', id: 'lg-pay-' + k, action: { name: 'Least Games - Pay' }, args: { lgUserId: x.ytId, lgUserName: x.name, lgCoins: String(x.coins), lgWhy: x.why } }));
+    const charge = Number(x.coins) < 0;
+    sb.send(JSON.stringify({ request: 'DoAction', id: 'lg-pay-' + k, action: { name: charge ? 'Least Games - Charge' : 'Least Games - Pay' }, args: { lgUserId: x.ytId, lgUserName: x.name, lgCoins: String(Math.abs(x.coins)), lgWhy: x.why } }));
     upd['state/payouts/' + k + '/paid'] = true;
-    logSb(`Paid ${x.name} ${fmtCoins(x.coins)} (${x.why})`);
+    logSb(`${charge ? 'Charged' : 'Paid'} ${x.name} ${fmtCoins(Math.abs(x.coins))} (${x.why})`);
   }
   if (Object.keys(upd).length) await L.update('', upd);
 }
