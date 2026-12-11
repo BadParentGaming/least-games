@@ -258,3 +258,14 @@ export function fmtClock(ms) { if (ms <= 0) return '0:00'; const s = Math.ceil(m
 export const clean = (v) => Object.fromEntries(Object.entries(v || {}).filter(([, p]) => p && p.name));
 export const alive = (players) => Object.keys(players || {}).filter((u) => players[u].status === 'alive');
 export const byJoin = (players) => (u1, u2) => ((players[u1] || {}).joinedAt || 0) - ((players[u2] || {}).joinedAt || 0);
+
+// Paint the page background with see-through holes where the webcams go,
+// so cams can sit BEHIND the browser source in OBS.
+export function cutBackground(gradient, holes) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><defs><mask id="m"><rect width="1920" height="1080" fill="white"/>${holes.map(([x, y, w, h, r]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="black"/>`).join('')}</mask></defs><rect width="1920" height="1080" fill="white" mask="url(#m)"/></svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  const d = document.createElement('div');
+  d.id = 'bgLayer';
+  d.style.cssText = `position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:-1;pointer-events:none;background:${gradient};-webkit-mask-image:${url};mask-image:${url};-webkit-mask-size:100% 100%;mask-size:100% 100%`;
+  document.body.prepend(d);
+}

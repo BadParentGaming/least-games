@@ -247,9 +247,9 @@ function circleCtl(g) {
       <select id="forceGive">${opts.map((u) => `<option value="${u}">${pName(u)}</option>`).join('')}</select>
       <div class="btns"><button class="btn mini" data-act="circleForceGive">Send it to this player</button></div></details>${secret}`;
   }
-  if (g.status === 'discuss') return header + `<p class="dim">${pName(rcv)} has the box. Let them talk, then open guessing.</p>
-    <div class="row">Guess time <input class="sm" type="number" min="10" max="600" data-ui="guessSecs" value="${ui.guessSecs}"> sec</div>
-    <div class="btns"><button class="btn go" data-act="circleGuess">Open guessing</button></div>${secret}`;
+  if (g.status === 'discuss') return header + `<p class="dim">${pName(rcv)} has the box and can already tap a guess on their phone. Let everyone talk, then start the countdown (or reveal right away if they've locked in).</p>
+    <div class="row">Countdown <input class="sm" type="number" min="10" max="600" data-ui="guessSecs" value="${ui.guessSecs}"> sec</div>
+    <div class="btns"><button class="btn go" data-act="circleGuess">Start guess countdown</button><button class="btn" data-act="circleReveal" ${guess ? '' : 'disabled'}>Reveal now</button></div>${secret}`;
   if (g.status === 'guessing') return header + `<p class="dim">${pName(rcv)} is guessing. If time runs out with no guess, ${pName(rcv)} goes home.</p>
     <div class="btns"><button class="btn go" data-act="circleReveal">Reveal</button></div>${secret}`;
   if (g.status === 'reveal') return header + `<p>Revealed: <b>${pName(g.result.out)}</b> goes home.</p>
@@ -531,9 +531,9 @@ function botTick() {
     if (g.status === 'giving' && bots.includes(giver) && !botDone.has(g.roundKey + 'give')) {
       botDone.add(g.roundKey + 'give');
       const opts = aliveUids().filter((u) => u !== giver);
-      setTimeout(() => L.set(`inputs/${g.roundKey}/${giver}`, { give: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }), 1500);
+      setTimeout(() => { if (!(inputs[giver] && inputs[giver].give)) L.set(`inputs/${g.roundKey}/${giver}`, { give: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }); }, 1500);
     }
-    if (g.status === 'guessing' && bots.includes(g.receiver) && !botDone.has(g.roundKey + 'guess')) {
+    if ((g.status === 'discuss' || g.status === 'guessing') && bots.includes(g.receiver) && !botDone.has(g.roundKey + 'guess')) {
       botDone.add(g.roundKey + 'guess');
       const opts = aliveUids().filter((u) => u !== g.receiver);
       setTimeout(() => L.set(`inputs/${g.roundKey}/${g.receiver}`, { guess: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }), 2000);

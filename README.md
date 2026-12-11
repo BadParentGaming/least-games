@@ -55,7 +55,7 @@ The host panel now shows **LIVE** and asks you to log in with the email and pass
 
 ## Step 3: OBS
 
-Make **two scenes**. Both pages draw empty cam frames with FERB and CHICKIE name tags. Put your webcam sources inside them.
+Make **two scenes**. Both pages draw cam frames with FERB and CHICKIE name tags, and the inside of each frame is **see-through**. Put your webcam sources **below** the browser source in the Sources list so they show through the holes. The overlay's frames and tags then sit on top of your cams.
 
 To place a cam exactly, right-click it, choose **Transform → Edit Transform**, and enter the numbers below. Set **Bounding Box Type** to *Scale to outer bounds* and tick *Crop to Bounding Box* so the cam fills the frame. If those names don't match your OBS, place the cams by eye inside the frames instead.
 
@@ -63,7 +63,7 @@ To place a cam exactly, right-click it, choose **Transform → Edit Transform**,
 - Browser source: `https://YOUR-GITHUB-NAME.github.io/least-games/overlay.html`, 1920×1080
 - Ferb cam: position **28, 848**, bounding box **376 × 208** (bottom-left)
 - Chickie cam: position **1516, 848**, bounding box **376 × 208** (bottom-right)
-- Put the cams **above** the browser source in the source list. The elimination splash is the one moment the overlay should cover the cams, so you can also put them below it.
+- Cams go **below** the browser source. The ELIMINATED splash briefly covers them, which is intended.
 
 **Scene "Least Games Intermission"** (between games: big cams + the story so far)
 - Browser source: `https://YOUR-GITHUB-NAME.github.io/least-games/intermission.html`, 1920×1080
@@ -75,7 +75,7 @@ To place a cam exactly, right-click it, choose **Transform → Edit Transform**,
 
 **URL options (add to the end of either page's URL):**
 - `?bg=0` makes the background see-through.
-- `?cams=0` hides the cam frames.
+- `?cams=0` hides the cam frames and closes the holes.
 - Use both together like this: `?bg=0&cams=0`.
 
 ---
@@ -110,8 +110,8 @@ When players join, their phone shows a code such as `!join K7QX`. They type it o
 6. **Circle of Trust:**
    1. Pick the giver. The suggestion is whoever has given the fewest times.
    2. Start the round. The giver picks on their phone.
-   3. Click **Deliver the box**.
-   4. Let them talk, then click **Open guessing**.
+   3. Click **Deliver the box**. The receiver can tap a guess on their phone right away and change it until you reveal.
+   4. Let them talk, then click **Start guess countdown**, or **Reveal now** if they've already locked in.
    5. Click **Reveal**, then **Eliminate**.
    - If the giver stalls, click **Pick for them**.
 

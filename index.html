@@ -293,13 +293,13 @@ function circleView(p, g) {
     return roundTag + `<div class="card center"><div class="big">🤫 Someone is choosing…</div><p class="dim">A secret giver is picking who gets the box.</p></div>`;
   }
   if (g.status === 'discuss' || g.status === 'guessing') {
-    if (rcv === uid && g.status === 'guessing') {
+    if (rcv === uid) {
       const guess = myInput && myInput.guess;
-      return roundTag + `<div class="card"><div class="big">📦 Who gave you the box?</div><p class="dim">Wrong guess and you go home. Right guess and they go home.</p>
+      const tip = g.status === 'guessing' ? 'Time is running! Wrong guess and you go home. Right guess and they go home.' : 'Talk it out first. You can tap a guess now and change it any time until Ferb reveals. Wrong guess and you go home. Right guess and they go home.';
+      return roundTag + `<div class="card"><div class="big">📦 You got the box! Who gave it to you?</div><p class="dim">${tip}</p>
         <div class="pickgrid">${others.map((u) => `<div class="pick ${guess === u ? 'sel' : ''}" data-guess="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
         <p class="center" style="margin-bottom:0">${guess ? 'Your guess: <b>' + esc(nameOf(players[guess])) + '</b> (you can change it until Ferb reveals)' : '<span class="dim">No guess yet</span>'}</p></div>`;
     }
-    if (rcv === uid) return roundTag + `<div class="card center"><div class="big">📦 YOU got the box!</div><p class="dim">Talk it out. Guessing opens soon.</p></div>`;
     const giverNote = isGiver ? '<p class="dim">(You gave it. Keep a straight face.)</p>' : '';
     return roundTag + `<div class="card center">${avatar(players[rcv], 70, rcv)}<div class="big" style="margin-top:8px">${esc(nameOf(players[rcv]))} got the box</div>
       <p class="dim">${g.status === 'guessing' ? 'They are making their guess…' : 'Discussion time.'}</p>${giverNote}</div>`;

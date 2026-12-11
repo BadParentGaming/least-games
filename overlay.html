@@ -7,7 +7,6 @@
 <script src="config.js"></script>
 <style>
   html,body{width:1920px;height:1080px;overflow:hidden;background:transparent}
-  body.bg{background:radial-gradient(ellipse at 50% 20%,#0c3f5c 0%,#0b1626 55%,#05070d 100%)}
   #top{position:absolute;left:40px;right:40px;top:28px;height:130px;display:flex;align-items:flex-start;gap:30px}
   #top .logo{font-size:92px}
   #gname{font:400 40px 'Luckiest Guy',Impact;color:#fff;text-shadow:0 3px 0 #000}
@@ -91,8 +90,10 @@
 import * as L from './lg-core.js';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
-if (params.get('bg') !== '0') document.body.classList.add('bg');
-if (params.get('cams') === '0') document.body.classList.add('nocams');
+const camsOn = params.get('cams') !== '0';
+if (!camsOn) document.body.classList.add('nocams');
+if (params.get('bg') !== '0') L.cutBackground('radial-gradient(ellipse at 50% 20%,#0c3f5c 0%,#0b1626 55%,#05070d 100%)',
+  camsOn ? [[26, 846, 380, 212, 12], [1514, 846, 380, 212, 12]] : []);
 
 let players = {}, state = {}, live = {}, liveKey = null, unsubLive = null;
 // The overlay only ever reads public data: no inputs, no hostonly, no private.
