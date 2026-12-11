@@ -368,7 +368,7 @@ function juryBox(p, g) {
   const pick = myJury && myJury.pick;
   const al = aliveUids();
   return `<div class="card" style="border-color:#8b3dff"><div class="row" style="justify-content:space-between"><b>⚖️ JURY: who goes home this game?</b><span class="chip">${pts} pts</span></div>
-    <p class="dim" style="margin:6px 0">Right pick = +100 points toward the 100,000,000 Jury Jackpot. Change it any time before the eliminations.</p>
+    <p class="dim" style="margin:6px 0">Right pick = +100 points toward the ${Number(state.juryPrize ?? 100000000).toLocaleString('en-US')} Jury Jackpot. Change it any time before the eliminations.</p>
     <div style="display:flex;flex-wrap:wrap;gap:6px">${al.map((u) => `<button class="btn" style="padding:6px 10px;font-size:13px;${pick === u ? 'background:#3a1a66;border-color:#8b3dff' : ''}" data-jury="${u}">${esc(nameOf(players[u]))}</button>`).join('')}</div></div>`;
 }
 
