@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=6';
+import { rng } from './lg-core.js?v=8';
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -436,10 +436,295 @@ const clockout = {
   }
 };
 
-export const SKILL = { redlight, snake, dalgona, memory, clockout };
+/* =========================================================== GLASS BRIDGE */
+// One safe panel per step, the same for everyone (worked out from the game's seed).
+const BR = { steps: 16, wait: 3000 };
+export function bridgeLayout(seed) { const r = rng(seed + 4242); return Array.from({ length: BR.steps }, () => (r() < 0.5 ? 0 : 1)); }
+const countdownHtml = (g, n) => `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>`;
+function drawBridgeRows(c, w, h, from, rows, pos, know, broke, side, mode) {
+  // rows bottom-to-top; mode 'phone' shows what this player has learned, 'tv' shows progress only
+  const pw = Math.min(w * 0.34, 150), gap = Math.min(w * 0.08, 40), rh = h / (rows + 1);
+  const lx = w / 2 - gap / 2 - pw, rx = w / 2 + gap / 2;
+  c.fillStyle = '#05070d'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#0c3550'; c.fillRect(w / 2 - gap / 2 - pw - 8, 0, 4, h); c.fillRect(w / 2 + gap / 2 + pw + 4, 0, 4, h);
+  for (let k = 0; k < rows; k++) {
+    const i = from + k; if (i < -1 || i > BR.steps) continue;
+    const y = h - (k + 1.5) * rh, ph = rh * 0.72;
+    if (i === -1 || i === BR.steps) { c.fillStyle = '#3a3f52'; c.fillRect(lx, y, rx + pw - lx, ph); c.fillStyle = '#fff9'; c.font = `800 ${Math.round(ph * 0.4)}px Inter,Arial`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(i === -1 ? 'START' : 'FINISH', w / 2, y + ph / 2); continue; }
+    for (const sd of [0, 1]) {
+      const x = sd ? rx : lx;
+      let col = 'rgba(160,220,255,.28)';
+      if (mode === 'tv') col = i < pos ? 'rgba(47,214,255,.55)' : 'rgba(160,220,255,.18)';
+      else if (know[i] === 'LR'[sd]) col = 'rgba(47,214,255,.75)';
+      else if (know[i] && know[i] !== 'LR'[sd]) col = broke && broke[i] === sd ? 'rgba(255,75,92,.25)' : 'rgba(255,255,255,.06)';
+      c.fillStyle = col; c.fillRect(x, y, pw, ph);
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.strokeRect(x + 1, y + 1, pw - 2, ph - 2);
+      if (mode !== 'tv' && know[i] && know[i] !== 'LR'[sd]) { c.strokeStyle = '#ff4b5c'; c.lineWidth = 2; c.beginPath(); c.moveTo(x + 6, y + 6); c.lineTo(x + pw - 6, y + ph - 6); c.moveTo(x + pw - 6, y + 6); c.lineTo(x + 6, y + ph - 6); c.stroke(); }
+    }
+  }
+  // the player: standing on the last safe step (or the start)
+  const k = pos - 1 - from;
+  if (k >= 0 && k < rows) {
+    const y = h - (k + 1.5) * rh + rh * 0.36;
+    const x = pos === 0 || mode === 'tv' ? w / 2 : (side ? rx : lx) + pw / 2;
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x, y, Math.min(rh * 0.28, 18), 0, 7); c.fill();
+    c.strokeStyle = '#000'; c.lineWidth = 3; c.stroke();
+  }
+}
+const bridge = {
+  name: 'Glass Bridge', secs: 90,
+  play(root, ctx) {
+    const g = ctx.game, lay = bridgeLayout(g.seed);
+    const memKey = 'lg-bridge-' + g.key;
+    let mem = {}; try { mem = JSON.parse(localStorage.getItem(memKey) || '{}'); } catch (e) {}
+    const know = (mem.k || '').padEnd(BR.steps, ' ').split('').map((x) => (x === ' ' ? '' : x));
+    const broke = mem.b || {};
+    const R = ctx.restore || {};
+    let best = R.s || 0, falls = R.f || 0, pos = 0, side = 0, waitUntil = 0, fin = best >= BR.steps, flash = '', flashUntil = 0;
+    if (fin) pos = BR.steps;
+    const save = () => { try { localStorage.setItem(memKey, JSON.stringify({ k: know.map((x) => x || ' ').join(''), b: broke })); } catch (e) {} };
+    const push = pusher(ctx, 150);
+    const send = (force) => push({ s: best, p: pos, f: falls, dead: false, fin, force });
+    send(true);
+    root.innerHTML = `<div class="br"><div class="br-hud"><span id="brStep"></span><span id="brFall"></span></div><canvas id="brCv"></canvas><div class="br-msg" id="brMsg"></div>
+      <div class="br-btns"><button class="br-btn" data-s="0">◀ LEFT</button><button class="br-btn" data-s="1">RIGHT ▶</button></div></div>`;
+    const cv = root.querySelector('#brCv');
+    const step = (sd) => {
+      const n = ctx.now();
+      if (n < g.startedAt || n >= g.endsAt || fin || performance.now() < waitUntil) return;
+      if (lay[pos] === sd) {
+        know[pos] = 'LR'[sd]; side = sd; pos++;
+        if (pos > best) best = pos;
+        if (pos >= BR.steps) { fin = true; flash = 'YOU MADE IT ACROSS!'; flashUntil = performance.now() + 99999; }
+        save(); send();
+      } else {
+        know[pos] = 'LR'[1 - sd]; broke[pos] = sd; falls++; save();
+        flash = 'CRASH! YOU FELL'; flashUntil = performance.now() + BR.wait; waitUntil = performance.now() + BR.wait;
+        pos = 0; side = 0; send();
+      }
+    };
+    root.querySelectorAll('.br-btn').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); step(+b.dataset.s); }));
+    const kd = (e) => { if (e.code === 'ArrowLeft') { e.preventDefault(); step(0); } if (e.code === 'ArrowRight') { e.preventDefault(); step(1); } };
+    window.addEventListener('keydown', kd);
+    let raf = 0;
+    const loop = () => {
+      const n = ctx.now(), msg = root.querySelector('#brMsg'); if (!msg) return;
+      const waiting = performance.now() < waitUntil;
+      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : fin ? '<span class="title">MADE IT ACROSS!</span>' : n >= g.endsAt ? `<span class="title">TIME!<br>Best: step ${best}</span>` : waiting ? `<span class="title" style="color:#ff4b5c">YOU FELL!<br><small style="font-size:26px">Back to the start in ${Math.ceil((waitUntil - performance.now()) / 1000)}…</small></span>` : '';
+      root.querySelector('#brStep').textContent = `Step ${pos}/${BR.steps} · best ${best}`;
+      root.querySelector('#brFall').textContent = falls ? `💥 fell ${falls}×` : '';
+      root.querySelectorAll('.br-btn').forEach((b) => b.disabled = waiting || fin || n < g.startedAt || n >= g.endsAt);
+      const { ctx: c, w, h } = fitCanvas(cv);
+      const rows = 8, from = Math.max(-1, Math.min(pos - 2, BR.steps - rows + 1));
+      drawBridgeRows(c, w, h, from, rows, pos, know, broke, side, 'phone');
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); } };
+  },
+  draw(cv, l) {
+    const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+    const H = h - 38, p = (l && l.p) || 0, best = (l && l.s) || 0;
+    const rows = BR.steps + 2;
+    drawBridgeRows(ctx, w, H, -1, rows, p, [], null, 0, 'tv');
+    ctx.fillStyle = '#ffd23f'; ctx.font = '800 14px Inter,Arial'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(`best ${best}${l && l.f ? ` · 💥${l.f}` : ''}`, w - 6, 4);
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const speed = 0.9 + r() * 1.4, fallEvery = 6 + r() * 10;
+    const falls = Math.floor(el / fallEvery);
+    const p = Math.min(BR.steps, Math.floor((el % fallEvery) * speed) + Math.floor(falls * 1.3));
+    const s = Math.min(BR.steps, Math.floor(el * speed * 0.35));
+    return { s: Math.max(s, p), p, f: falls, dead: false, fin: s >= BR.steps };
+  }
+};
+
+/* =========================================================== WHACK-A-PARENT */
+// The pop-ups are the same for everyone: a schedule worked out from the seed.
+const WK_FACES = ['👨', '👩', '🧔', '👵', '🧓', '👴', '👱‍♀️', '🧑'];
+export function whackSchedule(seed) {
+  const r = rng(seed + 919), pops = []; let t = 600;
+  while (t < 10 * 60 * 1000) {
+    const life = Math.max(620, 1150 - (t / 1000) * 8);
+    const busy = new Set(pops.filter((p) => p.at + p.life > t).map((p) => p.cell));
+    const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((c) => !busy.has(c));
+    const cell = free.length ? free[Math.floor(r() * free.length)] : Math.floor(r() * 9);
+    const x = r();
+    pops.push({ at: Math.round(t), life: Math.round(life), cell, kind: x < 0.16 ? 'bomb' : x < 0.23 ? 'gold' : 'face', face: WK_FACES[Math.floor(r() * WK_FACES.length)] });
+    t += Math.max(300, 720 - (t / 1000) * 7) * (0.7 + r() * 0.6);
+  }
+  return pops;
+}
+const WK_PTS = { face: 10, gold: 30, bomb: -20 };
+const whack = {
+  name: 'Whack-a-Parent', secs: 60,
+  play(root, ctx) {
+    const g = ctx.game, pops = whackSchedule(g.seed);
+    const R = ctx.restore || {};
+    let s = R.s || 0, hits = R.h || 0, bombs = R.b || 0;
+    const hit = new Set();
+    const push = pusher(ctx, 200);
+    const send = (force) => push({ s, h: hits, b: bombs, dead: false, force });
+    send(true);
+    root.innerHTML = `<div class="wk"><div class="wk-hud"><span id="wkS">0 pts</span><span id="wkI"></span></div>
+      <div class="wk-grid">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<button class="wk-h" data-c="${i}"><span class="wk-f"></span><span class="wk-p"></span></button>`).join('')}</div><div class="wk-msg" id="wkMsg"></div></div>`;
+    const holes = [...root.querySelectorAll('.wk-h')];
+    const activeAt = (cell, ms) => { for (let i = 0; i < pops.length; i++) { const p = pops[i]; if (p.at > ms) break; if (p.cell === cell && ms < p.at + p.life && !hit.has(i)) return i; } return -1; };
+    holes.forEach((el) => el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const n = ctx.now(); if (n < g.startedAt || n >= g.endsAt) return;
+      const i = activeAt(+el.dataset.c, n - g.startedAt); if (i < 0) return;
+      hit.add(i); const p = pops[i], pts = WK_PTS[p.kind];
+      s = Math.max(0, s + pts); if (p.kind === 'bomb') bombs++; else hits++;
+      const tag = el.querySelector('.wk-p'); tag.textContent = (pts > 0 ? '+' : '') + pts; tag.className = 'wk-p show ' + (pts > 0 ? 'good' : 'bad');
+      clearTimeout(el._t); el._t = setTimeout(() => { tag.className = 'wk-p'; }, 450);
+      send();
+    }));
+    let raf = 0;
+    const loop = () => {
+      const n = ctx.now(), ms = n - g.startedAt, msg = root.querySelector('#wkMsg'); if (!msg) return;
+      const live = n >= g.startedAt && n < g.endsAt;
+      holes.forEach((el, c) => {
+        const i = live ? activeAt(c, ms) : -1, f = el.querySelector('.wk-f');
+        const p = i >= 0 ? pops[i] : null;
+        const txt = p ? (p.kind === 'bomb' ? '💣' : p.kind === 'gold' ? '🤑' : p.face) : '';
+        if (f.textContent !== txt) f.textContent = txt;
+        el.classList.toggle('up', !!p); el.classList.toggle('gold', !!p && p.kind === 'gold'); el.classList.toggle('bomb', !!p && p.kind === 'bomb');
+      });
+      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : n >= g.endsAt ? `<span class="title">TIME!<br>${s} pts</span>` : '';
+      root.querySelector('#wkS').textContent = s + ' pts';
+      root.querySelector('#wkI').textContent = `🎯 ${hits}${bombs ? ` · 💣 ${bombs}` : ''}`;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); } };
+  },
+  draw(cv, l) {
+    const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+    const H = h - 38, s = (l && l.s) || 0;
+    const sz = Math.min((w - 24) / 3, (H - 24) / 3), ox = (w - sz * 3) / 2, oy = (H - sz * 3) / 2;
+    ctx.fillStyle = '#3b2a12';
+    for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.ellipse(ox + (i % 3 + 0.5) * sz, oy + (Math.floor(i / 3) + 0.62) * sz, sz * 0.38, sz * 0.18, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = '#000'; ctx.shadowBlur = 10;
+    ctx.font = `400 ${Math.round(Math.min(sz * 1.1, H * 0.42))}px 'Luckiest Guy',Impact`; ctx.fillText(String(s), w / 2, H / 2 - 6);
+    ctx.font = `800 ${Math.round(Math.max(12, sz * 0.2))}px Inter,Arial`; ctx.fillText(`🎯${(l && l.h) || 0}${l && l.b ? '  💣' + l.b : ''}`, w / 2, H / 2 + sz * 0.62); ctx.shadowBlur = 0;
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const rate = 0.9 + r() * 1.3, bombRate = 0.05 + r() * 0.15;
+    const hits = Math.floor(el * rate), bombs = Math.floor(el * bombRate);
+    return { s: Math.max(0, hits * 10 + Math.floor(hits / 9) * 20 - bombs * 20), h: hits, b: bombs, dead: false };
+  }
+};
+
+/* =========================================================== STEADY HAND */
+// A winding tunnel 300 units wide that never ends; the same for everyone.
+export function tunnel(seed) {
+  const r = rng(seed + 333);
+  const f1 = 150 + r() * 80, f2 = 60 + r() * 35, p1 = r() * 6.28, p2 = r() * 6.28;
+  const amp = (y) => Math.min(92, 18 + y / 45);
+  return {
+    cx: (y) => 150 + amp(y) * (0.62 * Math.sin(y / f1 + p1) + 0.38 * Math.sin(y / f2 + p2)) * Math.min(1, y / 300),
+    hw: (y) => Math.max(15, 50 - y / 420)
+  };
+}
+const ST = { r: 7, v0: 80, acc: 4 };
+const stDist = (el) => (el <= 0 ? 0 : ST.v0 * el + (ST.acc / 2) * el * el);
+function drawTunnel(c, w, h, T, d, x, dead, label) {
+  const s = w / 300, dotY = h * 0.74;
+  c.fillStyle = '#2a0f1c'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#071a24'; c.beginPath();
+  const top = d + dotY / s, bot = d - (h - dotY) / s, stp = 6;
+  for (let y = bot; y <= top + stp; y += stp) { const sy = dotY - (y - d) * s; c.lineTo((T.cx(Math.max(0, y)) - T.hw(Math.max(0, y))) * s, sy); }
+  for (let y = top + stp; y >= bot; y -= stp) { const sy = dotY - (y - d) * s; c.lineTo((T.cx(Math.max(0, y)) + T.hw(Math.max(0, y))) * s, sy); }
+  c.closePath(); c.fill();
+  c.strokeStyle = '#ff4b5c'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = dead ? '#ff4b5c' : '#ffd23f'; c.beginPath(); c.arc(x * s, dotY, ST.r * s, 0, 7); c.fill();
+  c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke();
+  if (label) { c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(label, 8, 8); }
+}
+const steady = {
+  name: 'Steady Hand', secs: 90,
+  play(root, ctx) {
+    const g = ctx.game, T = tunnel(g.seed);
+    const R = ctx.restore || {};
+    let dead = !!R.dead, d = R.d || 0, x = R.d ? T.cx(R.d) : 150, keyDir = 0, frozenAt = dead ? d : null;
+    const push = pusher(ctx, 250);
+    const meters = () => Math.floor(d / 10);
+    const send = (force) => push({ s: meters(), d: Math.round(d), x: Math.round(x), dead, force });
+    send(true);
+    root.innerHTML = `<div class="st"><canvas id="stCv"></canvas><div class="st-msg" id="stMsg"></div><div class="dim center" style="font-size:14px">Drag anywhere on the tunnel to steer.</div></div>`;
+    const cv = root.querySelector('#stCv');
+    let lastX = null;
+    cv.addEventListener('pointerdown', (e) => { lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => {
+      if (lastX === null) return; e.preventDefault();
+      const k = 300 / cv.getBoundingClientRect().width; x = Math.max(0, Math.min(300, x + (e.clientX - lastX) * k)); lastX = e.clientX;
+    });
+    const upP = () => { lastX = null; };
+    cv.addEventListener('pointerup', upP); cv.addEventListener('pointercancel', upP);
+    const kd = (e) => { if (e.code === 'ArrowLeft') keyDir = -1; if (e.code === 'ArrowRight') keyDir = 1; };
+    const ku = (e) => { if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') keyDir = 0; };
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
+    let raf = 0, lastT = performance.now();
+    const loop = (tt) => {
+      const dt = Math.min(0.05, (tt - lastT) / 1000); lastT = tt;
+      const n = ctx.now(), msg = root.querySelector('#stMsg'); if (!msg) return;
+      const playing = n >= g.startedAt && n < g.endsAt && !dead;
+      if (playing) {
+        x = Math.max(0, Math.min(300, x + keyDir * 220 * dt));
+        const nd = Math.max(d, stDist((n - g.startedAt) / 1000));
+        // check the walls along the way so a fast frame can't skip through one
+        for (let y = d; y <= nd; y += 4) { if (Math.abs(x - T.cx(y)) + ST.r > T.hw(y)) { dead = true; d = y; break; } }
+        if (!dead) d = nd;
+        send();
+      }
+      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : dead ? `<span class="title" style="color:#ff4b5c">CRASHED!<br>${meters()} m</span>` : n >= g.endsAt ? `<span class="title">TIME!<br>${meters()} m</span>` : '';
+      const { ctx: c, w, h } = fitCanvas(cv);
+      drawTunnel(c, w, h, T, d, x, dead, meters() + ' m');
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return { stop() { cancelAnimationFrame(raf); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); } };
+  },
+  draw(cv, l, g) {
+    const { ctx, w, h } = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+    const T = tunnel(g.seed || 1), d = (l && l.d) || 0;
+    drawTunnel(ctx, w, h - 38, T, d, l && l.x != null ? l.x : T.cx(d), l && l.dead, '');
+  },
+  bot(uid, g, now) {
+    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    if (el < 0) return null;
+    const crashAt = 8 + r() * 70, t = Math.min(el, crashAt), d = stDist(t), T = tunnel(g.seed || 1);
+    return { s: Math.floor(d / 10), d: Math.round(d), x: Math.round(T.cx(d)), dead: el > crashAt };
+  }
+};
+
+export const SKILL = { redlight, snake, dalgona, memory, clockout, bridge, whack, steady };
 
 // Styles for the phone engines (injected once).
 export const PHONE_CSS = `
+.br{position:relative;display:flex;flex-direction:column;gap:10px;flex:1}
+.br-hud,.wk-hud{display:flex;justify-content:space-between;font-weight:800;font-size:18px}
+.br canvas{width:100%;height:46vh;border-radius:14px}
+.br-btns{display:flex;gap:10px}
+.br-btn{flex:1;min-height:110px;border-radius:20px;border:0;font:400 30px 'Luckiest Guy',Impact;background:#06364a;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+.br-btn:active{background:#01b8e4;color:#001a24}.br-btn:disabled{opacity:.4}
+.br-msg,.wk-msg,.st-msg{position:absolute;left:0;right:0;top:22%;text-align:center;font-size:30px;pointer-events:none;text-shadow:0 3px 8px #000}
+.br-msg .title,.wk-msg .title,.st-msg .title{display:inline-block;background:#000c;padding:10px 18px;border-radius:16px}
+.wk{position:relative;display:flex;flex-direction:column;gap:10px}
+.wk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wk-h{position:relative;aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(ellipse at 50% 70%,#1a1206 0 45%,#3b2a12 46% 70%,#221707 71%);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.wk-f{position:absolute;left:0;right:0;bottom:-70%;font-size:15vw;line-height:1;transition:bottom .08s}
+.wk-h.up .wk-f{bottom:14%}
+.wk-h.gold{box-shadow:0 0 24px #ffd23f}.wk-h.bomb{box-shadow:0 0 24px #ff4b5c}
+.wk-p{position:absolute;left:0;right:0;top:4px;font:400 26px 'Luckiest Guy',Impact;opacity:0;pointer-events:none}
+.wk-p.show{opacity:1}.wk-p.good{color:#38e08c}.wk-p.bad{color:#ff4b5c}
+.st{position:relative;display:flex;flex-direction:column;gap:6px;flex:1}
+.st canvas{width:100%;height:62vh;border-radius:14px;touch-action:none}
 .co{position:relative;display:flex;flex-direction:column;gap:12px;flex:1}
 .co-hud{display:flex;justify-content:space-between;font-weight:800;font-size:18px}
 .co-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;text-align:center}
