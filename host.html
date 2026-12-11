@@ -285,7 +285,7 @@ function playersCard() {
       ${p.ytId ? '' : `<button class="btn mini" data-link="${u}" title="Mark as linked without YouTube">Link</button>`}
       ${p.status === 'alive' ? `<button class="btn mini" data-elim="${u}">Out</button>` : `<button class="btn mini" data-revive="${u}">Revive</button>`}
       <button class="btn mini" data-kick="${u}">✕</button></div>`; }).join('') || '<p class="dim">Nobody yet. Post the join link in Discord.</p>'}
-    ${L.LG.mode === 'demo' ? `<div class="btns"><button class="btn mini" data-act="addBots">+ Add 5 test bots</button></div>` : ''}</div>`;
+    <div class="btns"><button class="btn mini" data-act="addBots">+ Add 5 test bots</button>${us.some((u) => players[u].bot) ? '<button class="btn mini red" data-act="removeBots">Remove all test bots</button>' : ''}</div></div>`;
 }
 
 /* ---------------- settings card ---------------- */
@@ -396,6 +396,7 @@ async function act(a, el) {
     case 'endShow': L.update('state', { phase: 'over' }); break;
     case 'reopen': L.update('state', { phase: 'lobby', game: null }); break;
     case 'addBots': return addBots();
+    case 'removeBots': { const upd = {}; Object.keys(players).filter((u) => players[u].bot).forEach((u) => { upd['players/' + u] = null; }); await L.update('', upd); break; }
     case 'sbConnect': ui.sbHost = qs('[data-ui=sbHost]').value; ui.sbPort = qs('[data-ui=sbPort]').value; ui.sbPass = qs('[data-ui=sbPass]').value; saveUi(); sbConnect(); break;
     case 'sbAuto': ui.sbAuto = el.checked; saveUi(); break;
     case 'resetGame':
@@ -497,7 +498,6 @@ async function addBots() {
 }
 const botDone = new Set();
 function botTick() {
-  if (L.LG.mode !== 'demo') return;
   const g = state.game; if (!g) return;
   const bots = Object.keys(players).filter((u) => players[u].bot);
   if (!bots.length) return;
