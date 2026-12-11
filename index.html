@@ -88,10 +88,18 @@ function watchInput() {
 }
 
 /* ---------------- join ---------------- */
-async function join(name) {
+const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().slice(0, 12);
+async function join(name, pass) {
   name = name.trim().slice(0, 30);
-  if (!name) return;
-  await L.set('players/' + uid, { name, code: L.makeCode(), joinedAt: L.TS(), status: 'alive', online: true });
+  pass = (pass || '').trim().toUpperCase();
+  const err = (t) => { const e = document.getElementById('joinErr'); if (e) e.textContent = t; };
+  if (!name) return err('Enter your YouTube name.');
+  if (!pass) return err('Enter the join code from the Discord.');
+  try {
+    await L.set('joinkeys/' + uid, pass);
+    if (L.LG.mode === 'demo') { const real = await L.get('hostonly/joinPass'); if (real && real !== pass) throw new Error('bad code'); }
+    await L.set('players/' + uid, { name, code: L.makeCode(), joinedAt: L.TS(), status: 'alive', online: true });
+  } catch (e) { err("That code didn't work. Check the Discord for the right one."); }
 }
 
 /* ---------------- render ---------------- */
@@ -128,11 +136,14 @@ function renderJoin() {
       <p class="dim">Enter your name exactly as it shows in YouTube chat.</p>
       <input id="name" maxlength="30" placeholder="Your YouTube name" autocomplete="off">
       <div style="height:10px"></div>
+      <input id="pass" maxlength="12" placeholder="Join code (from Discord)" autocomplete="off" autocapitalize="characters" value="${esc(urlCode)}">
+      <div style="height:10px"></div>
       <button class="btn go" id="joinBtn" style="width:100%">Join</button>
+      <p id="joinErr" style="color:#ff6b6b;margin:10px 0 0"></p>
     </div>`;
-  const go = () => join(document.getElementById('name').value);
+  const go = () => join(document.getElementById('name').value, document.getElementById('pass').value);
   document.getElementById('joinBtn').onclick = go;
-  document.getElementById('name').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  document.getElementById('name').onkeydown = document.getElementById('pass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }
 
 function aliveUids() { return L.alive(players).sort(L.byJoin(players)); }
