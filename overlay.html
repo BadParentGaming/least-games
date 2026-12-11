@@ -104,7 +104,11 @@
   .or{font:400 40px 'Luckiest Guy',Impact;color:var(--dim)}
   .fmsg{text-align:center;font:700 34px Inter;margin-top:30px;text-shadow:0 2px 6px #000;padding:0 100px}
   /* groups */
-  #groups{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
+  #groups,#boats{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
+  .lbid{margin-left:auto;font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
+  #poison,#ticket{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+  .cups{font-size:40px;letter-spacing:6px;text-align:center}
+  .cups .bad{filter:drop-shadow(0 0 10px #ff4b5c)}
   .grp{background:#000a;border:3px solid #fff2;border-radius:20px;padding:16px}
   .grp h4{margin:0 0 10px;font:400 34px 'Luckiest Guy',Impact;color:var(--gold);display:flex;justify-content:space-between}
   .gm{display:flex;align-items:center;gap:12px;font:700 24px Inter;padding:6px 4px;border-radius:12px;position:relative}
@@ -150,11 +154,11 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=6';
+import * as L from './lg-core.js?v=8';
 import SFX_BOX from './sfx-box.js?v=7';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=6';
+import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=8';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -204,7 +208,7 @@ function buildStage() {
     return updateStage();
   }
   const info = GAMES[g.type] || {};
-  if (g.status === 'intro' && !['sacrifice', 'finale', 'buyout', 'marbles'].includes(g.type)) {
+  if (g.status === 'intro' && !['sacrifice', 'finale', 'buyout', 'marbles', 'lifeboat', 'poison'].includes(g.type)) {
     st.innerHTML = `<div class="center"><div class="huge">${esc(info.name)}</div>
       <div class="rules">${esc(info.rules)}</div>
       <div class="sub" style="margin-top:26px">${g.from} players · <span style="color:var(--gold)">${g.cutTo} survive</span></div></div>`;
@@ -223,6 +227,9 @@ function buildStage() {
   if (g.type === 'buyout') { st.innerHTML = `<div id="buy"></div>`; return updateStage(); }
   if (g.type === 'finale') { st.innerHTML = `<div id="fin"></div>`; return updateStage(); }
   if (g.type === 'sacrifice') { st.innerHTML = `<div id="groups"></div>`; return updateStage(); }
+  if (g.type === 'lifeboat') { st.innerHTML = `<div id="boats"></div>`; return updateStage(); }
+  if (g.type === 'poison') { st.innerHTML = `<div id="poison"></div>`; return updateStage(); }
+  if (g.type === 'ticket') { st.innerHTML = `<div id="ticket"></div>`; return updateStage(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
 
@@ -242,12 +249,15 @@ function updateStage() {
   if (g.type === 'finale') return drawFinale();
   if (g.type === 'sacrifice') return drawGroups();
   if (g.type === 'circle') return drawCircle();
+  if (g.type === 'lifeboat') return drawBoats();
+  if (g.type === 'poison') return drawPoison();
+  if (g.type === 'ticket') return drawTicket();
 }
 
 /* ---------------- towers ---------------- */
 let towerSig = '';
 function drawSkill(rebuild) { const g = state.game; if (!g) return; if (g.type === 'redlight') return drawTrack(rebuild); return drawTowers(rebuild); }
-function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; return s; }
+function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; if (type === 'bridge') return 'Step ' + s; if (type === 'steady') return s + ' m'; return s; }
 function drawTowers(rebuild) {
   const g = state.game; const box = $('towers');
   if (!g || !L.isSkill(g.type) || !box) return;
@@ -483,6 +493,59 @@ function drawCircle() {
   else if (g.status === 'discuss') msg.innerHTML = `${nm(g.receiver)} has the box.<br><span style="font-size:26px;color:var(--dim)">Who gave it to them?</span>`;
   else if (g.status === 'guessing') msg.innerHTML = `${nm(g.receiver)} is making their guess…`;
   else if (g.status === 'reveal' && r) msg.innerHTML = `The giver was <span style="color:var(--pink)">${esc(nameOf(players[r.giver]))}</span>.<br>${esc(nameOf(players[r.receiver]))} guessed ${r.guess ? esc(nameOf(players[r.guess])) : 'nobody'}.<br><span style="color:var(--red);font-size:44px">${esc(nameOf(players[r.out]))} GOES HOME</span>`;
+}
+
+
+/* ---------------- lifeboat ---------------- */
+function drawBoats() {
+  const g = state.game; const box = $('boats'); if (!box) return;
+  const boats = g.boats || [];
+  const cols = boats.length <= 2 ? boats.length : boats.length <= 4 ? 2 : boats.length <= 6 ? 3 : 4;
+  box.style.gridTemplateColumns = `repeat(${Math.max(1, cols)},1fr)`;
+  const res = g.results || [], big = boats.length <= 4 && boats.flat().length <= 16;
+  box.innerHTML = boats.map((b, i) => {
+    const r = res[i];
+    let right = `<span style="color:var(--dim);font-size:24px">${b.length - 1} seat${b.length === 2 ? '' : 's'}</span>`;
+    if (g.status === 'bidding') right = `<span style="color:var(--dim);font-size:24px">${(g.bidCount || [])[i] || 0}/${b.length} bid</span>`;
+    if (g.status === 'locked' || (g.status === 'reveal' && !r)) right = `<span style="color:var(--dim);font-size:24px">🔒 sealed</span>`;
+    const order = r ? b.slice().sort((x, y) => (r.bids[y] || 0) - (r.bids[x] || 0)) : b;
+    return `<div class="grp"><h4><span>🛟 BOAT ${i + 1}</span>${right}</h4>
+      ${order.map((u) => `<div class="gm ${r && r.out === u ? 'gone' : ''}">${avatar(players[u], big ? 56 : 42, u)}<span>${esc(nameOf(players[u]))}</span>
+        ${r ? (r.out === u ? `<span class="tagx">${fmtC(r.bids[u])} · GOING HOME</span>` : `<span class="lbid">${fmtC(r.bids[u])}</span>`) : ''}</div>`).join('')}
+      ${r ? `<div class="why">${esc(r.reason)}</div>` : ''}</div>`;
+  }).join('');
+  if (g.status === 'intro') box.insertAdjacentHTML('afterbegin', `<div style="grid-column:1/-1;text-align:center" class="sub">${esc(GAMES.lifeboat.rules)}</div>`);
+}
+
+/* ---------------- poison cup ---------------- */
+function drawPoison() {
+  const g = state.game; const box = $('poison'); if (!box) return;
+  const pairs = g.pairs || [];
+  const cols = pairs.length <= 2 ? pairs.length : pairs.length <= 6 ? 3 : 4;
+  const nm = (u) => esc(nameOf(players[u]));
+  box.innerHTML = (g.status === 'intro' ? `<div class="sub" style="text-align:center;margin-bottom:14px">${esc(GAMES.poison.rules)}</div>` : '') +
+    `<div class="mgrid" style="grid-template-columns:repeat(${Math.max(1, cols)},1fr)">${pairs.map((p) => {
+      const side = (u, n) => `<div class="mside ${p.winner && p.winner !== u ? 'lost' : ''} ${p.winner === u ? 'won' : ''}">${avatar(players[u], 50, u)}<div class="mn">${nm(u)}</div><div class="mc">${'☠️'.repeat(Math.min(n, 5)) || '🙂'}</div></div>`;
+      const lt = p.last;
+      const cups = lt && !p.winner ? `<div class="cups">${[1, 2, 3].map((c) => `<span class="${lt.sick && c === lt.drink ? 'bad' : ''}">${c === lt.drink ? (lt.sick ? '☠️' : '✅') : '🍷'}</span>`).join('')}</div>` : '';
+      const drinker = p.winner ? null : (p.round % 2 ? p.b : p.a);
+      return `<div class="mpair">${side(p.a, p.sa)}<div class="mvs">VS</div>${side(p.b, p.sb)}
+        <div class="mlast">${cups}${p.winner ? `<b style="color:var(--green)">${nm(p.winner)} survives</b>` : lt ? `${nm(lt.drinker)} drank cup ${lt.drink}: <b style="color:${lt.sick ? 'var(--red)' : 'var(--green)'}">${lt.sick ? 'POISONED' : 'SAFE'}</b>${g.status === 'playing' ? ` · now ${nm(drinker)} drinks` : ''}` : g.status === 'playing' ? `${nm(drinker)} drinks first` : 'Three cups. One is poisoned.'}</div></div>`;
+    }).join('')}</div>${g.bye ? `<div class="sub" style="text-align:center;margin-top:10px">Bye: ${nm(g.bye)} is safe</div>` : ''}`;
+}
+
+/* ---------------- golden ticket ---------------- */
+function drawTicket() {
+  const g = state.game; const box = $('ticket'); if (!box) return;
+  if (g.status !== 'reveal') {
+    box.innerHTML = `<div class="center"><div class="huge" style="font-size:96px">🎫 GOLDEN TICKET</div><div class="sub">${g.status === 'voting' ? `${g.voted || 0} of ${aliveUids().length} have voted` : g.status === 'locked' ? 'The votes are in… and so is the ticket.' : esc(GAMES.ticket.rules)}</div><div class="sub" style="margin-top:16px;color:var(--gold)">${g.from - g.cutTo} will go home · somebody can't be voted out</div></div>`;
+    return;
+  }
+  const t = g.tally || {}, out = g.out || [];
+  const us = aliveUids().concat(out.filter((u) => !aliveUids().includes(u))).sort((a, b) => (t[b] || 0) - (t[a] || 0));
+  const max = Math.max(1, ...Object.values(t));
+  box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:12px">🎫 The Golden Ticket: <span style="color:var(--gold)">${esc(nameOf(players[g.holder]))}</span>${g.saved ? ' · <span style="color:var(--gold)">THE TICKET SAVED THEM!</span>' : ''}</div>
+    <div class="vbars" style="position:relative;inset:auto">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}" ${u === g.holder ? 'style="box-shadow:0 0 0 3px var(--gold)"' : ''}>${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}${u === g.holder ? ' 🎫' : ''}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
 }
 
 /* ---------------- elimination splash ---------------- */
