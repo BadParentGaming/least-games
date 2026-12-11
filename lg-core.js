@@ -180,7 +180,7 @@ export const GAMES = {
   },
   finale: {
     name: "What's in the Box", kind: 'finale',
-    rules: "The final two play one Clock Out round. The winner chooses: the 500,000,000-coin grand prize, or the mystery box. The other finalist gets whatever is left."
+    rules: "The final two play one Clock Out round. The winner gets a box and is the only one who knows what's inside. The other finalist can talk to them, then decides: steal their box, or take the other box. Both boxes could hold something worth having."
   },
   allegiance: {
     name: 'Allegiance Chain', kind: 'social',
