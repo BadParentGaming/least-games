@@ -45,7 +45,7 @@
 <div id="panel">
   <div class="card" id="next"></div>
   <div class="card" id="alive"><h2>STILL IN THE GAME</h2><div class="grid"></div></div>
-  <div class="card" id="jury" style="padding:12px 24px"><h2 style="margin-bottom:6px">JURY JACKPOT LEADERS · 100,000,000</h2><div id="jl" style="display:flex;gap:26px;font:700 20px Inter;flex-wrap:wrap"></div></div>
+  <div class="card" id="jury" style="padding:12px 24px"><h2 style="margin-bottom:6px">JURY JACKPOT LEADERS · <span id="jprize">100,000,000</span></h2><div id="jl" style="display:flex;gap:26px;font:700 20px Inter;flex-wrap:wrap"></div></div>
   <div class="card" id="story"><h2>THE STORY SO FAR</h2><div id="ev"></div></div>
 </div>
 <script type="module">
@@ -90,6 +90,7 @@ function render() {
   grid.innerHTML = alive.map((u) => `<div class="p">${avatar(players[u], sz, u)}<span class="n">${esc(nameOf(players[u]))}</span></div>`).join('') || '<div class="empty">Nobody yet.</div>';
 
   // Jury leaders
+  $('jprize').textContent = Number(state.juryPrize ?? 100000000).toLocaleString('en-US');
   const j = state.jury || {};
   const jl = Object.keys(j).filter((u) => players[u]).sort((a, b) => j[b] - j[a]).slice(0, 4);
   $('jury').style.display = jl.length ? '' : 'none';
