@@ -9,10 +9,16 @@
       "scores":    { ".read": "auth != null" },
       "lastSkill": { ".read": "auth != null" },
 
+      "joinkeys": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && root.child('lg/hostonly/joinPass').exists() && newData.val() === root.child('lg/hostonly/joinPass').val()"
+        }
+      },
+
       "players": {
         ".read": "auth != null",
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.child('status').val() === 'alive' && !newData.child('ytId').exists() && !newData.child('avatar').exists()",
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('lg/hostonly/joinPass').exists() && root.child('lg/joinkeys/' + $uid).val() === root.child('lg/hostonly/joinPass').val() && newData.child('status').val() === 'alive' && !newData.child('ytId').exists() && !newData.child('avatar').exists()",
           "name": { ".validate": "newData.isString() && newData.val().length <= 30" },
           "online": { ".write": "auth != null && auth.uid === $uid" }
         }
