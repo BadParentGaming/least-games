@@ -67,7 +67,8 @@ await L.init('host');
 document.getElementById('mode').textContent = L.LG.mode === 'demo' ? 'DEMO MODE' : 'LIVE';
 document.getElementById('mode').className = 'pill ' + L.LG.mode;
 
-if (!L.LG.uid) { renderLogin(); } else start();
+// start after the whole module has loaded (start() can connect to Streamer.bot right away)
+if (!L.LG.uid) { renderLogin(); } else setTimeout(start, 0);
 
 function renderLogin(err) {
   document.getElementById('app').innerHTML = `<div class="card"><h3>Host login</h3>
