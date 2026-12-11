@@ -92,6 +92,7 @@ function start() {
   setTimeout(async () => {
     if (!(await L.get('state'))) await L.set('state', { phase: 'lobby', joinOpen: true });
     if (!(await L.get('plan'))) await L.set('plan', { step: 0, items: FULL_NIGHT.map((t) => ({ type: t })) });
+    if (!(await L.get('hostonly/joinPass'))) await L.set('hostonly/joinPass', newJoinPass());
   }, 300);
   if (ui.sbAuto) sbConnect();
   setInterval(tick, 500);
@@ -130,12 +131,17 @@ function render() {
 
 function shareCard() {
   const base = (window.LG_CONFIG.siteUrl || location.href.replace(/host\.html.*$/, ''));
-  const link = base.replace(/\/?$/, '/');
-  return `<div class="card"><h3>Join link (post in Discord)</h3>
+  const pass = hostonly.joinPass || '';
+  const link = base.replace(/\/?$/, '/') + (pass ? '?code=' + pass : '');
+  return `<div class="card"><h3>Join link (post in Discord only)</h3>
+    <div class="row"><span class="dim">Secret join code:</span> <b style="font-size:22px;letter-spacing:3px">${esc(pass || 'none yet')}</b>
+    <button class="btn mini" data-act="newPass" style="margin-left:auto">New code</button></div>
+    <p class="dim" style="margin:6px 0">Only people with this code can join. The link below already has it built in, so share it in Discord only, never on stream.</p>
     <div class="row"><input readonly value="${esc(link)}" id="joinLink" class="grow"><button class="btn mini" data-act="copyLink">Copy</button></div>
     <div class="btns"><button class="btn mini" data-act="copyDiscord">Copy Discord message</button>
     <label class="row" style="margin-left:auto"><input type="checkbox" style="width:auto" data-act="joinOpen" ${state.joinOpen !== false ? 'checked' : ''}> Joining open</label></div></div>`;
 }
+function newJoinPass() { return (L.makeCode() + L.makeCode()).slice(0, 6); }
 
 /* ---------------- current game card ---------------- */
 function gameCard() {
@@ -557,7 +563,8 @@ async function act(a, el) {
   const g = state.game;
   switch (a) {
     case 'copyLink': copy(document.getElementById('joinLink').value); break;
-    case 'copyDiscord': copy(`🎮 LEAST GAMES is starting! Join on your phone: ${document.getElementById('joinLink').value}\nThen type !join + your code in YouTube chat so your pic shows up.`); break;
+    case 'copyDiscord': copy(`🎮 LEAST GAMES is starting! Join on your phone: ${document.getElementById('joinLink').value}\nJoin code: ${hostonly.joinPass || ''} (please don't post it in YouTube chat)\nThen type !join + your player code in YouTube chat so your pic shows up.`); break;
+    case 'newPass': if (hostonly.joinPass && !confirm('Make a new join code? The old code and link stop working for anyone who has not joined yet.')) return; await L.set('hostonly/joinPass', newJoinPass()); break;
     case 'joinOpen': L.update('state', { joinOpen: el.checked }); break;
     case 'planAdd': plan.items.push({ type: 'tower' }); savePlan(); break;
     case 'planFull': { if (!confirm('Replace the games not played yet with the full-night lineup?')) return; const step = plan.step || 0; plan.items = plan.items.slice(0, step).concat(FULL_NIGHT.map((t) => ({ type: t }))); const res = L.autoPlan(plan.items.slice(step), aliveUids().length); plan.items = plan.items.slice(0, step).concat(res.items); savePlan(); break; }
@@ -681,7 +688,7 @@ async function act(a, el) {
     case 'sbAuto': ui.sbAuto = el.checked; saveUi(); break;
     case 'resetGame':
       if (!confirm('Start a brand-new game? This removes every player, score and result.')) return;
-      await L.set('', { state: { phase: 'lobby', joinOpen: true }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
+      await L.set('', { hostonly: { joinPass: newJoinPass() }, state: { phase: 'lobby', joinOpen: true }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
       break;
     case 'logout': await L.hostLogout(); location.reload(); break;
   }
