@@ -505,6 +505,7 @@ async function finaleOpen() {
   if (holderGets.coins) Object.assign(upd, payoutUpd(g.holder, holderGets.coins, c === 'steal' ? 'Finale: the other box' : 'Finale: kept the box'));
   if (Object.keys(upd).length) await L.update('', upd);
   await G({ status: 'opened', pick: c, result: { holderGets, deciderGets } });
+  setTimeout(() => sbDo('Least Games - Winner Sound'), 1500);
 }
 function juryLeaders() { const j = state.jury || {}; return Object.keys(j).filter((u) => players[u]).map((u) => ({ uid: u, pts: j[u] })).sort((a, b) => b.pts - a.pts); }
 
@@ -570,11 +571,13 @@ function playersCard() {
 
 /* ---------------- settings card ---------------- */
 function settingsCard() {
-  return `<div class="card"><h3>Streamer.bot (for !join linking)</h3>
+  return `<div class="card"><h3>Streamer.bot (linking, payouts, sounds)</h3>
     <div class="row"><input data-ui="sbHost" value="${esc(ui.sbHost)}" placeholder="127.0.0.1"><input class="sm" data-ui="sbPort" value="${esc(ui.sbPort)}"></div><div style="height:6px"></div>
     <input type="password" data-ui="sbPass" value="${esc(ui.sbPass)}" placeholder="Password (only if you turned on authentication)">
     <div class="btns"><button class="btn mini" data-act="sbConnect">${sb && sb.readyState === 1 ? 'Reconnect' : 'Connect'}</button>
-    <label class="row"><input type="checkbox" style="width:auto" data-act="sbAuto" ${ui.sbAuto ? 'checked' : ''}> Connect automatically</label></div>
+    <label class="row"><input type="checkbox" style="width:auto" data-act="sbAuto" ${ui.sbAuto ? 'checked' : ''}> Connect automatically</label>
+    <label class="row"><input type="checkbox" style="width:auto" data-act="sbSounds" ${ui.sbSounds !== false ? 'checked' : ''}> Play elimination and winner sounds</label>
+    <button class="btn mini" data-act="sndTestOut">Test elimination sound</button><button class="btn mini" data-act="sndTestWin">Test winner sound</button></div>
     <div class="log">${sbLog.map(esc).join('<br>')}</div></div>
     <div class="card"><h3>Danger zone</h3><div class="btns">
     <button class="btn mini red" data-act="resetGame">New game (clears players + results)</button>
@@ -733,6 +736,9 @@ async function act(a, el) {
     case 'removeBots': { const upd = {}; Object.keys(players).filter((u) => players[u].bot).forEach((u) => { upd['players/' + u] = null; }); await L.update('', upd); break; }
     case 'sbConnect': ui.sbHost = qs('[data-ui=sbHost]').value; ui.sbPort = qs('[data-ui=sbPort]').value; ui.sbPass = qs('[data-ui=sbPass]').value; saveUi(); sbConnect(); break;
     case 'sbAuto': ui.sbAuto = el.checked; saveUi(); break;
+    case 'sbSounds': ui.sbSounds = el.checked; saveUi(); break;
+    case 'sndTestOut': if (!sbDo('Least Games - Elimination Sound')) alert('Connect Streamer.bot first (and tick Play sounds).'); break;
+    case 'sndTestWin': if (!sbDo('Least Games - Winner Sound')) alert('Connect Streamer.bot first (and tick Play sounds).'); break;
     case 'resetGame':
       if (!confirm('Start a brand-new game? This removes every player, score and result.')) return;
       await L.set('', { hostonly: { joinPass: newJoinPass() }, state: { phase: 'lobby', joinOpen: true }, plan: { step: 0, items: (plan && plan.items || []).map((i) => ({ type: i.type, rounds: i.rounds })) } });
@@ -788,7 +794,14 @@ async function loadGame() {
   await L.update('', { 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
 }
 
+// Sound effects run in Streamer.bot (its own sound output), so the files stay on this PC.
+function sbDo(name, args) {
+  if (ui.sbSounds === false || !sb || sb.readyState !== 1) return false;
+  sb.send(JSON.stringify({ request: 'DoAction', id: 'lg-' + Date.now().toString(36), action: { name }, args: args || {} }));
+  return true;
+}
 async function eliminate(uids, title) {
+  if (uids && uids.length && title !== GAMES.buyout.name) sbDo('Least Games - Elimination Sound');
   const upd = {};
   const t = L.TS();
   for (const u of uids) { upd['players/' + u + '/status'] = 'out'; upd['players/' + u + '/outIn'] = title; upd['players/' + u + '/outAt'] = t; }
