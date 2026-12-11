@@ -152,7 +152,12 @@ function gameCard() {
   if (!g || g.status === 'done') {
     const next = items[step];
     const prev = g && g.status === 'done' ? `<p class="dim">${esc(GAMES[g.type].name)} is finished. ${aliveUids().length} players left.</p>` : '';
-    if (!next) return `<div class="card"><h3>Next up</h3>${prev}<div class="big">Plan finished</div><p class="dim">${aliveUids().length} players left. (The box finale comes in a later version.)</p><div class="btns"><button class="btn red" data-act="endShow">End the show</button></div></div>`;
+    if (!next) {
+      const finaleDone = items.slice(0, step).some((i) => i.type === 'finale');
+      const two = aliveUids().length === 2;
+      const fin = !finaleDone ? `<div class="btns"><button class="btn go" data-act="addFinale"${two ? '' : ' disabled'}>Set up the finale: What's in the Box</button></div>${two ? '' : `<p class="dim" style="font-size:12px">The finale needs exactly 2 players left. Eliminate or revive players in the Players card until 2 remain.</p>`}` : '';
+      return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${finaleDone ? 'Plan finished' : 'Time for the finale'}</div><p class="dim">${aliveUids().length} players left.</p>${fin}<div class="btns"><button class="btn red" data-act="endShow">End the show</button></div></div>`;
+    }
     return `<div class="card"><h3>Next up</h3>${prev}<div class="big">${step + 1}. ${esc(GAMES[next.type].name)}</div>
       <p class="dim">${aliveUids().length} players → ${next.cutTo ?? '?'} survive${next.type === 'circle' ? ` (${next.rounds || 1} rounds)` : ''}</p>
       <div class="btns"><button class="btn go" data-act="loadGame">Load ${esc(GAMES[next.type].name)}</button></div>
@@ -556,6 +561,13 @@ function bind() {
   app.querySelectorAll('[data-plandel]').forEach((el) => el.onclick = () => { plan.items.splice(+el.dataset.plandel, 1); savePlan(); });
 }
 const savePlan = () => L.set('plan', plan);
+// the finale always stays last in the plan
+function keepFinale() {
+  const step = plan.step || 0;
+  if (plan.items.slice(0, step).some((i) => i.type === 'finale')) return;
+  const rest = plan.items.slice(step).filter((i) => i.type !== 'finale');
+  plan.items = plan.items.slice(0, step).concat(rest, [{ type: 'finale' }]);
+}
 const FULL_NIGHT = ['buyout', 'tower', 'redlight', 'sacrifice', 'snake', 'clockout', 'train', 'dalgona', 'marbles', 'allegiance', 'memory', 'vote', 'circle', 'finale'];
 const G = (patch) => L.update('state/game', patch);
 
@@ -566,10 +578,12 @@ async function act(a, el) {
     case 'copyDiscord': copy(`🎮 LEAST GAMES is starting! Join on your phone: ${document.getElementById('joinLink').value}\nJoin code: ${hostonly.joinPass || ''} (please don't post it in YouTube chat)\nThen type !join + your player code in YouTube chat so your pic shows up.`); break;
     case 'newPass': if (hostonly.joinPass && !confirm('Make a new join code? The old code and link stop working for anyone who has not joined yet.')) return; await L.set('hostonly/joinPass', newJoinPass()); break;
     case 'joinOpen': L.update('state', { joinOpen: el.checked }); break;
-    case 'planAdd': plan.items.push({ type: 'tower' }); savePlan(); break;
+    case 'planAdd': { const last = plan.items.length - 1; if (last >= (plan.step || 0) && plan.items[last].type === 'finale') plan.items.splice(last, 0, { type: 'tower' }); else plan.items.push({ type: 'tower' }); keepFinale(); savePlan(); break; }
+    case 'addFinale': plan.items.push({ type: 'finale' }); savePlan(); break;
     case 'planFull': { if (!confirm('Replace the games not played yet with the full-night lineup?')) return; const step = plan.step || 0; plan.items = plan.items.slice(0, step).concat(FULL_NIGHT.map((t) => ({ type: t }))); const res = L.autoPlan(plan.items.slice(step), aliveUids().length); plan.items = plan.items.slice(0, step).concat(res.items); savePlan(); break; }
     case 'planAuto': {
       const step = plan.step || 0;
+      keepFinale();
       const res = L.autoPlan(plan.items.slice(step), aliveUids().length);
       plan.items = plan.items.slice(0, step).concat(res.items);
       savePlan(); break;
