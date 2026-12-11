@@ -38,8 +38,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=6';
-import { SKILL, PHONE_CSS } from './lg-games.js?v=6';
+import * as L from './lg-core.js?v=8';
+import { SKILL, PHONE_CSS } from './lg-games.js?v=8';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -79,7 +79,7 @@ function watchInput() {
   let key = null;
   if (g && g.type === 'sacrifice') key = g.key;
   if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale'].includes(g.type)) key = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket'].includes(g.type)) key = g.key;
   const path = key ? `inputs/${key}/${uid}` : null;
   if (path === inputPath) return;
   if (unsubInput) unsubInput();
@@ -159,7 +159,7 @@ function body(p, g) {
   const head = `<div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}</div><div class="timer" data-ends="${g.endsAt || ''}"></div></div>`;
   if (g.status === 'intro' && g.type !== 'finale' && g.type !== 'buyout') {
     return head + juryBox(p, g) + `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(info.rules)}</p>
-      <p class="dim">${g.from} players in this game. ${g.cutTo} survive.</p></div>
+      <p class="dim">${g.from} players in this game. ${g.cutTo} survive.</p></div>${introExtra(p, g)}
       <div class="center dim">Get ready. Ferb will start it soon.</div>`;
   }
   if (g.type === 'tower' || SKILL[g.type]) return head + juryBox(p, g) + towerAfter(p, g);
@@ -171,6 +171,9 @@ function body(p, g) {
   if (g.type === 'finale') return head + finaleView(p, g);
   if (g.type === 'sacrifice') return head + juryBox(p, g) + sacrificeView(p, g);
   if (g.type === 'circle') return head + juryBox(p, g) + circleView(p, g);
+  if (g.type === 'lifeboat') return head + juryBox(p, g) + lifeboatView(p, g);
+  if (g.type === 'poison') return head + juryBox(p, g) + poisonView(p, g);
+  if (g.type === 'ticket') return head + juryBox(p, g) + ticketView(p, g);
   return head;
 }
 
@@ -470,6 +473,89 @@ function finaleView(p, g) {
   return '';
 }
 
+
+/* ---------------- intro extras ---------------- */
+const hasTicket = (g) => !!(priv && priv.role === 'ticket' && priv.key === g.key);
+function introExtra(p, g) {
+  const nm = (u) => esc(nameOf(players[u]));
+  if (g.type === 'lifeboat') { const b = (g.boats || []).findIndex((x) => x.includes(uid)); if (b >= 0) return `<div class="card center">🛟 You're in <b>Boat ${b + 1}</b> with ${g.boats[b].filter((u) => u !== uid).map(nm).join(', ')}.</div>`; }
+  if (g.type === 'poison') { if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`; const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (pr) return `<div class="card center">🍷 You're paired with <b>${nm(pr.a === uid ? pr.b : pr.a)}</b>.</div>`; }
+  if (g.type === 'ticket' && hasTicket(g)) return ticketBanner();
+  return '';
+}
+
+/* ---------------- lifeboat ---------------- */
+let lifeBid = 0;
+const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
+function lifeboatView(p, g) {
+  const bi = (g.boats || []).findIndex((x) => x.includes(uid));
+  if (bi < 0) return `<div class="card center dim">Watching Lifeboat from the Jury.</div>`;
+  const boat = g.boats[bi], nm = (u) => esc(nameOf(players[u]));
+  const crew = `<div class="card"><div class="dim" style="margin-bottom:6px">🛟 BOAT ${bi + 1} · ${boat.length} players, ${boat.length - 1} seats</div><div class="list">${boat.map((u) => `<div class="row">${avatar(players[u], 30, u)}<b>${nm(u)}${u === uid ? ' (you)' : ''}</b></div>`).join('')}</div></div>`;
+  if (g.status === 'bidding') {
+    const max = Number(g.maxBid) || 0, mine = myInput && myInput.bid != null ? Number(myInput.bid) : null;
+    lifeBid = Math.max(0, Math.min(max, lifeBid));
+    const btn = (d, t) => `<button class="btn mini" data-lb="${d}">${t}</button>`;
+    return crew + `<div class="card center"><div class="big">💰 Bid for your seat</div>
+      <p class="dim">Lowest bid in your boat goes home. If you survive, your bid really comes out of your cult coins. Max ${fmtN(max)}.</p>
+      <div class="title" style="font-size:40px;color:var(--cyan);margin:8px 0">${fmtN(lifeBid)}</div>
+      <div class="btns" style="justify-content:center">${btn(-1000000, '−1M')}${btn(-100000, '−100K')}${btn(100000, '+100K')}${btn(1000000, '+1M')}${btn('max', 'MAX')}${btn('zero', '0')}</div>
+      <button class="btn go" style="width:100%;margin-top:10px;font-size:20px;padding:16px" data-act="lifeBid">Lock in ${fmtN(lifeBid)}</button>
+      <p class="dim" style="margin-bottom:0">${mine != null ? 'Your bid: <b>' + fmtN(mine) + '</b>. You can change it until time runs out.' : 'No bid yet. No bid counts as 0.'}</p></div>`;
+  }
+  if (g.status === 'locked') return crew + `<div class="card center"><div class="big">Bids are locked 🔒</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+  const r = (g.results || [])[bi];
+  if (g.status === 'reveal' && r) {
+    const me2 = r.out === uid;
+    return `<div class="banner ${me2 ? 'out' : 'safe'} center big">${me2 ? 'NO SEAT FOR YOU' : 'YOU GOT A SEAT'}</div><div class="card"><div class="list">${boat.slice().sort((a, b) => (r.bids[b] || 0) - (r.bids[a] || 0)).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}</span><b>${fmtN(r.bids[u])}</b>${u === r.out ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+  }
+  return crew + (g.status === 'reveal' ? `<div class="card center dim">Your boat hasn't been revealed yet…</div>` : '');
+}
+
+/* ---------------- poison cup ---------------- */
+function poisonView(p, g) {
+  if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`;
+  const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid);
+  if (!pr) return `<div class="card center dim">Watching Poison Cup from the Jury.</div>`;
+  const nm = (u) => esc(nameOf(players[u])), opp = pr.a === uid ? pr.b : pr.a;
+  const lt = pr.last;
+  const lastTxt = lt ? `<div class="card dim" style="font-size:14px">Last round: ${nm(lt.poisoner)} poisoned cup ${lt.cup}. ${nm(lt.drinker)} drank cup ${lt.drink}: <b style="color:${lt.sick ? 'var(--red)' : 'var(--green)'}">${lt.sick ? 'POISONED' : 'SAFE'}</b>.</div>` : '';
+  if (pr.winner) return `<div class="banner ${pr.winner === uid ? 'safe' : 'out'} center big">${pr.winner === uid ? 'YOU SURVIVED' : 'YOU WERE POISONED'}</div>` + lastTxt;
+  if (g.status !== 'playing') return `<div class="card center">🍷 You're paired with <b>${nm(opp)}</b>.</div>` + lastTxt;
+  const odd = pr.round % 2 === 1, poisoner = odd ? pr.a : pr.b;
+  const iPoison = poisoner === uid;
+  const status = pr.half === true ? `<div class="card center dim" style="font-size:14px">${nm(pr.b)} drank poison last round. ${pr.a === uid ? 'Survive this cup and you win!' : `If ${nm(pr.a)} stays safe, you lose.`}</div>` : pr.half === false ? `<div class="card center dim" style="font-size:14px">${nm(pr.b)} stayed safe last round. ${pr.a === uid ? 'You need to stay safe too.' : `If ${nm(pr.a)} drinks poison, you win.`}</div>` : '';
+  if (myInput && myInput.round === pr.round) return status + `<div class="card center">Locked in. Waiting for ${nm(opp)}…</div>` + lastTxt;
+  const cups = (attr) => `<div class="row" style="justify-content:center;gap:12px;margin-top:10px">${[1, 2, 3].map((c) => `<button class="btn" style="font-size:44px;padding:14px 18px" data-${attr}="${c}">🍷<br><span style="font-size:16px">Cup ${c}</span></button>`).join('')}</div>`;
+  if (iPoison) return status + `<div class="card center"><div class="big">☠️ You POISON a cup</div><p class="dim">${nm(opp)} will pick one of these three to drink. Pick the one to poison.</p>${cups('cup')}</div>` + lastTxt;
+  return status + `<div class="card center"><div class="big">🍷 You DRINK this round</div><p class="dim">${nm(opp)} poisoned one of these cups. Pick one to drink.</p>${cups('drink')}</div>` + lastTxt;
+}
+
+/* ---------------- golden ticket ---------------- */
+function ticketBanner() {
+  return `<div class="card center" style="border:2px solid var(--gold)"><div class="title" style="font-size:30px;color:var(--gold)">🎫 YOU HAVE THE GOLDEN TICKET</div>
+    <p class="dim" style="margin-bottom:0">Only you can see this. You can't be voted out this game. Keep it secret. Or don't.</p></div>`;
+}
+function ticketView(p, g) {
+  if (g.status === 'reveal') return ticketResults(g);
+  if (p.status !== 'alive') return `<div class="card center dim">The players are voting. Someone has the Golden Ticket…</div>`;
+  const tk = hasTicket(g) ? ticketBanner() : '';
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    const o = aliveUids().filter((u) => u !== uid);
+    return tk + `<div class="card"><div class="big">🗳️ Who should go home?</div><p class="dim">Your vote is secret. You can change it until time runs out. Careful: if you vote for the ticket holder, the next most-voted player goes instead.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-pick="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+  }
+  if (g.status === 'locked') return tk + `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream.</p></div>`;
+  return tk;
+}
+function ticketResults(g) {
+  const t = g.tally || {}, out = g.out || [], nm = (u) => esc(nameOf(players[u]));
+  return (out.includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div>' : '') +
+    `<div class="card center">🎫 The Golden Ticket was held by <b style="color:var(--gold)">${nm(g.holder)}</b>${g.saved ? '. It saved them!' : '.'}</div>` +
+    `<div class="card"><div class="list">${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}${u === g.holder ? ' 🎫' : ''}</span><b>${t[u]}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+}
+
 /* ---------------- group sacrifice ---------------- */
 function myGroup(g) { return (g.groups || []).findIndex((gr) => gr.includes(uid)); }
 function sacrificeView(p, g) {
@@ -549,6 +635,10 @@ function bind() {
   });
   $main.querySelectorAll('[data-act=sendTrain]').forEach((el) => el.onclick = () => { if (trainSel.length === (g.seats || 1)) L.set(`inputs/${g.key}/${uid}`, { picks: trainSel.slice(), at: L.TS() }); });
   $main.querySelectorAll('[data-guess]').forEach((el) => el.onclick = () => L.set(`inputs/${g.roundKey}/${uid}`, { guess: el.dataset.guess, at: L.TS() }));
+  $main.querySelectorAll('[data-lb]').forEach((el) => el.onclick = () => { const v = el.dataset.lb, max = Number(g.maxBid) || 0; lifeBid = v === 'max' ? max : v === 'zero' ? 0 : Math.max(0, Math.min(max, lifeBid + Number(v))); render(); });
+  $main.querySelectorAll('[data-act=lifeBid]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { bid: lifeBid, at: L.TS() }));
+  $main.querySelectorAll('[data-cup]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, cup: Number(el.dataset.cup) }); });
+  $main.querySelectorAll('[data-drink]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (confirm('Drink cup ' + el.dataset.drink + '?')) L.set(`inputs/${g.key}/${uid}`, { round: pr.round, drink: Number(el.dataset.drink) }); });
 }
 setInterval(() => {
   document.querySelectorAll('[data-ends]').forEach((el) => {
