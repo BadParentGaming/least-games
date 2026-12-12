@@ -38,8 +38,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=9';
-import { SKILL, PHONE_CSS } from './lg-games.js?v=9';
+import * as L from './lg-core.js?v=10';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=10';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -79,7 +79,7 @@ function watchInput() {
   let key = null;
   if (g && g.type === 'sacrifice') key = g.key;
   if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault'].includes(g.type)) key = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault', 'hearts'].includes(g.type)) key = g.key;
   const path = key ? `inputs/${key}/${uid}` : null;
   if (path === inputPath) return;
   if (unsubInput) unsubInput();
@@ -178,6 +178,7 @@ function body(p, g) {
   if (g.type === 'poison') return head + juryBox(p, g) + poisonView(p, g);
   if (g.type === 'ticket') return head + juryBox(p, g) + ticketView(p, g);
   if (g.type === 'vault') return head + juryBox(p, g) + vaultView(p, g);
+  if (g.type === 'hearts') return head + juryBox(p, g) + heartsView(p, g);
   return head;
 }
 
@@ -600,6 +601,67 @@ function ticketResults(g) {
     `<div class="card"><div class="list">${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}${u === g.holder ? ' 🎫' : ''}</span><b>${t[u]}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
 }
 
+/* ---------------- heartbreakers ---------------- */
+let hAim = { turn: -1, a: 0, t0: 0, fired: -1, sent: 0 }, hLayC = null, hRaf = 0;
+const hLayout = (g) => { if (!hLayC || hLayC.k !== g.key) hLayC = { k: g.key, lay: HEARTS.layout(g.seed, g.seats) }; return hLayC.lay; };
+function heartsView(p, g) {
+  if (!g.seats) return '';
+  const lives = g.lives || {}, nm = (u) => esc(nameOf(players[u]));
+  const mine = g.status === 'aiming' && g.shooter === uid && hAim.fired !== g.turnNo;
+  let title = '';
+  if (g.status === 'aiming') title = g.shooter === uid ? (mine ? '🎯 YOUR SHOT' : 'Fired!') : `${nm(g.shooter)} is aiming…`;
+  else if (g.status === 'flying') title = '💥 Incoming…';
+  else if (g.status === 'results') title = (g.out || []).includes(uid) ? 'You are out of lives' : 'Game over';
+  const myLives = lives[uid];
+  return `<div class="card" style="padding:8px">
+    <div class="big center" style="margin-bottom:6px">${title}</div>
+    <div style="position:relative;width:100%;aspect-ratio:${HEARTS.W}/${HEARTS.H}"><canvas id="hcv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;border-radius:8px"></canvas></div>
+    ${mine ? `<p class="dim center" style="margin:6px 0">Drag on the board to aim from your gold heart. The aim sways a little. Then hit FIRE when the power bar is where you want it.</p>
+      <div style="height:22px;border-radius:11px;background:#222;overflow:hidden;border:2px solid #555"><div id="hpow" style="height:100%;width:0;background:linear-gradient(90deg,#38e1ff,#ffd23f,#ff3d8b)"></div></div>
+      <button class="btn go" style="width:100%;margin-top:10px;padding:18px;font-size:24px" data-act="heartsFire">🔫 FIRE</button>` : ''}
+    ${myLives != null ? `<div class="center" style="margin-top:6px">Your lives: <b style="font-size:20px">${myLives > 0 ? '❤️ ' + myLives : '💀 out'}</b></div>` : ''}
+    ${g.msg ? `<div class="dim center" style="margin-top:4px">${esc(g.msg)}</div>` : ''}</div>`;
+}
+function heartsLoop() {
+  cancelAnimationFrame(hRaf);
+  const g = game(); const cv = document.getElementById('hcv');
+  if (!g || g.type !== 'hearts' || !cv || !g.seats) return;
+  const W = HEARTS.W, dpr = window.devicePixelRatio || 1, cw = Math.round(cv.clientWidth * dpr);
+  if (cv.width !== cw) { cv.width = cw; cv.height = Math.round(cw * HEARTS.H / W); }
+  const k = cv.width / W, ctx = cv.getContext('2d'), lay = hLayout(g), lives = g.lives || {}, t = performance.now();
+  if (g.status === 'aiming' && g.shooter === uid && hAim.turn !== g.turnNo) {
+    const me = lay.hearts[uid]; hAim = { turn: g.turnNo, a: Math.atan2(HEARTS.H / 2 - me.y, HEARTS.W / 2 - me.x), t0: t, fired: -1, sent: 0 };
+  }
+  const o = {};
+  if (g.status === 'aiming' && g.shooter === uid && hAim.fired !== g.turnNo) {
+    const me = lay.hearts[uid]; o.aim = { x: me.x, y: me.y, a: hAim.a + HEARTS.wobble(t), len: 150 };
+    const pw = document.getElementById('hpow'); if (pw) pw.style.width = (HEARTS.power(t - hAim.t0) * 100).toFixed(1) + '%';
+  }
+  let hitNow = null;
+  if (g.status === 'flying' && g.shot && g.shot.pts) {
+    const pts = g.shot.pts; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const f = Math.min(1, (L.now() - g.shot.at) / g.shot.dur); o.shot = { pts, d: f * len }; if (f >= 1) hitNow = g.shot.hit;
+  }
+  HEARTS.draw(ctx, lay, k, o);
+  ctx.save(); ctx.scale(k, k); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  g.seats.forEach((u) => {
+    const h = lay.hearts[u], l = lives[u] || 0;
+    if (u === uid) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(h.x, h.y, HEARTS.HR + 10, 0, Math.PI * 2); ctx.stroke(); }
+    if (u === g.shooter && g.status === 'aiming') { ctx.strokeStyle = 'rgba(255,255,255,' + (0.4 + 0.4 * Math.sin(t / 150)) + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(h.x, h.y, HEARTS.HR + 18, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.font = `${HEARTS.HR * 2.2}px sans-serif`; ctx.globalAlpha = l > 0 ? 1 : 0.45; ctx.fillText(l > 0 ? (hitNow === u ? '💔' : '❤️') : '💀', h.x, h.y + 2); ctx.globalAlpha = 1;
+    if (l > 0) { ctx.font = `bold ${HEARTS.HR * 1.1}px sans-serif`; ctx.lineWidth = 6; ctx.strokeStyle = '#000'; ctx.strokeText(String(l), h.x, h.y + 2); ctx.fillStyle = '#fff'; ctx.fillText(String(l), h.x, h.y + 2); }
+  });
+  ctx.restore();
+  hRaf = requestAnimationFrame(heartsLoop);
+}
+function heartsPoint(e, cv) {
+  const g = game(); if (!g || g.status !== 'aiming' || g.shooter !== uid || hAim.fired === g.turnNo) return;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * HEARTS.W, y = (e.clientY - r.top) / r.height * HEARTS.H, me = hLayout(g).hearts[uid];
+  if (Math.hypot(x - me.x, y - me.y) < 8) return;
+  hAim.a = Math.atan2(y - me.y, x - me.x);
+  const now = Date.now(); if (now - hAim.sent > 250) { hAim.sent = now; L.set(`live/${g.key}/${uid}`, { a: Math.round(hAim.a * 1000) / 1000, n: g.turnNo }); }
+}
+
 /* ---------------- the vault ---------------- */
 let vaultDraft = '';
 function vaultList(g, full) {
@@ -734,6 +796,19 @@ function bind() {
   $main.querySelectorAll('[data-accept]').forEach((el) => el.onclick = () => { if (confirm('Accept this bribe? You only get paid if you do NOT vote for them.')) L.set(`inputs/${g.key}/${uid}/acc/${el.dataset.accept}`, true); });
   $main.querySelectorAll('[data-lb]').forEach((el) => el.onclick = () => { const v = el.dataset.lb, max = Number(g.maxBid) || 0; lifeBid = v === 'max' ? max : v === 'zero' ? 0 : Math.max(0, Math.min(max, lifeBid + Number(v))); render(); });
   $main.querySelectorAll('[data-act=lifeBid]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { bid: lifeBid, at: L.TS() }));
+  $main.querySelectorAll('#hcv').forEach((cv) => {
+    let down = false;
+    cv.onpointerdown = (e) => { down = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} heartsPoint(e, cv); };
+    cv.onpointermove = (e) => { if (down) heartsPoint(e, cv); };
+    cv.onpointerup = cv.onpointercancel = () => { down = false; };
+    heartsLoop();
+  });
+  $main.querySelectorAll('[data-act=heartsFire]').forEach((el) => el.onclick = () => {
+    if (hAim.fired === g.turnNo || g.shooter !== uid) return;
+    const t = performance.now(), a = hAim.a + HEARTS.wobble(t), pw = HEARTS.power(t - hAim.t0);
+    hAim.fired = g.turnNo; if (navigator.vibrate) navigator.vibrate(60);
+    L.set(`inputs/${g.key}/${uid}`, { turnNo: g.turnNo, fire: { a, p: pw }, at: L.TS() }); render();
+  });
   $main.querySelectorAll('#vaultIn').forEach((el) => el.oninput = () => { vaultDraft = el.value; });
   $main.querySelectorAll('[data-vq]').forEach((el) => el.onclick = () => { const left = (priv && priv.vault && priv.vault.left) || 0; vaultDraft = String(Math.floor(left * Number(el.dataset.vq))); render(); });
   $main.querySelectorAll('[data-act=vaultTake]').forEach((el) => el.onclick = () => {
