@@ -38,9 +38,9 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=14';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=14';
-import * as S from './lg-sfx.js?v=14';
+import * as L from './lg-core.js?v=15';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=15';
+import * as S from './lg-sfx.js?v=15';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -485,19 +485,22 @@ function voteResults(g) {
 }
 
 /* ---------------- buyout ---------------- */
+let buyArm = 0;
 function buyoutView(p, g) {
-  const takers = g.takers || [];
-  const share = takers.length ? Math.floor(g.pot / takers.length) : g.pot;
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
-  const took = myInput && myInput.quit;
-  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.buyout.rules)}</p></div><div class="center dim">Get ready. Ferb will open it soon.</div>`;
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.buyout.rules)}</p></div><div class="center dim">Get ready. Ferb will start it soon.</div>`;
   if (g.status === 'open') {
-    if (took) return `<div class="card center"><div class="big">💰 You took the buyout.</div><p class="dim">Your share right now: ${fmt(share)} coins. It shrinks if more people take it.</p></div>`;
-    return `<div class="card center"><div class="dim">THE POT</div><div class="title" style="font-size:44px;color:var(--cyan)">${fmt(g.pot)}</div>
-      <p class="dim">${takers.length} taken so far. Take it now and your share is ${fmt(Math.floor(g.pot / (takers.length + 1)))} coins.</p>
-      <button class="btn red" style="width:100%;font-size:20px;padding:18px" data-act="takeBuyout">TAKE THE MONEY AND LEAVE</button></div>`;
+    const grabbed = myInput && myInput.grab;
+    if (grabbed) return `<div class="card center"><div class="big">💰 You grabbed it!</div><p class="dim">Checking you were first…</p></div>`;
+    if (p.status !== 'alive') return `<div class="card center"><div class="dim">THE BUYOUT</div><div class="title" style="font-size:44px;color:var(--gold)" data-buyamt>${fmt(L.buyoutValue(g, L.now()))}</div><p class="dim">Who will grab it?</p></div>`;
+    const armed = Date.now() - buyArm < 2500;
+    return `<div class="card center"><div class="dim">IT'S CLIMBING</div><div class="title" style="font-size:48px;color:var(--gold);margin:6px 0" data-buyamt>${fmt(L.buyoutValue(g, L.now()))}</div>
+      <p class="dim">The first to grab it leaves the game with that much. Only one person can take it.</p>
+      <button class="btn red" style="width:100%;font-size:24px;padding:22px" data-act="grabBuyout">${armed ? 'TAP AGAIN TO GRAB IT' : '💰 GRAB IT'}</button></div>`;
   }
-  return `<div class="card center">${took ? `You took the buyout: <b>${fmt(share)}</b> coins.` : `You stayed in. ${takers.length} player${takers.length === 1 ? '' : 's'} took the money.`}</div>`;
+  if (g.status === 'results') return g.taker === uid ? `<div class="card center"><div class="big">💰 You took the buyout!</div><p>You leave with <b>${fmt(g.amount)}</b> coins.</p></div>`
+    : g.taker ? `<div class="card center"><b>${esc(nameOf(players[g.taker]))}</b> grabbed it at <b>${fmt(g.amount)}</b> coins.</div>` : `<div class="card center">Nobody grabbed it. Everyone stays in.</div>`;
+  return '';
 }
 
 /* ---------------- finale ---------------- */
@@ -819,7 +822,11 @@ function bind() {
   $main.querySelectorAll('[data-step]').forEach((el) => el.onclick = () => { const d = Number(el.dataset.d); if (el.dataset.step === 'hide') marbHide += d; else marbBet += d; render(); });
   $main.querySelectorAll('[data-act=marbHide]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, hide: marbHide }); });
   $main.querySelectorAll('[data-guessoe]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, bet: marbBet, guess: el.dataset.guessoe }); });
-  $main.querySelectorAll('[data-act=takeBuyout]').forEach((el) => el.onclick = () => { if (confirm('Take the buyout and leave the game? This cannot be undone.')) L.set(`inputs/${g.key}/${uid}`, { quit: true, at: L.TS() }); });
+  $main.querySelectorAll('[data-act=grabBuyout]').forEach((el) => el.onclick = () => {
+    if (L.now() < g.startedAt) return;
+    if (Date.now() - buyArm < 2500) { buyArm = 0; L.set(`inputs/${g.key}/${uid}`, { grab: true, at: L.TS() }); S.play('14.mp3'); return; }
+    buyArm = Date.now(); render(); setTimeout(() => { if (buyArm && Date.now() - buyArm >= 2500) render(); }, 2600);
+  });
   $main.querySelectorAll('[data-choice]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { choice: el.dataset.choice, at: L.TS() }));
   $main.querySelectorAll('[data-save]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.save, at: L.TS() }));
   $main.querySelectorAll('[data-ride]').forEach((el) => el.onclick = () => {
@@ -869,6 +876,7 @@ function bind() {
   $main.querySelectorAll('[data-cup]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, cup: Number(el.dataset.cup) }); });
   $main.querySelectorAll('[data-drink]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (confirm('Drink cup ' + el.dataset.drink + '?')) L.set(`inputs/${g.key}/${uid}`, { round: pr.round, drink: Number(el.dataset.drink) }); });
 }
+setInterval(() => { const bg = game(); if (bg && bg.type === 'buyout') document.querySelectorAll('[data-buyamt]').forEach((el) => { el.textContent = L.buyoutValue(bg, L.now()).toLocaleString('en-US'); }); }, 100);
 setInterval(() => {
   document.querySelectorAll('[data-ends]').forEach((el) => {
     const e = Number(el.dataset.ends);
