@@ -124,6 +124,9 @@
   .hh .ha{position:absolute;left:-58px;top:-14px}
   .hh.dead{opacity:.4}.hh.shooter .hz{animation:hpulse .8s infinite}.hh.hit .hz{transform:scale(1.5)}
   @keyframes hpulse{50%{transform:scale(1.18)}}
+  #rigged{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+  .rhold{display:flex;justify-content:center;gap:60px;margin-top:20px}.rhold>div{text-align:center;font:400 34px 'Luckiest Guy',Impact}
+  .rrule{background:#000b;border-radius:18px;padding:14px 26px;margin:0 160px 14px;text-align:center}
   #poison,#ticket,#vault{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
   .vrow{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 24px;padding:0 120px}.vrow .vb{font-size:26px}.vrow .vb b{margin-left:auto;color:var(--gold)}.vrow .vb.hid{opacity:.45}
   .cups{font-size:40px;letter-spacing:6px;text-align:center}
@@ -173,12 +176,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=10';
+import * as L from './lg-core.js?v=11';
 import SFX_BOX from './sfx-box.js?v=7';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=10';
-const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=11';
+const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
 if (!camsOn) document.body.classList.add('nocams');
@@ -250,6 +253,7 @@ function buildStage() {
   if (g.type === 'poison') { st.innerHTML = `<div id="poison"></div>`; return updateStage(); }
   if (g.type === 'ticket') { st.innerHTML = `<div id="ticket"></div>`; return updateStage(); }
   if (g.type === 'vault') { st.innerHTML = `<div id="vault"></div>`; return updateStage(); }
+  if (g.type === 'rigged') { st.innerHTML = `<div id="rigged"></div>`; return updateStage(); }
   if (g.type === 'hearts') { st.innerHTML = `<div id="hearts"><div id="hhead"></div><div id="harena"><canvas id="hcv" width="1400" height="680"></canvas><div id="hlayer"></div></div></div>`; hKey = ''; updateStage(); return heartsLoop(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
@@ -275,6 +279,7 @@ function updateStage() {
   if (g.type === 'ticket') return drawTicket();
   if (g.type === 'vault') return drawVault();
   if (g.type === 'hearts') return drawHearts();
+  if (g.type === 'rigged') return drawRigged();
 }
 
 /* ---------------- towers ---------------- */
@@ -582,6 +587,27 @@ function drawTicket() {
   const max = Math.max(1, ...Object.values(t));
   box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:12px">🎫 The Golden Ticket: <span style="color:var(--gold)">${esc(nameOf(players[g.holder]))}</span>${g.saved ? ' · <span style="color:var(--gold)">THE TICKET SAVED THEM!</span>' : ''}</div>
     <div class="vbars" style="position:relative;inset:auto">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}" ${u === g.holder ? 'style="box-shadow:0 0 0 3px var(--gold)"' : ''}>${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}${u === g.holder ? ' 🎫' : ''}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
+}
+
+/* ---------------- rigged ---------------- */
+function drawRigged() {
+  const g = state.game; const box = $('rigged'); if (!box) return;
+  const nm = (u) => esc(nameOf(players[u])), hs = g.holders || [];
+  const holders = `<div class="rhold">${hs.map((u) => `<div>${avatar(players[u], 110, u)}<br>${nm(u).toUpperCase()}<div class="sub" style="font-size:22px">🤫 holds a rule</div></div>`).join('<div style="align-self:center;font-size:40px">vs</div>')}</div>`;
+  if (g.status === 'talk' || g.status === 'voting') {
+    box.innerHTML = `<div class="center"><div class="huge" style="font-size:90px">🎲 RIGGED</div><div class="sub">One of them holds the REAL rule. The other is a fake. Neither knows which.</div>${holders}
+      <div class="sub" style="margin-top:16px;color:var(--gold)">${g.status === 'talk' ? 'Talk it out. Voting opens soon.' : `🗳️ ${g.voted || 0} of ${aliveUids().length} have voted`}</div></div>`;
+    return;
+  }
+  const t = g.tally || {}, picks = g.picks || {}, out = g.out;
+  const us = aliveUids().concat(out && !aliveUids().includes(out) ? [out] : []).sort((a, b) => (t[b] || 0) - (t[a] || 0));
+  const rows = us.map((u) => `<div class="vb ${u === out ? 'out' : ''}">${avatar(players[u], 36, u)}<span class="vn">${nm(u)}</span><span style="color:var(--dim);font-size:15px;margin-left:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:260px">${Object.keys(picks).filter((v) => picks[v] === u).map(nm).join(', ')}</span><b>${t[u] || 0}</b></div>`).join('');
+  const head = g.status === 'results'
+    ? `<div class="rrule"><div style="font:400 40px 'Luckiest Guy',Impact;color:var(--gold)">✅ REAL RULE: ${esc(RIGGED[g.real].name).toUpperCase()}</div><div style="font-size:22px">${esc(RIGGED[g.real].text)} <span style="color:var(--dim)">· held by ${nm(g.realHolder)}</span></div>
+       <div style="font-size:20px;color:var(--dim);margin-top:6px">❌ Fake: ${esc(RIGGED[g.fake].name)}, held by ${nm(g.fakeHolder)}${g.chosen ? ` · <span style="color:#fff">picked voter: ${nm(g.chosen)}</span>` : ''}</div>
+       <div style="font:400 34px 'Luckiest Guy',Impact;margin-top:6px">🚪 ${nm(out).toUpperCase()} GOES HOME</div></div>`
+    : `<div class="sub" style="text-align:center;margin-bottom:12px">The votes are in. But which rule is real?</div>`;
+  box.innerHTML = head + `<div class="vrow">${rows}</div>`;
 }
 
 /* ---------------- heartbreakers ---------------- */
