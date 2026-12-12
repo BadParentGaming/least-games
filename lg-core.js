@@ -176,7 +176,7 @@ export const GAMES = {
   },
   buyout: {
     name: 'The Buyout', kind: 'social',
-    rules: 'A pot of 50,000,000 cult coins is on the table. Anyone who takes the buyout leaves the game right now and splits the pot with everyone else who took it. Stay in, and you are playing for 500 million. Once you take it, there is no coming back.'
+    rules: 'A pile of cult coins starts small and keeps climbing. The first player to grab it leaves the game right now and keeps whatever it reached. Grab too early and you leave money on the table. Wait too long and someone else takes it. Only one person can take it, and there is no coming back.'
   },
   finale: {
     name: "What's in the Box", kind: 'finale',
@@ -294,6 +294,12 @@ export function groupSizes(n) {
 }
 
 // Games where the host picks how many go home (the plan's cut number).
+// The Buyout: the amount climbs slowly at first, then faster, until the timer runs out.
+export function buyoutValue(g, t) {
+  if (!g || g.startedAt == null) return g && g.start || 0;
+  const span = Math.max(1, (g.endsAt || 0) - g.startedAt), f = Math.max(0, Math.min(1, (t - g.startedAt) / span));
+  return Math.round(((g.start || 0) + ((g.max || 0) - (g.start || 0)) * f * f) / 100000) * 100000;
+}
 export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket', 'vault', 'hearts'];
 
 // Fill in the cut line for every game so the night lands on `final` players.
