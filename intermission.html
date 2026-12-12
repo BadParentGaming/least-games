@@ -49,7 +49,7 @@
   <div class="card" id="story"><h2>THE STORY SO FAR</h2><div id="ev"></div></div>
 </div>
 <script type="module">
-import * as L from './lg-core.js?v=14';
+import * as L from './lg-core.js?v=15';
 const { GAMES, esc, avatar, nameOf } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -79,7 +79,7 @@ function render() {
   else if (g && g.status !== 'done') { label = 'NOW PLAYING'; name = GAMES[g.type].name; rules = GAMES[g.type].rules; cut = `${g.from} players · ${g.cutTo} survive`; }
   else {
     const it = plan && plan.items && plan.items[plan.step || 0];
-    if (it) { name = GAMES[it.type].name; rules = GAMES[it.type].rules; cut = it.type === 'finale' ? 'The final two' : it.type === 'buyout' ? `${alive.length} players · how many will take the money?` : `${alive.length} players · ${Math.min(it.cutTo ?? alive.length, alive.length)} survive`; }
+    if (it) { name = GAMES[it.type].name; rules = GAMES[it.type].rules; cut = it.type === 'finale' ? 'The final two' : it.type === 'buyout' ? `${alive.length} players · who will grab the money?` : `${alive.length} players · ${Math.min(it.cutTo ?? alive.length, alive.length)} survive`; }
     else { name = 'THE FINALE'; rules = `${alive.length} players left.`; }
   }
   $('next').innerHTML = `<h2>${label}</h2><div class="name">${esc(name)}</div>${rules ? `<div class="rules">${esc(rules)}</div>` : ''}${cut ? `<div class="cut">${esc(cut)}</div>` : ''}`;
