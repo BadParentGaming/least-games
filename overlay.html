@@ -86,6 +86,15 @@
   .vbars{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 120px}
   .vb{display:flex;align-items:center;gap:12px;background:#000a;border-radius:12px;padding:4px 14px;font:800 22px Inter}
   .vb.out{background:#4a1620}.vn{width:240px;overflow:hidden;white-space:nowrap}
+  .cnote{margin-top:14px;font-size:30px;color:var(--gold);max-width:1100px;margin-left:auto;margin-right:auto}
+  .noms{display:flex;gap:28px;justify-content:center;align-items:stretch}
+  .nom{flex:1;max-width:620px;background:#000b;border:3px solid #fff2;border-radius:22px;padding:18px}
+  .nom.gone{border-color:var(--red);background:#3a0f18}
+  .nomtop{display:flex;gap:16px;align-items:center}.nomname{font:400 46px 'Luckiest Guy',Impact}.nomsub{font:800 22px Inter;color:var(--dim)}
+  .voters{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .vchip{display:flex;align-items:center;gap:6px;background:#ffffff14;border-radius:20px;padding:3px 10px 3px 3px;font:800 18px Inter}
+  .nvs{align-self:center;font:400 54px 'Luckiest Guy',Impact;color:var(--gold)}
+  .deals{margin-top:18px;text-align:center;font:800 24px Inter;display:flex;flex-direction:column;gap:6px}
   .vt{flex:1;height:22px;background:#ffffff12;border-radius:99px;overflow:hidden}.vt div{height:100%;background:var(--red)}
   /* buyout */
   .pot{font:400 120px 'Luckiest Guy',Impact;color:var(--gold);text-shadow:0 6px 0 #05506a}
@@ -394,14 +403,24 @@ function drawMarbles() {
 /* ---------------- elimination vote ---------------- */
 function drawVote() {
   const g = state.game; const box = $('vote'); if (!box) return;
-  if (g.status !== 'reveal') {
-    box.innerHTML = `<div class="center"><div class="huge" style="font-size:96px">🗳️ THE VOTE</div><div class="sub">${g.status === 'voting' ? `${g.voted || 0} of ${aliveUids().length} have voted` : g.status === 'locked' ? 'The votes are in…' : esc(GAMES.vote.rules)}</div><div class="sub" style="margin-top:16px;color:var(--gold)">${g.from - g.cutTo} will go home</div></div>`;
+  const nm = (u) => esc(nameOf(players[u])), noms = g.nominees || [];
+  const r1 = g.r1 || {}, picks = r1.picks || {};
+  const nomCard = (n, extra = '') => `<div class="nom"><div class="nomtop">${avatar(players[n], 90, n)}<div><div class="nomname">${nm(n)}</div>${extra}</div></div>
+    <div class="voters">${Object.keys(picks).filter((u) => picks[u] === n).map((u) => `<span class="vchip">${avatar(players[u], 30, u)}${nm(u)}</span>`).join('') || '<span class="dim">no votes</span>'}</div></div>`;
+  if (g.status === 'intro' || g.status === 'voting' || (g.status === 'locked' && !noms.length)) {
+    box.innerHTML = `<div class="center"><div class="huge" style="font-size:96px">🗳️ THE VOTE</div><div class="sub">${g.status === 'voting' ? `Round 1: ${g.voted || 0} of ${aliveUids().length} have voted` : esc(GAMES.vote.rules)}</div><div class="sub" style="margin-top:16px;color:var(--gold)">${g.from - g.cutTo} will go home</div></div>`;
     return;
   }
-  const t = g.tally || {}; const out = g.out || [];
-  const us = aliveUids().concat(out.filter((u) => !aliveUids().includes(u))).sort((a, b) => (t[b] || 0) - (t[a] || 0));
-  const max = Math.max(1, ...Object.values(t));
-  box.innerHTML = `<div class="vbars">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}">${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
+  if (g.status === 'nominated' || g.status === 'campaign' || g.status === 'final' || g.status === 'locked') {
+    const head = g.status === 'nominated' ? 'ON THE BLOCK · here is who voted for them' : g.status === 'campaign' ? `💰 BRIBE ROUND · ${g.bribeCount || 0} offer${g.bribeCount === 1 ? '' : 's'} made · ${g.bribeTaken || 0} accepted` : g.status === 'final' ? `🗳️ FINAL VOTE · ${g.voted || 0} voted` : '🔒 THE VOTES ARE IN';
+    box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:16px;color:var(--gold)">${head}</div><div class="noms">${noms.map((n) => nomCard(n, `<div class="nomsub">${(r1.tally || {})[n] || 0} votes in round 1</div>`)).join('<div class="nvs">VS</div>')}</div>`;
+    return;
+  }
+  // reveal
+  const t = g.tally || {}, out = g.out || [], finals = g.finals || {};
+  box.innerHTML = `<div class="noms">${noms.slice().sort((a, b) => (t[b] || 0) - (t[a] || 0)).map((n) => `<div class="nom ${out.includes(n) ? 'gone' : ''}"><div class="nomtop">${avatar(players[n], 90, n)}<div><div class="nomname">${nm(n)}</div><div class="nomsub">${t[n] || 0} final vote${t[n] === 1 ? '' : 's'}${out.includes(n) ? ' · <b style="color:var(--red)">GOING HOME</b>' : ' · SAFE'}</div></div></div>
+      <div class="voters">${Object.keys(finals).filter((u) => finals[u] === n).map((u) => `<span class="vchip">${avatar(players[u], 30, u)}${nm(u)}</span>`).join('')}</div></div>`).join('')}</div>
+    ${(g.deals || []).length ? `<div class="deals">${g.deals.map((d) => `<div>💰 ${nm(d.from)} → ${nm(d.to)} ${fmtC(d.coins)}: <b style="color:${d.kept ? 'var(--green)' : 'var(--red)'}">${d.kept ? 'DEAL KEPT' : 'DEAL BROKEN'}</b></div>`).join('')}</div>` : ''}`;
 }
 
 /* ---------------- buyout ---------------- */
@@ -426,7 +445,7 @@ function drawFinale() {
   if (g.holder && g.status !== 'playing' && g.status !== 'intro') { left = g.holder; right = g.decider; }
   if (g.status === 'intro') { mid = `<div class="fvs">VS</div>`; msg = esc(GAMES.finale.rules) + (state.boxSealedAt ? `<br><span style="color:var(--dim);font-size:24px">The boxes were sealed at ${new Date(state.boxSealedAt).toLocaleTimeString()}</span>` : ''); }
   else if (g.status === 'playing') { mid = `<div class="fvs">⏱️</div>`; msg = 'SHOWDOWN: one round of Clock Out. The winner holds the box.'; }
-  else if (g.status === 'talk') { mid = `<div class="fchoice"><div class="opt">📦<br>${nm(g.holder).toUpperCase()}'S BOX<small>only they know</small></div><div class="or">OR</div><div class="opt">📦<br>THE OTHER BOX<small>nobody knows</small></div></div>`; msg = g.decided ? `<span style="color:var(--gold)">${nm(g.decider)}</span> has locked in a decision…` : `<span style="color:var(--gold)">${nm(g.decider)}</span>: steal ${nm(g.holder)}'s box, or take the other one?`; }
+  else if (g.status === 'talk') { mid = `<div class="fchoice"><div class="opt">📦<br>${nm(g.holder).toUpperCase()}'S BOX<small>only they know</small></div><div class="or">OR</div><div class="opt">📦<br>THE OTHER BOX<small>nobody knows</small></div></div>`; msg = (g.claim && g.claimShown ? `📢 ${nm(g.holder)} says: <span style="color:var(--gold)">“${esc(g.claim)}”</span><br>` : g.claim ? '' : `<span style="color:var(--gold)">${nm(g.holder)}</span> has to say what's in the box…<br>`) + (g.decided ? `<span style="color:var(--gold)">${nm(g.decider)}</span> has locked in a decision…` : `<span style="color:var(--gold)">${nm(g.decider)}</span>: steal ${nm(g.holder)}'s box, or take the other one?`); }
   else if (g.status === 'drumroll') {
     mid = `<div class="fchoice"><div class="opt pick">📦<br>WHAT'S IN<br>THE BOX?!</div></div>`; msg = '';
     const k = g.key + ':' + g.drumAt;
@@ -490,8 +509,9 @@ function drawCircle() {
   const nm = (u) => `<span style="color:var(--gold)">${esc(nameOf(players[u]))}</span>`;
   if (g.status === 'intro' || g.status === 'between') msg.innerHTML = `<div class="huge" style="font-size:80px">CIRCLE OF TRUST</div>${g.status === 'intro' ? `<div style="font-size:26px;font-weight:600;max-width:900px;margin:10px auto 0">${esc(GAMES.circle.rules)}</div>` : `Round ${g.round + 1} coming up…`}`;
   else if (g.status === 'giving') msg.innerHTML = `🤫 Someone is choosing who gets the box…`;
-  else if (g.status === 'discuss') msg.innerHTML = `${nm(g.receiver)} has the box.<br><span style="font-size:26px;color:var(--dim)">Who gave it to them?</span>`;
-  else if (g.status === 'guessing') msg.innerHTML = `${nm(g.receiver)} is making their guess…`;
+  const note = g.msg && g.msgShown ? `<div class="cnote">💌 “${esc(g.msg)}”</div>` : '';
+  if (g.status === 'discuss') msg.innerHTML = `${nm(g.receiver)} has the box.<br><span style="font-size:26px;color:var(--dim)">Who gave it to them?</span>${note}`;
+  else if (g.status === 'guessing') msg.innerHTML = `${nm(g.receiver)} is making their guess…${note}`;
   else if (g.status === 'reveal' && r) msg.innerHTML = `The giver was <span style="color:var(--pink)">${esc(nameOf(players[r.giver]))}</span>.<br>${esc(nameOf(players[r.receiver]))} guessed ${r.guess ? esc(nameOf(players[r.guess])) : 'nobody'}.<br><span style="color:var(--red);font-size:44px">${esc(nameOf(players[r.out]))} GOES HOME</span>`;
 }
 
