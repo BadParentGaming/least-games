@@ -38,8 +38,9 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=12';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=12';
+import * as L from './lg-core.js?v=13';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=13';
+import * as S from './lg-sfx.js?v=13';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -52,8 +53,29 @@ await L.init('player');
 uid = L.LG.uid;
 
 L.on('players', (v) => { players = L.clean(v); watchJury(); render(); });
-L.on('state', (v) => { state = v || {}; watchInput(); render(); });
-L.on('private/' + uid, (v) => { priv = v; render(); });
+/* ---------------- sounds on this phone ---------------- */
+S.unlockOnTap();
+S.preload(['8.mp3', '9.mp3', '10.mp3', '11.mp3', '12.mp3', '14.mp3', '16.mp3', '19.mp3', '20.mp3', '21.mp3']);
+let ps = { shotTurn: null, myTurn: null, vaultTurn: null, secret: null, bribes: -1 };
+function phoneSfx() {
+  const g = state.game; if (!g || !uid) return;
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  if (g.type === 'hearts' && g.status === 'flying' && g.shot && ps.shotTurn !== g.turnNo) {
+    ps.shotTurn = g.turnNo; S.shotSounds(g.shot, (g.lives || {})[g.shot.hit], L.now());
+    if (g.shot.hit === uid) setTimeout(() => buzz([90, 60, 200]), Math.max(0, g.shot.at + g.shot.dur - L.now()));
+  }
+  if (g.type === 'hearts' && g.status === 'aiming' && g.shooter === uid && ps.myTurn !== g.turnNo) { ps.myTurn = g.turnNo; S.play('12.mp3'); buzz([60, 40, 60]); }
+  const v = priv && priv.vault;
+  if (v && v.key === g.key && ps.vaultTurn !== g.key + v.turn) { ps.vaultTurn = g.key + v.turn; S.play('12.mp3'); buzz([60, 40, 60]); }
+  const sec = priv ? [priv.role && (priv.key || priv.round) ? priv.role + (priv.key || priv.round) : '', priv.rigged ? 'r' + priv.rigged.key : '', priv.finKey ? 'f' + priv.finKey : ''].join('|') : '';
+  if (sec !== ps.secret) { if (ps.secret !== null && sec.replace(/\|/g, '') && sec.length > (ps.secret || '').length) S.play('16.mp3'); ps.secret = sec; }
+  const nb = priv && priv.bribes ? Object.keys(priv.bribes).length : 0;
+  if (ps.bribes >= 0 && nb > ps.bribes) S.play('19.mp3');
+  ps.bribes = nb;
+}
+L.on('state', (v) => { state = v || {}; watchInput(); render(); phoneSfx(); });
+L.on('private/' + uid, (v) => { priv = v; render(); phoneSfx(); });
+
 
 let presenceSet = false;
 function me() {
@@ -310,7 +332,7 @@ async function renderSkill() {
   if (!root || lastView !== 'skill:' + g.key) return;
   const key = g.key;
   skillEngine = SKILL[g.type === 'finale' ? 'clockout' : g.type].play(root, {
-    game: g, uid, now: L.now, restore,
+    game: g, uid, now: L.now, restore, sfx: (k) => S.play(k === 'ok' ? '20.mp3' : '21.mp3', 0.8),
     push: (obj, better) => L.update(`live/${key}/${uid}`, better ? { ...obj, t: L.TS() } : obj)
   });
 }
@@ -840,6 +862,7 @@ function bind() {
     const v = priv && priv.vault; if (!v) return;
     const d = (vaultDraft || '').replace(/[^0-9]/g, '').slice(0, 13); const n = Math.min(v.left || 0, Number(d || 0));
     if (!confirm('Take ' + n.toLocaleString('en-US') + ' coins and leave the vault?')) return;
+    if (n > 0) S.play('14.mp3');
     L.set(`inputs/${g.key}/${uid}`, { turn: v.turn, take: n, at: L.TS() }); vaultDraft = '';
   });
   $main.querySelectorAll('[data-vpick]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { pick: el.dataset.vpick }));
