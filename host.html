@@ -679,9 +679,11 @@ function payoutsCard() {
 /* ---------------- plan card ---------------- */
 // Games that always send exactly half the players home
 const HALF_GAMES = ['marbles', 'poison'];
-const gameClass = (k) => (HALF_GAMES.includes(k) ? 'half' : GAMES[k] && GAMES[k].kind === 'social' ? 'social' : '');
+// How the dock groups each game (Marbles counts as a skill game here)
+const dockKind = (k) => (k === 'marbles' ? 'skill' : (GAMES[k] || {}).kind);
+const gameClass = (k) => (HALF_GAMES.includes(k) ? 'half' : dockKind(k) === 'social' ? 'social' : '');
 // Dropdown sections: skill games, social games, then the finale
-const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => GAMES[k].kind === kind)]);
+const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind)]);
 // How many players this plan line sends home (null if not planned yet)
 const outCount = (it) => (it.from != null && it.cutTo != null && it.type !== 'buyout' && it.type !== 'finale' ? Math.max(0, it.from - it.cutTo) : null);
 function planCard() {
@@ -698,7 +700,7 @@ function planCard() {
       ${i >= step ? `<button class="btn mini" data-planup="${i}">↑</button><button class="btn mini" data-plandel="${i}">✕</button>` : ''}
     </div>`).join('')}</div>
     <div class="btns"><button class="btn mini" data-act="planFull">Full-night lineup</button><button class="btn mini" data-act="planAdd">+ Add game</button><button class="btn mini go" data-act="planAuto">Auto-plan from ${aliveUids().length} players</button></div>
-    <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number. <span class="socialkey">Pink</span> = social game. <span class="halfkey">Yellow</span> = social game that always cuts the players in half. White = skill game. <span class="multikey">Orange</span> marks every game set to send more than 1 home.</p></div>`;
+    <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number. <span class="socialkey">Pink</span> = social game. White = skill game. <span class="halfkey">Yellow</span> = always cuts the players in half (Marbles and Poison Cup). <span class="multikey">Orange</span> marks every game set to send more than 1 home.</p></div>`;
 }
 
 /* ---------------- players card ---------------- */
