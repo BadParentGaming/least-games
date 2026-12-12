@@ -60,8 +60,8 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=9';
-import { SKILL } from './lg-games.js?v=9';
+import * as L from './lg-core.js?v=10';
+import { SKILL, HEARTS } from './lg-games.js?v=10';
 const { GAMES, esc, avatar, nameOf, fmtClock } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -115,7 +115,7 @@ function watchGame() {
   let ik = null;
   if (g && g.type === 'sacrifice') ik = g.key;
   if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault'].includes(g.type)) ik = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault', 'hearts'].includes(g.type)) ik = g.key;
   const jk = g && g.type !== 'finale' && g.type !== 'buyout' ? g.key + '_jury' : null;
   if (jk !== juryKey) { if (unsubJury) unsubJury(); juryKey = jk; juryInputs = {}; unsubJury = jk ? L.on('inputs/' + jk, (v) => { juryInputs = v || {}; render(); }) : null; }
   if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
@@ -193,6 +193,7 @@ function gameCard() {
   if (g.type === 'poison') return `<div class="card">${head}${poisonCtl(g)}</div>`;
   if (g.type === 'ticket') return `<div class="card">${head}${ticketCtl(g)}</div>`;
   if (g.type === 'vault') return `<div class="card">${head}${vaultCtl(g)}</div>`;
+  if (g.type === 'hearts') return `<div class="card">${head}${heartsCtl(g)}</div>`;
   return '';
 }
 
@@ -683,6 +684,55 @@ async function vaultLock() {
   await G({ status: 'results', tally, out, endsAt: null });
 }
 
+/* ---------------- heartbreakers ---------------- */
+let heartsLay = null, heartsBusy = 0, heartsLanded = 0;
+function hLay(g) { if (!heartsLay || heartsLay.k !== g.key) heartsLay = { k: g.key, lay: HEARTS.layout(g.seed, g.seats) }; return heartsLay.lay; }
+function heartsCtl(g) {
+  const outN = Math.max(1, g.from - g.cutTo), lives = g.lives || {};
+  const list = (g.seats || []).slice().sort((a, b) => (lives[b] || 0) - (lives[a] || 0)).map((u) => `<span style="display:inline-block;margin:2px 8px 2px 0">${pName(u)} <b>${(lives[u] || 0) > 0 ? '❤️' + lives[u] : '💀'}</b></span>`).join('');
+  if (g.status === 'intro') return `<p class="dim">Turn-based shooting. Bullets bounce off walls up to ${HEARTS.MAXB} times and can hit anyone, even the shooter. The game ends when ${outN} player${outN === 1 ? ' has' : 's have'} lost every life.</p>
+    <div class="row">Lives <input class="sm" type="number" min="1" max="9" data-ui="heartsLives" value="${ui.heartsLives ?? 3}"> · Seconds per turn <input class="sm" type="number" min="8" max="120" data-ui="heartsTurnSecs" value="${ui.heartsTurnSecs ?? 25}"></div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="heartsStart">Start Heartbreakers</button></div>`;
+  const last = g.msg ? `<p>Last shot: <b>${esc(g.msg)}</b></p>` : '';
+  if (g.status === 'aiming') return `<p>Round ${g.round} · <b>${pName(g.shooter)}</b> is aiming. ${(g.out || []).length}/${outN} out so far.</p>${last}<div class="btns"><button class="btn" data-act="heartsSkip">Skip their turn</button></div><div>${list}</div>`;
+  if (g.status === 'flying') return `<p>💥 ${pName(g.shot && g.shot.from)} fired…</p><div>${list}</div>`;
+  if (g.status === 'results') return `${last}<p>Out of lives: <b>${(g.out || []).map(pName).join(', ') || 'nobody'}</b></p><div class="btns"><button class="btn red" data-act="heartsConfirm">Eliminate ${(g.out || []).length}</button></div><div>${list}</div>`;
+  return '';
+}
+async function heartsNext(extra = {}) {
+  const g = state.game, lives = { ...(g.lives || {}), ...(extra.lives || {}) }, live = (u) => (lives[u] || 0) > 0;
+  let order = g.order || [], idx = (g.idx ?? -1) + 1, round = g.round || 1;
+  while (idx < order.length && !live(order[idx])) idx++;
+  if (idx >= order.length) { round++; order = L.shuffle(g.seats.filter(live), Math.floor(Math.random() * 1e9)); idx = 0; }
+  const turnNo = (g.turnNo || 0) + 1;
+  await G({ ...extra, status: 'aiming', order, idx, round, shooter: order[idx], turnNo, endsAt: L.now() + (Number(ui.heartsTurnSecs) || 25) * 1000, shot: null });
+}
+async function heartsFire(a, p) {
+  const g = state.game; if (!g || g.type !== 'hearts' || g.status !== 'aiming' || heartsBusy === g.turnNo) return; heartsBusy = g.turnNo;
+  const alive = g.seats.filter((u) => (g.lives[u] || 0) > 0);
+  const r = HEARTS.shoot(hLay(g), alive, g.shooter, Number(a) || 0, Math.max(0, Math.min(1, Number(p) || 0)));
+  const pts = r.pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  await G({ status: 'flying', shot: { from: g.shooter, pts, hit: r.hit || null, bounces: r.bounces, at: L.now(), dur: Math.round(HEARTS.flyMs(r.len)) }, endsAt: null });
+}
+async function heartsSkip(why) {
+  const g = state.game; if (!g || g.type !== 'hearts' || g.status !== 'aiming' || heartsBusy === g.turnNo) return; heartsBusy = g.turnNo;
+  await heartsNext({ msg: `${nameOf(players[g.shooter])} ${why}` });
+}
+async function heartsLand() {
+  const g = state.game; if (!g || g.type !== 'hearts' || g.status !== 'flying' || heartsLanded === g.turnNo) return; heartsLanded = g.turnNo;
+  const s = g.shot || {}, lives = { ...g.lives }, out = (g.out || []).slice(), nm = (u) => nameOf(players[u]);
+  let msg;
+  if (s.hit) {
+    lives[s.hit] = Math.max(0, (lives[s.hit] || 0) - 1);
+    msg = s.hit === s.from ? `${nm(s.from)} shot themselves` : `${nm(s.from)} hit ${nm(s.hit)}`;
+    if (s.bounces) msg += ` off ${s.bounces} wall${s.bounces === 1 ? '' : 's'}`;
+    if (!lives[s.hit]) { out.push(s.hit); msg += `. ${nm(s.hit)} is OUT`; }
+  } else msg = `${nm(s.from)} missed`;
+  const k = Math.max(1, g.from - g.cutTo);
+  if (out.length >= k || g.seats.filter((u) => lives[u] > 0).length <= 1) { await G({ status: 'results', lives, out, msg, endsAt: null }); return; }
+  await heartsNext({ lives, out, msg });
+}
+
 /* ---------------- buyout ---------------- */
 function buyoutCtl(g) {
   const takers = g.takers || [];
@@ -824,7 +874,7 @@ function payoutsCard() {
 // Games that always send exactly half the players home
 const HALF_GAMES = ['marbles', 'poison'];
 // How the dock groups each game (Marbles counts as a skill game here)
-const dockKind = (k) => (k === 'marbles' ? 'skill' : (GAMES[k] || {}).kind);
+const dockKind = (k) => (k === 'marbles' || k === 'hearts' ? 'skill' : (GAMES[k] || {}).kind);
 const gameClass = (k) => (HALF_GAMES.includes(k) ? 'half' : dockKind(k) === 'social' ? 'social' : '');
 // Dropdown sections: skill games, social games, then the finale
 const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind)]);
@@ -1037,6 +1087,15 @@ async function act(a, el) {
       if (h.holder) await L.remove('private/' + h.holder);
       G({ status: 'reveal', tally: h.tally || {}, out: h.out || [], holder: h.holder || null, saved: !!h.saved }); break;
     }
+    case 'heartsStart': {
+      const rnd = () => Math.floor(Math.random() * 1e9), seats = L.shuffle(aliveUids(), rnd()), n = Math.max(1, Math.min(9, Math.round(Number(ui.heartsLives ?? 3)))), lives = {};
+      seats.forEach((u) => { lives[u] = n; });
+      heartsBusy = 0; heartsLanded = 0;
+      await G({ seed: rnd(), seats, lives, maxLives: n, out: [], round: 1, order: L.shuffle(seats, rnd()), idx: -1, turnNo: 0, msg: '' });
+      return heartsNext();
+    }
+    case 'heartsSkip': return heartsSkip('lost their turn');
+    case 'heartsConfirm': await eliminate(g.out || [], GAMES.hearts.name); G({ status: 'done' }); break;
     case 'vaultStart': {
       const order = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9)), pool = Math.max(0, Math.round(Number(ui.vaultPool ?? 100000000)));
       await L.set('hostonly/' + g.key, { order, takes: {}, left: pool });
@@ -1229,6 +1288,10 @@ function onInputs() {
     const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
     if (n !== (g.voted || 0)) G({ voted: n });
   }
+  if (g && g.type === 'hearts' && g.status === 'aiming') {
+    const inp = inputs[g.shooter];
+    if (inp && inp.turnNo === g.turnNo && inp.fire) heartsFire(inp.fire.a, inp.fire.p);
+  }
   if (g && g.type === 'vault' && g.status === 'grabbing') {
     const cur = ((hostonly[g.key] || {}).order || [])[g.turn], inp = inputs[cur];
     if (inp && inp.turn === g.turn && inp.take != null) vaultTake(inp.take);
@@ -1281,6 +1344,8 @@ function tick() {
   if (g.type === 'poison' && g.status === 'playing' && L.now() > g.endsAt + 500) poisonTimeout();
   if (g.type === 'ticket' && g.status === 'voting' && L.now() > g.endsAt + 500) ticketLock();
   if (g.type === 'vault' && g.status === 'grabbing' && L.now() > g.endsAt + 800) vaultTake(0);
+  if (g.type === 'hearts' && g.status === 'aiming' && L.now() > g.endsAt + 800) heartsSkip('ran out of time');
+  if (g.type === 'hearts' && g.status === 'flying' && g.shot && L.now() > g.shot.at + g.shot.dur + 1800) heartsLand();
   if (g.type === 'vault' && g.status === 'talk' && L.now() > g.endsAt + 500) G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.vaultVoteSecs) || 60) * 1000 });
   if (g.type === 'vault' && g.status === 'voting' && L.now() > g.endsAt + 500) vaultLock();
   botTick();
@@ -1414,6 +1479,14 @@ function botTick() {
       if (bots.includes(poisoner) && !botDone.has(k1)) { botDone.add(k1); setTimeout(() => L.set(`inputs/${g.key}/${poisoner}`, { round: p.round, cup: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
       if (bots.includes(drinker) && !botDone.has(k2)) { botDone.add(k2); setTimeout(() => L.set(`inputs/${g.key}/${drinker}`, { round: p.round, drink: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
     }
+  }
+  if (g.type === 'hearts' && g.status === 'aiming' && bots.includes(g.shooter) && !botDone.has(g.key + 'h' + g.turnNo)) {
+    botDone.add(g.key + 'h' + g.turnNo); const turn = g.turnNo, sh = g.shooter, lay = hLay(g);
+    const others = g.seats.filter((u) => u !== sh && (g.lives[u] || 0) > 0), t = others[Math.floor(Math.random() * others.length)];
+    const a = lay.hearts[sh], b = lay.hearts[t], ang = Math.atan2(b.y - a.y, b.x - a.x) + (Math.random() * 2 - 1) * 0.12;
+    setTimeout(() => L.set(`live/${g.key}/${sh}`, { a: ang + 0.4, n: turn }), 500);
+    setTimeout(() => L.set(`live/${g.key}/${sh}`, { a: ang, n: turn }), 1300);
+    setTimeout(() => { if (state.game && state.game.turnNo === turn) L.set(`inputs/${g.key}/${sh}`, { turnNo: turn, fire: { a: ang, p: 0.2 + Math.random() * 0.6 }, at: L.TS() }); }, 2200 + Math.random() * 1800);
   }
   if (g.type === 'vault' && g.status === 'grabbing') {
     const h = hostonly[g.key] || {}, cur = (h.order || [])[g.turn], k = g.key + 'grab' + g.turn;
