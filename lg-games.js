@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=12';
+import { rng } from './lg-core.js?v=13';
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -69,11 +69,11 @@ const redlight = {
       const redFor = (() => { for (const s of segs) if (ms >= s.from && ms < s.to) return s.c === 'red' ? ms - s.from : -1; return -1; })();
       if (!fin && !over && ms >= 0 && holding) {
         if (light === 'red' && redFor > RL.grace) {
-          dist = 0; caught++; flashUntil = tt + 1500; holding = false; btn.classList.remove('on');
+          dist = 0; caught++; flashUntil = tt + 1500; holding = false; btn.classList.remove('on'); ctx.sfx && ctx.sfx('bad');
           push({ s: dist, k: caught, dead: false });
         } else if (light === 'green' || light === 'yellow' || (light === 'red' && redFor <= RL.grace)) {
           dist = Math.min(100, dist + RL.speed * dt);
-          if (dist >= 100) { fin = true; push({ s: 100, k: caught, dead: false, fin: true }); }
+          if (dist >= 100) { fin = true; ctx.sfx && ctx.sfx('ok'); push({ s: 100, k: caught, dead: false, fin: true }); }
           else push({ s: Math.round(dist * 10) / 10, k: caught, dead: false });
         }
       }
@@ -162,9 +162,9 @@ const snake = {
           acc -= step; dir = nextDir;
           const head = [body[0][0] + dir[0], body[0][1] + dir[1]];
           const hit = head[0] < 0 || head[1] < 0 || head[0] >= SN.N || head[1] >= SN.N || body.slice(0, -1).some((b) => b[0] === head[0] && b[1] === head[1]);
-          if (hit) { dead = true; send(); break; }
+          if (hit) { dead = true; ctx.sfx && ctx.sfx('bad'); send(); break; }
           body.unshift(head);
-          if (head[0] === food[0] && head[1] === food[1]) { foodIdx++; food = snakeFood(g.seed, foodIdx, body); }
+          if (head[0] === food[0] && head[1] === food[1]) { foodIdx++; food = snakeFood(g.seed, foodIdx, body); ctx.sfx && ctx.sfx('ok'); }
           else body.pop();
           send();
         }
@@ -239,7 +239,7 @@ const dalgona = {
     const cv = root.querySelector('#dgCv');
     const push = pusher(ctx, 350);
     const cov = new Array(DG.M).fill('0');
-    let meter = 0, cracked = false, trail = [];
+    let meter = 0, cracked = false, trail = [], donePlayed = false;
     const R = ctx.restore;
     if (R && R.c) { R.c.split('').forEach((ch, i) => cov[i] = ch); meter = R.m || 0; cracked = !!R.dead; }
     const pct = () => { const n = cov.filter((c) => c === '1').length; const p = (n / DG.M) * 100; return p >= 98 ? 100 : Math.round(p * 10) / 10; };
@@ -254,7 +254,8 @@ const dalgona = {
       const p = toWorld(e); trail.push(p); if (trail.length > 40) trail.shift();
       let best = 1e9;
       pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (d < DG.near) cov[i] = '1'; });
-      if (best > DG.tol) { meter += Math.min(12, (best - DG.tol) * 0.35 + 2.5); if (meter >= 100) { cracked = true; drawing = false; } }
+      if (best > DG.tol) { meter += Math.min(12, (best - DG.tol) * 0.35 + 2.5); if (meter >= 100) { cracked = true; drawing = false; ctx.sfx && ctx.sfx('bad'); } }
+      if (!cracked && !donePlayed && pct() >= 100) { donePlayed = true; ctx.sfx && ctx.sfx('ok'); }
       send();
     };
     cv.addEventListener('pointerdown', (e) => { drawing = true; trail = []; cv.setPointerCapture(e.pointerId); move(e); });
@@ -314,9 +315,9 @@ const memory = {
       e.preventDefault();
       if (phase !== 'input' || dead || ctx.now() >= g.endsAt) return;
       const i = +t.dataset.i; lit(i, true); setTimeout(() => lit(i, false), 160);
-      if (i !== seq[pos]) { dead = true; setPhase('dead', 'WRONG!'); push({ s: level, dead: true }); return; }
+      if (i !== seq[pos]) { dead = true; ctx.sfx && ctx.sfx('bad'); setPhase('dead', 'WRONG!'); push({ s: level, dead: true }); return; }
       pos++;
-      if (pos >= level + 3) { level++; push({ s: level, dead: false }); setPhase('ok', 'NICE!'); timers.push(setTimeout(show, 700)); }
+      if (pos >= level + 3) { level++; ctx.sfx && ctx.sfx('ok'); push({ s: level, dead: false }); setPhase('ok', 'NICE!'); timers.push(setTimeout(show, 700)); }
     }));
     let raf = 0, started = false;
     const loop = () => {
@@ -493,12 +494,12 @@ const bridge = {
       const n = ctx.now();
       if (n < g.startedAt || n >= g.endsAt || fin || performance.now() < waitUntil) return;
       if (lay[pos] === sd) {
-        know[pos] = 'LR'[sd]; side = sd; pos++;
+        know[pos] = 'LR'[sd]; side = sd; pos++; ctx.sfx && ctx.sfx('ok');
         if (pos > best) best = pos;
         if (pos >= BR.steps) { fin = true; flash = 'YOU MADE IT ACROSS!'; flashUntil = performance.now() + 99999; }
         save(); send();
       } else {
-        know[pos] = 'LR'[1 - sd]; broke[pos] = sd; falls++; save();
+        know[pos] = 'LR'[1 - sd]; broke[pos] = sd; falls++; save(); ctx.sfx && ctx.sfx('bad');
         flash = 'CRASH! YOU FELL'; flashUntil = performance.now() + BR.wait; waitUntil = performance.now() + BR.wait;
         pos = 0; side = 0; send();
       }
@@ -590,7 +591,7 @@ const whack = {
       const n = ctx.now(); if (n < g.startedAt || n >= g.endsAt) return;
       const i = activeAt(+el.dataset.c, n - g.startedAt); if (i < 0) return;
       hit.add(i); const p = pops[i], pts = WK_PTS[p.kind];
-      s = Math.max(0, s + pts); if (p.kind === 'bomb') bombs++; else hits++;
+      s = Math.max(0, s + pts); if (p.kind === 'bomb') bombs++; else hits++; ctx.sfx && ctx.sfx(pts > 0 ? 'ok' : 'bad');
       const tag = el.querySelector('.wk-p'); tag.textContent = (pts > 0 ? '+' : '') + pts; tag.className = 'wk-p show ' + (pts > 0 ? 'good' : 'bad');
       clearTimeout(el._t); el._t = setTimeout(() => { tag.className = 'wk-p'; }, 450);
       send();
@@ -691,7 +692,7 @@ const steady = {
         x = Math.max(0, Math.min(300, x + keyDir * 220 * dt));
         const nd = Math.max(d, stDist((n - g.startedAt) / 1000));
         // check the walls along the way so a fast frame can't skip through one
-        for (let y = d; y <= nd; y += 4) { if (Math.abs(x - T.cx(y)) + ST.r > T.hw(y)) { dead = true; d = y; break; } }
+        for (let y = d; y <= nd; y += 4) { if (Math.abs(x - T.cx(y)) + ST.r > T.hw(y)) { dead = true; d = y; ctx.sfx && ctx.sfx('bad'); break; } }
         if (!dead) d = nd;
         send();
       }
