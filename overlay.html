@@ -116,7 +116,9 @@
   #groups,#boats{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
   .lbid{margin-left:auto;font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
   #hearts{position:absolute;inset:0}#hhead{text-align:center;font:400 34px 'Luckiest Guy',Impact;height:44px;color:#fff;text-shadow:0 3px 0 #000}
-  #harena{position:absolute;left:50%;top:46px;width:1400px;height:680px;transform:translateX(-50%) scale(.85);transform-origin:top center}
+  #harena{position:absolute;left:50%;top:-20px;width:680px;height:1080px;transform:translateX(-50%) scale(.833);transform-origin:top center}
+  #hearts #hhead{position:absolute;left:0;top:150px;width:560px;height:auto;text-align:left;line-height:1.25;font-size:40px}
+  body.hgame #wall{display:none}
   #harena canvas{position:absolute;inset:0;border-radius:14px}
   .hh{position:absolute;width:0;height:0}.hh .hz{position:absolute;left:-40px;top:-40px;width:80px;height:80px;display:flex;align-items:center;justify-content:center;font-size:62px;transition:transform .2s}
   .hh .hz b{position:absolute;font:400 36px 'Luckiest Guy',Impact;color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke}
@@ -177,12 +179,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=15';
+import * as L from './lg-core.js?v=16';
 import SFX_BOX from './sfx-box.js?v=7';
-import * as S from './lg-sfx.js?v=15';
+import * as S from './lg-sfx.js?v=16';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=15';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=16';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -270,7 +272,7 @@ function render() {
 
 function buildStage() {
   const g = state.game;
-  const st = $('stage');
+  const st = $('stage'); document.body.classList.remove('hgame');
   if (state.phase === 'over') { st.innerHTML = `<div class="center"><div class="huge">THAT'S THE SHOW</div></div>`; return; }
   if (state.phase === 'lobby' || !g) {
     st.innerHTML = `<div class="center"><img class="logoimg" src="logo-stack.png" style="height:230px;border-radius:26px;margin-bottom:24px" alt=""><div class="huge" style="font-size:90px">JOIN THE GAME</div>
@@ -302,7 +304,7 @@ function buildStage() {
   if (g.type === 'ticket') { st.innerHTML = `<div id="ticket"></div>`; return updateStage(); }
   if (g.type === 'vault') { st.innerHTML = `<div id="vault"></div>`; return updateStage(); }
   if (g.type === 'rigged') { st.innerHTML = `<div id="rigged"></div>`; return updateStage(); }
-  if (g.type === 'hearts') { st.innerHTML = `<div id="hearts"><div id="hhead"></div><div id="harena"><canvas id="hcv" width="1400" height="680"></canvas><div id="hlayer"></div></div></div>`; hKey = ''; updateStage(); return heartsLoop(); }
+  if (g.type === 'hearts') { document.body.classList.add('hgame'); st.innerHTML = `<div id="hearts"><div id="hhead"></div><div id="harena"><canvas id="hcv" width="680" height="1080"></canvas><div id="hlayer"></div></div></div>`; hKey = ''; updateStage(); return heartsLoop(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
 
@@ -669,7 +671,7 @@ const hLayout = (g) => { if (!hLayC || hLayC.k !== g.key) hLayC = { k: g.key, la
 function drawHearts() {
   const g = state.game; if (!$('hlayer') || !g.seats) return;
   const lay = hLayout(g), lives = g.lives || {}, nm = (u) => esc(nameOf(players[u]));
-  if (hKey !== g.key) { hKey = g.key; $('hlayer').classList.toggle('many', g.seats.length > 10); $('hlayer').innerHTML = g.seats.map((u) => { const h = lay.hearts[u]; return `<div class="hh" id="hh-${u}" style="left:${h.x}px;top:${h.y}px"><div class="hz"><span>❤️</span><b></b></div><div class="hn">${nm(u)}</div></div>`; }).join(''); }
+  if (hKey !== g.key) { hKey = g.key; $('hlayer').classList.toggle('many', g.seats.length > 10); const R = lay.HR, vert = lay.sp < 120; $('hlayer').innerHTML = g.seats.map((u) => { const h = lay.hearts[u]; return `<div class="hh" id="hh-${u}" style="left:${h.x}px;top:${h.y}px"><div class="hz" style="left:${-R * 1.3}px;top:${-R * 1.3}px;width:${R * 2.6}px;height:${R * 2.6}px;font-size:${R * 2.1}px"><span>❤️</span><b style="font-size:${Math.max(16, R * 1.15)}px">${''}</b></div><div class="hn" style="${vert ? `writing-mode:vertical-rl;left:${-R * 0.7}px;width:auto;top:${R * 1.4}px;max-height:200px;font-size:${Math.max(16, Math.min(22, R * 0.9))}px` : `top:${R * 1.4}px`}">${nm(u)}</div></div>`; }).join(''); }
   g.seats.forEach((u) => {
     const el = $('hh-' + u); if (!el) return; const l = lives[u] || 0;
     el.classList.toggle('dead', l <= 0); el.classList.toggle('shooter', g.status === 'aiming' && g.shooter === u);
