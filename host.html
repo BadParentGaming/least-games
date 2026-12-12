@@ -38,6 +38,10 @@
   .plan select{width:auto;padding:5px 6px;font-size:13px}
   .plan select.half,.plan option.half{color:#ffd23f;font-weight:700} .plan option{color:var(--text);font-weight:400}
   .halfkey{color:#ffd23f;font-weight:700}
+  .plan .it.multi{box-shadow:inset 4px 0 0 #ff8a2b}
+  .cutn{font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px;white-space:nowrap}
+  .cutn.multi{background:#ff8a2b;color:#1a0c00} .cutn.one{background:var(--panel);color:var(--dim)}
+  .multikey{color:#ff8a2b;font-weight:700}
   input.sm{width:70px;padding:6px 8px;font-size:14px}
   .big{font-size:18px;font-weight:800}
   .log{font-size:12px;color:var(--dim);max-height:90px;overflow:auto}
@@ -672,21 +676,23 @@ function payoutsCard() {
 /* ---------------- plan card ---------------- */
 // Games that always send exactly half the players home
 const HALF_GAMES = ['marbles', 'poison'];
+// How many players this plan line sends home (null if not planned yet)
+const outCount = (it) => (it.from != null && it.cutTo != null && it.type !== 'buyout' && it.type !== 'finale' ? Math.max(0, it.from - it.cutTo) : null);
 function planCard() {
   if (!plan) return '';
   const items = plan.items || [];
   const step = plan.step || 0;
   const cur = state.game && state.game.status !== 'done' ? state.game.step : -1;
   return `<div class="card"><h3>Round plan</h3><div class="plan">${items.map((it, i) => `
-    <div class="it ${i === cur ? 'cur' : ''} ${i < step && i !== cur ? 'done' : ''}">
+    <div class="it ${i === cur ? 'cur' : ''} ${i < step && i !== cur ? 'done' : ''} ${outCount(it) > 1 ? 'multi' : ''}">
       <b>${i + 1}</b>
       <select data-plantype="${i}" class="${HALF_GAMES.includes(it.type) ? 'half' : ''}" ${i < step ? 'disabled' : ''}>${Object.keys(GAMES).map((k) => `<option value="${k}" class="${HALF_GAMES.includes(k) ? 'half' : ''}" ${k === it.type ? 'selected' : ''}>${GAMES[k].name}</option>`).join('')}</select>
-      <span class="dim grow" ${i === step && (!state.game || state.game.status === 'done') && planMismatch() ? 'style="color:var(--red);font-weight:700" title="Doesn\'t match the players still in"' : ''}>${it.from ?? '?'} →</span>
+      <span class="dim grow" ${i === step && (!state.game || state.game.status === 'done') && planMismatch() ? 'style="color:var(--red);font-weight:700" title="Doesn\'t match the players still in"' : ''}>${it.from ?? '?'} →</span>${outCount(it) != null ? `<span class="cutn ${outCount(it) > 1 ? 'multi' : 'one'}" title="Players going home">−${outCount(it)}</span>` : ''}
       <input type="number" data-plancut="${i}" value="${it.cutTo ?? ''}" ${i < step ? 'disabled' : ''}>
       ${i >= step ? `<button class="btn mini" data-planup="${i}">↑</button><button class="btn mini" data-plandel="${i}">✕</button>` : ''}
     </div>`).join('')}</div>
     <div class="btns"><button class="btn mini" data-act="planFull">Full-night lineup</button><button class="btn mini" data-act="planAdd">+ Add game</button><button class="btn mini go" data-act="planAuto">Auto-plan from ${aliveUids().length} players</button></div>
-    <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number. <span class="halfkey">Yellow</span> games always cut the players in half.</p></div>`;
+    <p class="dim" style="font-size:12px;margin-bottom:0">Auto-plan sets each cut so the night ends with 2 players. You can type over any number. <span class="halfkey">Yellow</span> games always cut the players in half. <span class="multikey">Orange</span> marks every game set to send more than 1 home.</p></div>`;
 }
 
 /* ---------------- players card ---------------- */
