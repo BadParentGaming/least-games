@@ -172,7 +172,7 @@ export const GAMES = {
   },
   vote: {
     name: 'Elimination Vote', kind: 'social',
-    rules: 'Everyone secretly votes for one player to send home. The players with the most votes are out. Ties are broken by the last skill game: the lower scorer goes. Nobody sees who you voted for. Not even chat.'
+    rules: 'Round 1: everyone secretly votes. The top vote-getters are put on the block, and everyone sees who voted for whom. Then the nominees get a bribe round: offer cult coins to anyone who will spare you. Take a bribe and you only get paid if you do NOT vote for that nominee. Final vote: everyone not on the block votes, and the most-voted nominees go home.'
   },
   buyout: {
     name: 'The Buyout', kind: 'social',
@@ -180,7 +180,7 @@ export const GAMES = {
   },
   finale: {
     name: "What's in the Box", kind: 'finale',
-    rules: "The final two play one Clock Out round. The winner gets a box and is the only one who knows what's inside. The other finalist can talk to them, then decides: steal their box, or take the other box. Both boxes could hold something worth having."
+    rules: "The final two play one Clock Out round. The winner gets a box and is the only one who knows what's inside. First they must tell the other finalist what's in it, and they're allowed to lie. Then the other finalist decides: steal their box, or take the other box. Both boxes could hold something worth having."
   },
   allegiance: {
     name: 'Allegiance Chain', kind: 'social',
@@ -192,7 +192,7 @@ export const GAMES = {
   },
   circle: {
     name: 'Circle of Trust', kind: 'social',
-    rules: 'One secret giver sends a box to another player. The player with the box must guess who gave it. Guess wrong and you go home. Guess right and the giver goes home.'
+    rules: 'One secret giver sends a box to another player, and it must come with a message: anything they want. The player with the box must guess who gave it. Guess wrong and you go home. Guess right and the giver goes home.'
   },
   bridge: {
     name: 'Glass Bridge', kind: 'skill', secs: 90,
