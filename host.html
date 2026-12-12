@@ -60,9 +60,9 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=10';
-import { SKILL, HEARTS } from './lg-games.js?v=10';
-const { GAMES, esc, avatar, nameOf, fmtClock } = L;
+import * as L from './lg-core.js?v=11';
+import { SKILL, HEARTS } from './lg-games.js?v=11';
+const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
 let unsubJury = null, juryKey = null;
@@ -115,7 +115,7 @@ function watchGame() {
   let ik = null;
   if (g && g.type === 'sacrifice') ik = g.key;
   if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault', 'hearts'].includes(g.type)) ik = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault', 'hearts', 'rigged'].includes(g.type)) ik = g.key;
   const jk = g && g.type !== 'finale' && g.type !== 'buyout' ? g.key + '_jury' : null;
   if (jk !== juryKey) { if (unsubJury) unsubJury(); juryKey = jk; juryInputs = {}; unsubJury = jk ? L.on('inputs/' + jk, (v) => { juryInputs = v || {}; render(); }) : null; }
   if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
@@ -194,6 +194,7 @@ function gameCard() {
   if (g.type === 'ticket') return `<div class="card">${head}${ticketCtl(g)}</div>`;
   if (g.type === 'vault') return `<div class="card">${head}${vaultCtl(g)}</div>`;
   if (g.type === 'hearts') return `<div class="card">${head}${heartsCtl(g)}</div>`;
+  if (g.type === 'rigged') return `<div class="card">${head}${riggedCtl(g)}</div>`;
   return '';
 }
 
@@ -684,6 +685,41 @@ async function vaultLock() {
   await G({ status: 'results', tally, out, endsAt: null });
 }
 
+/* ---------------- rigged ---------------- */
+function riggedPick(realChoice) {
+  const keys = Object.keys(RIGGED);
+  const real = realChoice && RIGGED[realChoice] ? realChoice : keys[Math.floor(Math.random() * keys.length)];
+  const opp = RIGGED_OPP[real] || [], others = keys.filter((k) => k !== real);
+  const fake = opp.length && Math.random() < 0.6 ? opp[Math.floor(Math.random() * opp.length)] : others[Math.floor(Math.random() * others.length)];
+  return { real, fake };
+}
+function riggedCtl(g) {
+  const h = hostonly[g.key] || {}, al = aliveUids();
+  const opts = (sel) => `<option value="">Random</option>` + Object.keys(RIGGED).map((k) => `<option value="${k}" ${sel === k ? 'selected' : ''}>${esc(RIGGED[k].name)}</option>`).join('');
+  const secret = h.real ? `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b>
+    <div>✅ REAL: <b>${esc(RIGGED[h.real].name)}</b>, held by <b>${pName(h.realHolder)}</b></div>
+    <div>❌ FAKE: <b>${esc(RIGGED[h.fake].name)}</b>, held by <b>${pName(h.fakeHolder)}</b></div>
+    ${g.status === 'voting' || g.status === 'tally' ? `<div style="margin-top:4px">If it locked now: <b>${pName(L.riggedResolve(h.real, al, inputs, h.realHolder, fallbackRank).out)}</b> goes home</div>` : ''}</div>` : '';
+  if (g.status === 'intro') return `<p class="dim">One player gets the real rule, another gets a fake. Exactly 1 player goes home. Ties go to the lower score from the last skill game.</p>
+    <div class="row">Real rule <select data-ui="riggedRule">${opts(ui.riggedRule || '')}</select></div>
+    <div class="row">Talk <input class="sm" type="number" min="0" max="900" data-ui="riggedTalkSecs" value="${ui.riggedTalkSecs ?? 120}"> sec · Vote <input class="sm" type="number" min="15" max="900" data-ui="riggedVoteSecs" value="${ui.riggedVoteSecs ?? 60}"> sec</div>
+    <div class="btns"><button class="btn go" data-act="riggedStart">Hand out the rules</button></div>
+    <details style="margin-top:6px"><summary class="dim">All the rules</summary>${Object.values(RIGGED).map((r) => `<div style="margin:4px 0"><b>${esc(r.name)}:</b> ${esc(r.text)}</div>`).join('')}</details>`;
+  if (g.status === 'talk') return `<p class="dim">${pName(g.holders[0])} and ${pName(g.holders[1])} hold the rules. Voting opens when the timer ends.</p><div class="btns"><button class="btn go" data-act="riggedVote">Open voting now</button></div>${secret}`;
+  if (g.status === 'voting') return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="riggedLock">Lock votes now</button></div>${secret}`;
+  if (g.status === 'tally') return `<p>Votes are on stream. Next: reveal the real rule and who goes home.</p><div class="btns"><button class="btn go" data-act="riggedReveal">Reveal the real rule</button></div>${secret}`;
+  if (g.status === 'results') return `<p>Real rule: <b>${esc(RIGGED[g.real].name)}</b>. Going home: <b>${pName(g.out)}</b>${g.chosen ? ` (picked voter: ${pName(g.chosen)})` : ''}</p><div class="btns"><button class="btn red" data-act="riggedConfirm">Eliminate ${pName(g.out)}</button></div>`;
+  return '';
+}
+async function riggedLock() {
+  const g = state.game; if (!g || g.type !== 'rigged' || g.status !== 'voting') return;
+  const al = aliveUids(), picks = {};
+  al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && p !== u && al.includes(p)) picks[u] = p; });
+  const h = hostonly[g.key] || {}, r = L.riggedResolve(h.real, al, inputs, h.realHolder, fallbackRank);
+  await L.update('hostonly/' + g.key, { out: r.out, chosen: r.chosen || null });
+  await G({ status: 'tally', tally: r.tally, picks, endsAt: null });
+}
+
 /* ---------------- heartbreakers ---------------- */
 let heartsLay = null, heartsBusy = 0, heartsLanded = 0;
 function hLay(g) { if (!heartsLay || heartsLay.k !== g.key) heartsLay = { k: g.key, lay: HEARTS.layout(g.seed, g.seats) }; return heartsLay.lay; }
@@ -1087,6 +1123,23 @@ async function act(a, el) {
       if (h.holder) await L.remove('private/' + h.holder);
       G({ status: 'reveal', tally: h.tally || {}, out: h.out || [], holder: h.holder || null, saved: !!h.saved }); break;
     }
+    case 'riggedStart': {
+      const al = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9)); if (al.length < 3) return;
+      const { real, fake } = riggedPick(ui.riggedRule), realHolder = al[0], fakeHolder = al[1];
+      await L.set('hostonly/' + g.key, { real, fake, realHolder, fakeHolder });
+      await L.update('', { ['private/' + realHolder + '/rigged']: { key: g.key, rule: real }, ['private/' + fakeHolder + '/rigged']: { key: g.key, rule: fake } });
+      const holders = Math.random() < 0.5 ? [realHolder, fakeHolder] : [fakeHolder, realHolder], t = Number(ui.riggedTalkSecs ?? 120);
+      await G(t > 0 ? { holders, status: 'talk', endsAt: L.now() + t * 1000 } : { holders, status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.riggedVoteSecs) || 60) * 1000 });
+      break;
+    }
+    case 'riggedVote': G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.riggedVoteSecs) || 60) * 1000 }); break;
+    case 'riggedLock': return riggedLock();
+    case 'riggedReveal': { const h = hostonly[g.key] || {}; G({ status: 'results', real: h.real, fake: h.fake, realHolder: h.realHolder, fakeHolder: h.fakeHolder, out: h.out, chosen: h.chosen || null }); break; }
+    case 'riggedConfirm': {
+      const h = hostonly[g.key] || {};
+      await L.update('', { ['private/' + h.realHolder + '/rigged']: null, ['private/' + h.fakeHolder + '/rigged']: null });
+      await eliminate([g.out], GAMES.rigged.name); G({ status: 'done' }); break;
+    }
     case 'heartsStart': {
       const rnd = () => Math.floor(Math.random() * 1e9), seats = L.shuffle(aliveUids(), rnd()), n = Math.max(1, Math.min(9, Math.round(Number(ui.heartsLives ?? 3)))), lives = {};
       seats.forEach((u) => { lives[u] = n; });
@@ -1180,6 +1233,7 @@ function planMismatch() {
   if (!it) return '';
   const n = aliveUids().length;
   if (it.type === 'finale') return n === 2 ? '' : `The finale needs exactly 2 players. ${n} are still in.`;
+  if (it.type === 'rigged' && n < 3) return `Rigged needs at least 3 players. ${n} are still in.`;
   if (it.from == null) return `This game hasn't been planned yet. ${n} players are still in.`;
   if (it.from !== n) return `The plan expects <b>${it.from}</b> players for this game, but <b>${n}</b> are still in.`;
   if (it.type !== 'buyout' && it.cutTo != null && (it.cutTo < 1 || it.cutTo > n)) return `The plan keeps ${it.cutTo} of ${n} players, which isn't possible.`;
@@ -1193,6 +1247,7 @@ async function loadGame() {
   const n = aliveUids().length;
   let cutTo = Math.min(it.cutTo ?? n - 1, n - 1);
   if (it.type === 'sacrifice') cutTo = n - L.groupSizes(n).length;
+  if (it.type === 'rigged') cutTo = n - 1;
   cutTo = Math.max(1, cutTo);
   const key = 'g' + (step + 1) + '_' + Date.now().toString(36);
   const game = { key, type: it.type, step, from: n, cutTo, status: 'intro' };
@@ -1288,6 +1343,10 @@ function onInputs() {
     const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
     if (n !== (g.voted || 0)) G({ voted: n });
   }
+  if (g && g.type === 'rigged' && g.status === 'voting') {
+    const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
+    if (n !== (g.voted || 0)) G({ voted: n });
+  }
   if (g && g.type === 'hearts' && g.status === 'aiming') {
     const inp = inputs[g.shooter];
     if (inp && inp.turnNo === g.turnNo && inp.fire) heartsFire(inp.fire.a, inp.fire.p);
@@ -1345,6 +1404,8 @@ function tick() {
   if (g.type === 'ticket' && g.status === 'voting' && L.now() > g.endsAt + 500) ticketLock();
   if (g.type === 'vault' && g.status === 'grabbing' && L.now() > g.endsAt + 800) vaultTake(0);
   if (g.type === 'hearts' && g.status === 'aiming' && L.now() > g.endsAt + 800) heartsSkip('ran out of time');
+  if (g.type === 'rigged' && g.status === 'talk' && L.now() > g.endsAt + 500) G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.riggedVoteSecs) || 60) * 1000 });
+  if (g.type === 'rigged' && g.status === 'voting' && L.now() > g.endsAt + 500) riggedLock();
   if (g.type === 'hearts' && g.status === 'flying' && g.shot && L.now() > g.shot.at + g.shot.dur + 1800) heartsLand();
   if (g.type === 'vault' && g.status === 'talk' && L.now() > g.endsAt + 500) G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.vaultVoteSecs) || 60) * 1000 });
   if (g.type === 'vault' && g.status === 'voting' && L.now() > g.endsAt + 500) vaultLock();
@@ -1479,6 +1540,9 @@ function botTick() {
       if (bots.includes(poisoner) && !botDone.has(k1)) { botDone.add(k1); setTimeout(() => L.set(`inputs/${g.key}/${poisoner}`, { round: p.round, cup: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
       if (bots.includes(drinker) && !botDone.has(k2)) { botDone.add(k2); setTimeout(() => L.set(`inputs/${g.key}/${drinker}`, { round: p.round, drink: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
     }
+  }
+  if (g.type === 'rigged' && g.status === 'voting') {
+    for (const b of bots) { const k = g.key + 'rv' + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); setTimeout(() => L.update(`inputs/${g.key}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 800 + Math.random() * 4000); }
   }
   if (g.type === 'hearts' && g.status === 'aiming' && bots.includes(g.shooter) && !botDone.has(g.key + 'h' + g.turnNo)) {
     botDone.add(g.key + 'h' + g.turnNo); const turn = g.turnNo, sh = g.shooter, lay = hLay(g);
