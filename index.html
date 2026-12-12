@@ -38,9 +38,9 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=13';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=13';
-import * as S from './lg-sfx.js?v=13';
+import * as L from './lg-core.js?v=14';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=14';
+import * as S from './lg-sfx.js?v=14';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -662,7 +662,7 @@ function heartsView(p, g) {
   return `<div class="card" style="padding:8px">
     <div class="big center" style="margin-bottom:6px">${title}</div>
     <div style="position:relative;width:100%;aspect-ratio:${HEARTS.W}/${HEARTS.H}"><canvas id="hcv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;border-radius:8px"></canvas></div>
-    ${mine ? `<p class="dim center" style="margin:6px 0">Drag on the board to aim from your gold heart. The aim sways a little. Then hit FIRE when the power bar is where you want it.</p>
+    ${mine ? `<p class="dim center" style="margin:6px 0">Drag on the board to aim the cannon at a window. The aim sways, so time it. Then hit FIRE: more power means a wilder ricochet if you miss.</p>
       <div style="height:22px;border-radius:11px;background:#222;overflow:hidden;border:2px solid #555"><div id="hpow" style="height:100%;width:0;background:linear-gradient(90deg,#38e1ff,#ffd23f,#ff3d8b)"></div></div>
       <button class="btn go" style="width:100%;margin-top:10px;padding:18px;font-size:24px" data-act="heartsFire">🔫 FIRE</button>` : ''}
     ${myLives != null ? `<div class="center" style="margin-top:6px">Your lives: <b style="font-size:20px">${myLives > 0 ? '❤️ ' + myLives : '💀 out'}</b></div>` : ''}
@@ -676,11 +676,11 @@ function heartsLoop() {
   if (cv.width !== cw) { cv.width = cw; cv.height = Math.round(cw * HEARTS.H / W); }
   const k = cv.width / W, ctx = cv.getContext('2d'), lay = hLayout(g), lives = g.lives || {}, t = performance.now();
   if (g.status === 'aiming' && g.shooter === uid && hAim.turn !== g.turnNo) {
-    const me = lay.hearts[uid]; hAim = { turn: g.turnNo, a: Math.atan2(HEARTS.H / 2 - me.y, HEARTS.W / 2 - me.x), t0: t, fired: -1, sent: 0 };
+    hAim = { turn: g.turnNo, a: -Math.PI / 2, t0: t, fired: -1, sent: 0 };
   }
   const o = {};
   if (g.status === 'aiming' && g.shooter === uid && hAim.fired !== g.turnNo) {
-    const me = lay.hearts[uid]; o.aim = { x: me.x, y: me.y, a: hAim.a + HEARTS.wobble(t), len: 150 };
+    const me = lay.S; o.aim = { x: me.x, y: me.y, a: hAim.a + HEARTS.wobble(t), len: 300 };
     const pw = document.getElementById('hpow'); if (pw) pw.style.width = (HEARTS.power(t - hAim.t0) * 100).toFixed(1) + '%';
   }
   let hitNow = null;
@@ -702,7 +702,7 @@ function heartsLoop() {
 }
 function heartsPoint(e, cv) {
   const g = game(); if (!g || g.status !== 'aiming' || g.shooter !== uid || hAim.fired === g.turnNo) return;
-  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * HEARTS.W, y = (e.clientY - r.top) / r.height * HEARTS.H, me = hLayout(g).hearts[uid];
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * HEARTS.W, y = (e.clientY - r.top) / r.height * HEARTS.H, me = hLayout(g).S;
   if (Math.hypot(x - me.x, y - me.y) < 8) return;
   hAim.a = Math.atan2(y - me.y, x - me.x);
   const now = Date.now(); if (now - hAim.sent > 250) { hAim.sent = now; L.set(`live/${g.key}/${uid}`, { a: Math.round(hAim.a * 1000) / 1000, n: g.turnNo }); }
