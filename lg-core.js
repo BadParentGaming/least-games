@@ -225,8 +225,55 @@ export const GAMES = {
   hearts: {
     name: 'Heartbreakers', kind: 'social',
     rules: 'Every player has a heart on the board, hidden among bouncing walls, and 3 lives. Take turns shooting from your own heart: drag to aim, then stop the swinging power meter to fire. Bullets bounce off walls up to 3 times and hit whoever is in the way, even you. Lose all your lives and you are out.'
+  },
+  rigged: {
+    name: 'Rigged', kind: 'social',
+    rules: 'There is a secret rule that decides who goes home, and nobody knows it. Two players are each handed a rule on their phone: one is the real rule, one is a fake, and neither knows which they have. Talk it out, then everyone votes. The real rule is revealed after the vote, and exactly one player goes home.'
   }
 };
+
+// Rigged: every rule sends exactly one player home. Ties: the lower score from the last skill game goes.
+export const RIGGED = {
+  most: { name: 'Most votes', text: 'The player with the MOST votes goes home.' },
+  fewest: { name: 'Fewest votes', text: 'The player with the FEWEST votes goes home. Zero votes counts.' },
+  reverse: { name: 'Reverse vote', text: 'Whoever you vote for is SAFE. If your pick gets the most votes, YOU go home.' },
+  onevote: { name: 'One vote counts', text: 'After the vote, ONE random voter is picked. Only their vote counts: their pick goes home.' },
+  holder: { name: 'Rule holder decides', text: 'Only the RULE HOLDER\'s vote counts. Whoever they vote for goes home.' },
+  second: { name: 'Second place', text: 'The player with the SECOND-most votes goes home. First place is safe.' },
+  bandwagon: { name: 'Last on the bandwagon', text: 'Of everyone who voted for the top vote-getter, whoever voted LAST goes home.' },
+  oddone: { name: 'Odd one out', text: 'Find the player with the fewest votes (at least 1). Whoever voted for them goes home. More than one? The last to vote.' }
+};
+export const RIGGED_OPP = { most: ['fewest', 'reverse', 'second'], fewest: ['most'], reverse: ['most'], onevote: ['holder'], holder: ['onevote'], second: ['most'], bandwagon: ['oddone', 'reverse'], oddone: ['bandwagon'] };
+// picks: { voter: { pick, at } }; worse(u) = higher means worse last skill score (goes first on ties)
+export function riggedResolve(rule, alive, picks, realHolder, worse, rand = Math.random) {
+  const tally = {}; alive.forEach((u) => { tally[u] = 0; });
+  const voters = alive.filter((u) => picks[u] && picks[u].pick && alive.includes(picks[u].pick) && picks[u].pick !== u);
+  voters.forEach((u) => { tally[picks[u].pick]++; });
+  const rank = alive.slice().sort((a, b) => tally[b] - tally[a] || worse(b) - worse(a));
+  const worst = alive.slice().sort((a, b) => worse(b) - worse(a))[0];
+  const top = rank[0], lastOf = (us) => us.slice().sort((a, b) => (picks[b].at || 0) - (picks[a].at || 0))[0];
+  let out = null, chosen = null;
+  if (rule === 'most') out = top;
+  else if (rule === 'fewest') out = alive.slice().sort((a, b) => tally[a] - tally[b] || worse(b) - worse(a))[0];
+  else if (rule === 'second') out = rank[1] || top;
+  else if (rule === 'reverse') {
+    const maxT = tally[top], tops = alive.filter((u) => tally[u] === maxT && maxT > 0);
+    const guilty = voters.filter((u) => tops.includes(picks[u].pick));
+    out = guilty.length ? guilty.sort((a, b) => tally[b] - tally[a] || worse(b) - worse(a))[0] : worst;
+  } else if (rule === 'onevote') {
+    if (voters.length) { chosen = voters[Math.floor(rand() * voters.length)]; out = picks[chosen].pick; } else out = worst;
+  } else if (rule === 'holder') {
+    out = voters.includes(realHolder) ? picks[realHolder].pick : top;
+  } else if (rule === 'bandwagon') {
+    const on = voters.filter((u) => picks[u].pick === top);
+    out = on.length ? lastOf(on) : top;
+  } else if (rule === 'oddone') {
+    const got = alive.filter((u) => tally[u] > 0).sort((a, b) => tally[a] - tally[b] || worse(b) - worse(a));
+    const target = got[0], on = target ? voters.filter((u) => picks[u].pick === target) : [];
+    out = on.length ? lastOf(on) : worst;
+  }
+  return { out: out || worst, tally, chosen };
+}
 
 export const TOWER = {
   W: 300,          // world width
@@ -263,6 +310,7 @@ export function autoPlan(lineup, N, final = 2) {
       else if (CUT_GAMES.includes(it.type)) c = it.cut || (it.type === 'hearts' ? 1 : 2);
       else if (it.type === 'marbles' || it.type === 'poison') c = Math.floor(n / 2);
       else if (it.type === 'buyout' || it.type === 'finale') c = 0;
+      else if (it.type === 'rigged') c = 1;
       else c = Math.round(n * f);
       if (it.type === 'lifeboat') c = Math.min(c, Math.floor(n / 2)); // every boat needs at least 2 players
       c = Math.max(0, Math.min(c, n - final));
