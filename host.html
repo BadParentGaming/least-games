@@ -60,8 +60,8 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=15';
-import { SKILL, HEARTS } from './lg-games.js?v=15';
+import * as L from './lg-core.js?v=16';
+import { SKILL, HEARTS } from './lg-games.js?v=16';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -726,7 +726,7 @@ function hLay(g) { if (!heartsLay || heartsLay.k !== g.key) heartsLay = { k: g.k
 function heartsCtl(g) {
   const outN = Math.max(1, g.from - g.cutTo), lives = g.lives || {};
   const list = (g.seats || []).slice().sort((a, b) => (lives[b] || 0) - (lives[a] || 0)).map((u) => `<span style="display:inline-block;margin:2px 8px 2px 0">${pName(u)} <b>${(lives[u] || 0) > 0 ? '❤️' + lives[u] : '💀'}</b></span>`).join('');
-  if (g.status === 'intro') return `<p class="dim">Turn-based shooting from the bottom centre. Every heart sits behind an equal window in the wall. Misses bounce up to ${HEARTS.MAXB} times and can hit anyone, even the shooter. The game ends when ${outN} player${outN === 1 ? ' has' : 's have'} lost every life.</p>
+  if (g.status === 'intro') return `<p class="dim">Turn-based long shots from the bottom of a tall arena at a row of hearts along the top. Misses bounce up to ${HEARTS.MAXB} times and can hit anyone, even the shooter. The game ends when ${outN} player${outN === 1 ? ' has' : 's have'} lost every life.</p>
     <div class="row">Lives <input class="sm" type="number" min="1" max="9" data-ui="heartsLives" value="${ui.heartsLives ?? 3}"> · Seconds per turn <input class="sm" type="number" min="8" max="120" data-ui="heartsTurnSecs" value="${ui.heartsTurnSecs ?? 25}"></div>
     ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="heartsStart">Start Heartbreakers</button></div>`;
   const last = g.msg ? `<p>Last shot: <b>${esc(g.msg)}</b></p>` : '';
