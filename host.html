@@ -60,8 +60,8 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=8';
-import { SKILL } from './lg-games.js?v=8';
+import * as L from './lg-core.js?v=9';
+import { SKILL } from './lg-games.js?v=9';
 const { GAMES, esc, avatar, nameOf, fmtClock } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -115,7 +115,7 @@ function watchGame() {
   let ik = null;
   if (g && g.type === 'sacrifice') ik = g.key;
   if (g && g.type === 'circle' && g.roundKey) ik = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket'].includes(g.type)) ik = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault'].includes(g.type)) ik = g.key;
   const jk = g && g.type !== 'finale' && g.type !== 'buyout' ? g.key + '_jury' : null;
   if (jk !== juryKey) { if (unsubJury) unsubJury(); juryKey = jk; juryInputs = {}; unsubJury = jk ? L.on('inputs/' + jk, (v) => { juryInputs = v || {}; render(); }) : null; }
   if (ik !== inputKey) { if (unsubInputs) unsubInputs(); inputKey = ik; inputs = {}; unsubInputs = ik ? L.on('inputs/' + ik, (v) => { inputs = v || {}; onInputs(); render(); botTick(); }) : null; }
@@ -192,6 +192,7 @@ function gameCard() {
   if (g.type === 'lifeboat') return `<div class="card">${head}${lifeboatCtl(g)}</div>`;
   if (g.type === 'poison') return `<div class="card">${head}${poisonCtl(g)}</div>`;
   if (g.type === 'ticket') return `<div class="card">${head}${ticketCtl(g)}</div>`;
+  if (g.type === 'vault') return `<div class="card">${head}${vaultCtl(g)}</div>`;
   return '';
 }
 
@@ -628,6 +629,60 @@ async function ticketLock() {
   await G({ status: 'locked', endsAt: null });
 }
 
+/* ---------------- the vault ---------------- */
+function vaultCtl(g) {
+  const outN = g.from - g.cutTo, al = aliveUids(), h = hostonly[g.key] || {}, order = h.order || [], takes = h.takes || {};
+  const secret = order.length ? `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b>${order.map((u, i) => `<div>${i + 1}. ${pName(u)}: <b>${takes[u] != null ? fmtCoins(takes[u]) : i === g.turn && g.status === 'grabbing' ? 'in the vault now…' : '…'}</b></div>`).join('')}<div style="margin-top:4px">Left in the vault: <b>${fmtCoins(h.left)}</b></div></div>` : '';
+  if (g.status === 'intro') return `<p class="dim">Every player takes a turn in the vault in a secret order. Then the reveal, a talk, and a vote: the ${outN} most-voted go home. Everyone keeps what they took.</p>
+    <div class="row">Pool <input class="sm" style="width:140px" type="number" min="0" step="1000000" data-ui="vaultPool" value="${ui.vaultPool ?? 100000000}"> coins</div>
+    <div class="row">Each turn <input class="sm" type="number" min="5" max="300" data-ui="vaultTurnSecs" value="${ui.vaultTurnSecs ?? 20}"> sec · Talk <input class="sm" type="number" min="0" max="900" data-ui="vaultTalkSecs" value="${ui.vaultTalkSecs ?? 120}"> sec · Vote <input class="sm" type="number" min="15" max="900" data-ui="vaultVoteSecs" value="${ui.vaultVoteSecs ?? 60}"> sec</div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="vaultStart">Open the vault</button></div>`;
+  if (g.status === 'grabbing') return `<p class="dim">Turn ${g.turn + 1} of ${g.turns}. Their phone shows what's left. Out of time = they take nothing.</p><div class="btns"><button class="btn" data-act="vaultSkip">Skip this player (takes 0)</button></div>${secret}`;
+  if (g.status === 'grabbed') return `<p>Everyone has been in the vault.</p><div class="btns"><button class="btn go" data-act="vaultNext">Reveal #1</button></div>${secret}`;
+  if (g.status === 'reveal') {
+    const done = (g.shown || 0) >= order.length;
+    return `<p class="dim">Revealed ${g.shown} of ${order.length}.</p><div class="btns">${done ? `<button class="btn go" data-act="vaultTalk">${(ui.vaultTalkSecs ?? 120) > 0 ? `Start the talk (${ui.vaultTalkSecs ?? 120} sec, voting locked)` : 'Open voting'}</button>` : `<button class="btn go" data-act="vaultNext">Reveal #${g.shown + 1}</button><button class="btn" data-act="vaultAll">Reveal the rest</button>`}</div>${secret}`;
+  }
+  if (g.status === 'talk') return `<p class="dim">Talk time. Voting opens when the timer ends.</p><div class="btns"><button class="btn go" data-act="vaultVote">Open voting now</button></div>`;
+  if (g.status === 'voting') return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="vaultLock">Lock votes now</button></div>`;
+  if (g.status === 'results') { const paid = order.filter((u) => (takes[u] || 0) > 0).length; return `<p>Going home: <b>${(g.out || []).map(pName).join(', ') || 'nobody'}</b></p><p class="dim">${paid} player${paid === 1 ? '' : 's'} took coins. Confirming adds them to the payouts card.</p><div class="btns"><button class="btn red" data-act="vaultConfirm">Eliminate ${(g.out || []).length} + record payouts</button></div>`; }
+  return '';
+}
+let vaultBusy = -1;
+async function vaultTurn(i) {
+  const g = state.game, h = hostonly[g.key] || {}, order = h.order || [];
+  const upd = {};
+  if (i > 0 && order[i - 1]) upd['private/' + order[i - 1] + '/vault'] = null;
+  if (i >= order.length) { await L.update('', upd); await G({ status: 'grabbed', turn: i, endsAt: null }); return; }
+  const endsAt = L.now() + (Number(ui.vaultTurnSecs) || 20) * 1000;
+  upd['private/' + order[i] + '/vault'] = { key: g.key, turn: i, left: h.left || 0, endsAt };
+  await L.update('', upd);
+  await G({ status: 'grabbing', turn: i, endsAt });
+}
+async function vaultTake(amt) {
+  const g = state.game; if (!g || g.type !== 'vault' || g.status !== 'grabbing') return;
+  const i = g.turn; if (vaultBusy === i) return; vaultBusy = i;
+  const h = hostonly[g.key] || {}, cur = (h.order || [])[i];
+  const left = h.left || 0, take = Math.max(0, Math.min(left, Math.round(Number(amt) || 0)));
+  await L.update('hostonly/' + g.key, { ['takes/' + cur]: take, left: left - take });
+  hostonly[g.key] = { ...h, takes: { ...(h.takes || {}), [cur]: take }, left: left - take };
+  await vaultTurn(i + 1);
+}
+function vaultRevealTo(n) {
+  const g = state.game, h = hostonly[g.key] || {}, order = h.order || [], takes = h.takes || {};
+  n = Math.min(n, order.length);
+  const reveal = order.slice(0, n).map((u) => ({ uid: u, take: takes[u] || 0 }));
+  return G({ status: 'reveal', shown: n, reveal, ...(n >= order.length ? { left: h.left || 0 } : {}) });
+}
+async function vaultLock() {
+  const g = state.game; if (!g || g.type !== 'vault' || g.status !== 'voting') return;
+  const al = aliveUids(), tally = {};
+  al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && al.includes(p) && p !== u) tally[p] = (tally[p] || 0) + 1; });
+  const k = Math.max(0, g.from - g.cutTo);
+  const out = al.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || fallbackRank(b) - fallbackRank(a)).slice(0, k);
+  await G({ status: 'results', tally, out, endsAt: null });
+}
+
 /* ---------------- buyout ---------------- */
 function buyoutCtl(g) {
   const takers = g.takers || [];
@@ -664,13 +719,20 @@ function finaleCtl(g) {
   if (g.status === 'playing') return `<p class="dim">Showdown in progress…</p>${f.map((u) => `<div>${pName(u)}: <b>${(live[u] && live[u].s) || 0}</b> pts</div>`).join('')}<div class="btns"><button class="btn" data-act="finShowEnd">End showdown now</button></div>`;
   if (g.status === 'talk') {
     const c = inputs[g.decider] && inputs[g.decider].choice;
-    return `<p><b>${pName(g.holder)}</b> holds the box and has seen inside. They must tell <b>${pName(g.decider)}</b> what's in it (they can lie). Then ${pName(g.decider)} decides.</p>
+    return `<p><b>${pName(g.holder)}</b> holds the box and has seen inside. They must tell <b>${pName(g.decider)}</b> an amount (they can lie). Don't say what the top prize is. Then ${pName(g.decider)} decides.</p>
       <div class="grpbox">📢 ${g.claim ? `${pName(g.holder)} says: “${esc(g.claim)}” ${g.claimShown ? '<span class="dim">(on stream)</span>' : `<button class="btn mini go" data-act="finShowClaim">Show on stream</button>`}` : `<span class="dim">Waiting for ${pName(g.holder)} to say what's in the box…</span>`}</div>
       <div class="secret"><b class="tag">SECRET</b><div>${pName(g.decider)}'s pick: <b>${c ? (c === 'steal' ? 'STEAL THEIR BOX' : 'TAKE THE OTHER BOX') : '…still deciding'}</b></div></div>${boxLine}
-      <div class="btns"><button class="btn go" data-act="finReveal" ${c ? '' : 'disabled'}>Reveal 📦 (plays the sound)</button></div>
+      <div class="btns"><button class="btn go" data-act="finReveal" ${c ? '' : 'disabled'}>Reveal the first box 📦 (plays the sound)</button></div>
       <p class="dim" style="font-size:12px;margin-bottom:0">They can change their pick until you click Reveal.</p>`;
   }
-  if (g.status === 'drumroll') return `<p class="big">📦 What's in the box?!</p><p class="dim">Sound playing on the overlay. The reveal follows in a moment.</p><div class="btns"><button class="btn" data-act="finOpen">Show the reveal now</button></div>`;
+  if (g.status === 'drumroll') return `<p class="big">📦 What's in ${g.step === 2 ? 'the second' : 'the first'} box?!</p><p class="dim">Sound playing on the overlay. The reveal follows in a moment.</p><div class="btns"><button class="btn" data-act="finOpen">Show the reveal now</button></div>`;
+  if (g.status === 'opened' && g.step === 1) {
+    const r = (hostonly[g.key] || {}).result || {};
+    return `<p>${pName(g.decider)} chose to <b>${g.pick === 'steal' ? 'STEAL the box' : 'take the OTHER box'}</b>.</p>
+      <div>On stream now: the box ${pName(g.decider)} left behind. ${pName(g.holder)} gets <b>${boxTxt(r.holderGets || {})}</b></div>
+      <div class="secret"><b class="tag">SECRET · NEXT</b><div>${pName(g.decider)} gets: <b>${boxTxt(r.deciderGets || {})}</b></div></div>
+      <div class="btns"><button class="btn go" data-act="finReveal2">Reveal the second box 📦 (plays the sound)</button></div>`;
+  }
   if (g.status === 'opened') {
     const top = juryLeaders()[0];
     const r = g.result || {};
@@ -695,6 +757,12 @@ let finTimer = null;
 async function finaleOpen() {
   clearTimeout(finTimer); finTimer = null;
   const g = state.game; if (!g || g.type !== 'finale' || (g.status !== 'drumroll' && g.status !== 'talk')) return;
+  if (g.step === 2) { // second box: everything goes public
+    const r = (hostonly[g.key] || {}).result; if (!r) return;
+    await G({ status: 'opened', step: 2, result: r });
+    setTimeout(() => sbDo('Least Games - Winner Sound'), 1500);
+    return;
+  }
   const c = (inputs[g.decider] && inputs[g.decider].choice) || g.pick;
   if (!c) return;
   const bx = boxes();
@@ -703,9 +771,10 @@ async function finaleOpen() {
   const upd = {};
   if (deciderGets.coins) Object.assign(upd, payoutUpd(g.decider, deciderGets.coins, c === 'steal' ? 'Finale: stole the box' : 'Finale: the other box'));
   if (holderGets.coins) Object.assign(upd, payoutUpd(g.holder, holderGets.coins, c === 'steal' ? 'Finale: the other box' : 'Finale: kept the box'));
-  if (Object.keys(upd).length) await L.update('', upd);
-  await G({ status: 'opened', pick: c, result: { holderGets, deciderGets } });
-  setTimeout(() => sbDo('Least Games - Winner Sound'), 1500);
+  upd['hostonly/' + g.key + '/result'] = { holderGets, deciderGets };
+  await L.update('', upd);
+  // first reveal: only the box the decider left behind (it goes to the holder)
+  await G({ status: 'opened', step: 1, pick: c, result: { holderGets } });
 }
 function juryLeaders() { const j = state.jury || {}; return Object.keys(j).filter((u) => players[u]).map((u) => ({ uid: u, pts: j[u] })).sort((a, b) => b.pts - a.pts); }
 
@@ -725,7 +794,7 @@ function boxCard() {
   const fld = (l, c, ph) => `<input data-ui="${l}" placeholder="${ph}" value="${esc(ui[l] || '')}"><div style="height:6px"></div>
     <div class="row">Coins to pay out <input class="sm" style="width:150px" type="number" data-ui="${c}" value="${ui[c] ?? 0}"></div>`;
   return `<div class="card"><h3>Mystery boxes (secret)</h3>
-    ${bx.sealed ? `<p>Sealed at ${new Date(bx.at).toLocaleTimeString()}:<br>Holder's box: <b>${boxTxt(bx.a)}</b><br>Other box: <b>${boxTxt(bx.b)}</b></p>` : '<p class="dim">Fill both boxes before the show. Only you see this card. The showdown winner holds Box 1 and gets to see inside it. The other finalist can steal it or take Box 2.</p>'}
+    ${bx.sealed ? `<p>Sealed at ${new Date(bx.at).toLocaleTimeString()}:<br>Holder's box: <b>${boxTxt(bx.a)}</b><br>Other box: <b>${boxTxt(bx.b)}</b></p>` : '<p class="dim">Fill both boxes before the show. Only you see this card. Never say on stream what the top prize is. The showdown winner holds Box 1 and gets to see inside it. The other finalist can steal it or take Box 2.</p>'}
     <b>Box 1: the holder's box</b><div style="height:4px"></div>${fld('boxALabel', 'boxACoins', 'e.g. 500,000,000 COINS')}
     <div style="height:10px"></div><b>Box 2: the other box</b><div style="height:4px"></div>${fld('boxBLabel', 'boxBCoins', 'e.g. 100,000,000 COINS or A rubber chicken')}
     <div class="btns"><button class="btn mini go" data-act="boxSeal">${bx.sealed ? 'Re-seal both boxes' : 'Seal both boxes'}</button></div></div>`;
@@ -968,6 +1037,25 @@ async function act(a, el) {
       if (h.holder) await L.remove('private/' + h.holder);
       G({ status: 'reveal', tally: h.tally || {}, out: h.out || [], holder: h.holder || null, saved: !!h.saved }); break;
     }
+    case 'vaultStart': {
+      const order = L.shuffle(aliveUids(), Math.floor(Math.random() * 1e9)), pool = Math.max(0, Math.round(Number(ui.vaultPool ?? 100000000)));
+      await L.set('hostonly/' + g.key, { order, takes: {}, left: pool });
+      hostonly[g.key] = { order, takes: {}, left: pool };
+      await G({ pool, turns: order.length, shown: 0 });
+      vaultBusy = -1; return vaultTurn(0);
+    }
+    case 'vaultSkip': return vaultTake(0);
+    case 'vaultNext': return vaultRevealTo((g.shown || 0) + 1);
+    case 'vaultAll': return vaultRevealTo(((hostonly[g.key] || {}).order || []).length);
+    case 'vaultTalk': { const t = Number(ui.vaultTalkSecs ?? 120); if (t > 0) G({ status: 'talk', endsAt: L.now() + t * 1000 }); else G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.vaultVoteSecs) || 60) * 1000 }); break; }
+    case 'vaultVote': G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.vaultVoteSecs) || 60) * 1000 }); break;
+    case 'vaultLock': return vaultLock();
+    case 'vaultConfirm': {
+      const h = hostonly[g.key] || {}, takes = h.takes || {}, upd = {};
+      (h.order || []).forEach((u) => { if ((takes[u] || 0) > 0) Object.assign(upd, payoutUpd(u, takes[u], 'The Vault')); upd['private/' + u + '/vault'] = null; });
+      await L.update('', upd);
+      await eliminate(g.out || [], GAMES.vault.name); G({ status: 'done' }); break;
+    }
     case 'ticketConfirm': await eliminate(g.out || [], GAMES.ticket.name); G({ status: 'done' }); break;
     case 'buyStart': G({ status: 'open', pot: Number(ui.buyoutPot ?? 50000000), endsAt: L.now() + (ui.buyoutSecs ?? 60) * 1000 }); break;
     case 'buyClose': G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) }); break;
@@ -980,7 +1068,12 @@ async function act(a, el) {
     case 'finShowEnd': return finaleShowdownEnd();
     case 'finReveal': {
       const c = inputs[g.decider] && inputs[g.decider].choice; if (!c) return;
-      await G({ status: 'drumroll', pick: c, drumAt: L.now() });
+      await G({ status: 'drumroll', pick: c, drumAt: L.now(), step: 1 });
+      finTimer = setTimeout(finaleOpen, 1800); break;
+    }
+    case 'finReveal2': {
+      if (g.status !== 'opened' || g.step !== 1) return;
+      await G({ status: 'drumroll', drumAt: L.now(), step: 2 });
       finTimer = setTimeout(finaleOpen, 1800); break;
     }
     case 'finOpen': return finaleOpen();
@@ -1136,6 +1229,14 @@ function onInputs() {
     const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
     if (n !== (g.voted || 0)) G({ voted: n });
   }
+  if (g && g.type === 'vault' && g.status === 'grabbing') {
+    const cur = ((hostonly[g.key] || {}).order || [])[g.turn], inp = inputs[cur];
+    if (inp && inp.turn === g.turn && inp.take != null) vaultTake(inp.take);
+  }
+  if (g && g.type === 'vault' && g.status === 'voting') {
+    const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
+    if (n !== (g.voted || 0)) G({ voted: n });
+  }
   if (g && g.type === 'sacrifice' && g.status === 'voting') {
     const counts = (g.groups || []).map((gr) => gr.filter((u) => inputs[u] && inputs[u].pick).length);
     if (JSON.stringify(counts) !== JSON.stringify(g.picked || [])) G({ picked: counts });
@@ -1179,6 +1280,9 @@ function tick() {
   if (g.type === 'lifeboat' && g.status === 'bidding' && L.now() > g.endsAt + 500) lifeLock();
   if (g.type === 'poison' && g.status === 'playing' && L.now() > g.endsAt + 500) poisonTimeout();
   if (g.type === 'ticket' && g.status === 'voting' && L.now() > g.endsAt + 500) ticketLock();
+  if (g.type === 'vault' && g.status === 'grabbing' && L.now() > g.endsAt + 800) vaultTake(0);
+  if (g.type === 'vault' && g.status === 'talk' && L.now() > g.endsAt + 500) G({ status: 'voting', voted: 0, endsAt: L.now() + (Number(ui.vaultVoteSecs) || 60) * 1000 });
+  if (g.type === 'vault' && g.status === 'voting' && L.now() > g.endsAt + 500) vaultLock();
   botTick();
 }
 
@@ -1282,7 +1386,7 @@ function botTick() {
     }
   }
   if (g.type === 'finale' && g.status === 'talk' && bots.includes(g.holder) && !botDone.has(g.key + 'claim')) {
-    botDone.add(g.key + 'claim'); const lies = ['50 million coins', 'Nothing. Trust me.', 'The good stuff', 'A carrot'];
+    botDone.add(g.key + 'claim'); const lies = ['50,000,000 coins', '10,000,000 coins', '100,000,000 coins', '1 coins'];
     setTimeout(() => L.update(`inputs/${g.key}/${g.holder}`, { claim: lies[Math.floor(Math.random() * lies.length)] }), 1500);
   }
   if (g.type === 'finale' && g.status === 'talk' && bots.includes(g.decider) && g.claim && !botDone.has(g.key + 'choice')) {
@@ -1310,6 +1414,14 @@ function botTick() {
       if (bots.includes(poisoner) && !botDone.has(k1)) { botDone.add(k1); setTimeout(() => L.set(`inputs/${g.key}/${poisoner}`, { round: p.round, cup: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
       if (bots.includes(drinker) && !botDone.has(k2)) { botDone.add(k2); setTimeout(() => L.set(`inputs/${g.key}/${drinker}`, { round: p.round, drink: 1 + Math.floor(Math.random() * 3) }), 800 + Math.random() * 1500); }
     }
+  }
+  if (g.type === 'vault' && g.status === 'grabbing') {
+    const h = hostonly[g.key] || {}, cur = (h.order || [])[g.turn], k = g.key + 'grab' + g.turn;
+    if (bots.includes(cur) && !botDone.has(k)) { botDone.add(k); const turn = g.turn; setTimeout(() => { const left = (hostonly[g.key] || {}).left || 0; L.set(`inputs/${g.key}/${cur}`, { turn, take: Math.round((left * Math.random() * 0.4) / 100000) * 100000, at: L.TS() }); }, 1200 + Math.random() * 2500); }
+  }
+  if (g.type === 'vault' && g.status === 'voting') {
+    const rev = (g.reveal || []).slice().sort((a, b) => b.take - a.take);
+    for (const b of bots) { const k = g.key + 'v' + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); const greedy = rev.map((r) => r.uid).find((u) => u !== b && o.includes(u)); const pick = greedy && Math.random() < 0.5 ? greedy : o[Math.floor(Math.random() * o.length)]; setTimeout(() => L.update(`inputs/${g.key}/${b}`, { pick, at: L.TS() }), 800 + Math.random() * 3000); }
   }
   if (g.type === 'ticket' && g.status === 'voting') {
     for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 800 + Math.random() * 3000); }
