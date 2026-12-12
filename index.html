@@ -38,8 +38,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=8';
-import { SKILL, PHONE_CSS } from './lg-games.js?v=8';
+import * as L from './lg-core.js?v=9';
+import { SKILL, PHONE_CSS } from './lg-games.js?v=9';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
 
@@ -79,7 +79,7 @@ function watchInput() {
   let key = null;
   if (g && g.type === 'sacrifice') key = g.key;
   if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
-  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket'].includes(g.type)) key = g.key;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault'].includes(g.type)) key = g.key;
   const path = key ? `inputs/${key}/${uid}` : null;
   if (path === inputPath) return;
   if (unsubInput) unsubInput();
@@ -177,6 +177,7 @@ function body(p, g) {
   if (g.type === 'lifeboat') return head + juryBox(p, g) + lifeboatView(p, g);
   if (g.type === 'poison') return head + juryBox(p, g) + poisonView(p, g);
   if (g.type === 'ticket') return head + juryBox(p, g) + ticketView(p, g);
+  if (g.type === 'vault') return head + juryBox(p, g) + vaultView(p, g);
   return head;
 }
 
@@ -490,8 +491,8 @@ function finaleView(p, g) {
         <div class="dim" style="margin-top:8px">ONLY YOU CAN SEE THIS. INSIDE YOUR BOX:</div>
         <div class="title" style="font-size:32px;color:var(--cyan);margin:8px 0">📦 ${mine ? bt(mine) : '…'}</div>
         <p class="dim">${nm(g.decider)} can steal your box or take the other one.</p></div>
-        <div class="card"><div class="big">📢 Tell ${nm(g.decider)} what's in your box</div><p class="dim">They can't decide until you do. Say it on voice too. The truth is optional.</p>
-        <textarea data-keep="claim" id="claimIn" maxlength="80" rows="2" style="width:100%;font-size:17px" placeholder="e.g. 50 million coins">${esc(claimDraft || (myInput && myInput.claim) || '')}</textarea>
+        <div class="card"><div class="big">📢 Tell ${nm(g.decider)} how many coins are in your box</div><p class="dim">They can't decide until you do. Say it on voice too. The truth is optional. Nobody knows what the top prize is, not even you.</p>
+        <input data-keep="claim" id="claimIn" inputmode="numeric" maxlength="15" style="width:100%;font-size:22px;text-align:center" placeholder="e.g. 25000000" value="${esc(claimDraft || (myInput && myInput.claimAmt) || '')}">
         <button class="btn go" style="width:100%;margin-top:8px;padding:14px;font-size:18px" data-act="claimSend">${myInput && myInput.claim ? 'Change what I said' : 'Tell them'}</button>
         ${myInput && myInput.claim ? `<p class="dim" style="margin-bottom:0">You said: “${esc(myInput.claim)}”</p>` : ''}</div>`;
     }
@@ -506,12 +507,12 @@ function finaleView(p, g) {
     }
     return `<div class="card center"><div class="big">${nm(g.decider)} is deciding…</div><p class="dim">Steal ${nm(g.holder)}'s box, or take the other one?</p></div>`;
   }
-  if (g.status === 'drumroll') return `<div class="card center"><div class="title" style="font-size:40px">📦 WHAT'S IN THE BOX?!</div></div>`;
-  if (g.status === 'opened') {
+  if (g.status === 'drumroll' && g.step !== 2) return `<div class="card center"><div class="title" style="font-size:40px">📦 WHAT'S IN THE BOX?!</div></div>`;
+  if (g.status === 'opened' || g.status === 'drumroll') {
     const r = g.result || {};
     return `<div class="card center"><div class="big">${nm(g.decider)} ${g.pick === 'steal' ? 'STOLE the box!' : 'took the other box.'}</div></div>
       <div class="card center"><div class="dim">${nm(g.holder)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${bt(r.holderGets)}</div></div>
-      <div class="card center"><div class="dim">${nm(g.decider)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${bt(r.deciderGets)}</div></div>`;
+      <div class="card center"><div class="dim">${nm(g.decider)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${r.deciderGets ? bt(r.deciderGets) : '📦 ???'}</div></div>`;
   }
   return '';
 }
@@ -597,6 +598,43 @@ function ticketResults(g) {
   return (out.includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div>' : '') +
     `<div class="card center">🎫 The Golden Ticket was held by <b style="color:var(--gold)">${nm(g.holder)}</b>${g.saved ? '. It saved them!' : '.'}</div>` +
     `<div class="card"><div class="list">${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}${u === g.holder ? ' 🎫' : ''}</span><b>${t[u]}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+}
+
+/* ---------------- the vault ---------------- */
+let vaultDraft = '';
+function vaultList(g, full) {
+  const rev = g.reveal || [], nm = (u) => esc(nameOf(players[u])), f = (n) => Number(n || 0).toLocaleString('en-US');
+  const rest = Math.max(0, (g.turns || 0) - rev.length);
+  return `<div class="card"><div class="dim" style="margin-bottom:6px">THE ORDER · POOL ${f(g.pool)}</div><div class="list">${rev.map((r, i) => `<div class="row">${i + 1}. ${avatar(players[r.uid], 26, r.uid)}<span style="flex:1">${nm(r.uid)}${r.uid === uid ? ' (you)' : ''}</span><b>${f(r.take)}</b>${(g.out || []).includes(r.uid) ? ' 🚪' : ''}${full && g.tally ? `<span class="dim" style="margin-left:6px">${g.tally[r.uid] || 0} votes</span>` : ''}</div>`).join('')}${rest ? `<div class="dim">${rest} more still hidden…</div>` : `<div class="dim" style="margin-top:4px">Left in the vault: ${f(g.left)}</div>`}</div></div>`;
+}
+function vaultView(p, g) {
+  const f = (n) => Number(n || 0).toLocaleString('en-US');
+  const mine = myInput && myInput.take != null ? `<div class="card center dim">You took <b style="color:var(--gold)">${f(myInput.take)}</b> coins. Only you know that… for now.</div>` : '';
+  if (g.status === 'grabbing') {
+    const v = priv && priv.vault;
+    if (p.status === 'alive' && v && v.key === g.key && v.turn === g.turn && !(myInput && myInput.turn === g.turn && myInput.take != null)) {
+      return `<div class="card center" style="border:2px solid var(--gold)"><div class="title" style="font-size:30px;color:var(--gold)">🏦 YOU'RE IN THE VAULT</div>
+        <p class="dim">Only you can see this. Nobody knows it's your turn.</p>
+        <div class="dim">LEFT IN THE VAULT</div><div class="title" style="font-size:34px;margin:4px 0 10px">${f(v.left)}</div>
+        <div class="timer" data-ends="${v.endsAt}" style="margin-bottom:8px"></div>
+        <input data-keep="vault" id="vaultIn" inputmode="numeric" maxlength="15" style="width:100%;font-size:24px;text-align:center" placeholder="How many coins?" value="${esc(vaultDraft)}">
+        <div class="btns" style="justify-content:center;margin-top:8px"><button class="btn mini" data-vq="0">Nothing</button><button class="btn mini" data-vq="0.1">10%</button><button class="btn mini" data-vq="0.25">25%</button><button class="btn mini" data-vq="0.5">Half</button><button class="btn mini" data-vq="1">All of it</button></div>
+        <button class="btn go" style="width:100%;margin-top:10px;padding:16px;font-size:20px" data-act="vaultTake">Take it and leave</button>
+        <p class="dim" style="margin-bottom:0">Run out of time and you leave with nothing.</p></div>`;
+    }
+    return mine + `<div class="card center"><div class="title" style="font-size:44px">🏦</div><div class="big">Someone is in the vault…</div><p class="dim">Turn ${g.turn + 1} of ${g.turns}. ${mine ? 'Watch everyone else. Who is quiet?' : 'Your turn could come at any time. Keep this screen open.'}</p></div>`;
+  }
+  if (g.status === 'grabbed') return mine + `<div class="card center"><div class="big">Everyone has been in the vault.</div><p class="dim">The reveal is next.</p></div>`;
+  if (g.status === 'reveal') return vaultList(g);
+  if (g.status === 'talk') return `<div class="card center"><div class="big">🗣️ Talk it out</div><p class="dim">Voting opens when the timer ends. Make your case on voice.</p></div>` + vaultList(g);
+  if (g.status === 'voting') {
+    if (p.status !== 'alive') return `<div class="card center dim">The players are voting…</div>` + vaultList(g);
+    const pick = myInput && myInput.pick, o = aliveUids().filter((u) => u !== uid);
+    return `<div class="card"><div class="big">🗳️ Who goes home?</div><p class="dim">Your vote is secret. You can change it until time runs out.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-vpick="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>` + vaultList(g);
+  }
+  if (g.status === 'results') return ((g.out || []).includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div><div class="card center dim">You still keep the coins you took.</div>' : '') + vaultList(g, true);
+  return mine;
 }
 
 /* ---------------- group sacrifice ---------------- */
@@ -687,7 +725,7 @@ function bind() {
   $main.querySelectorAll('#cmsg').forEach((el) => el.oninput = () => { circleDraft = el.value; const b = $main.querySelector('[data-act=circleSend]'); if (b) b.disabled = circleDraft.trim().length < 2; });
   $main.querySelectorAll('[data-act=circleSend]').forEach((el) => el.onclick = () => { const m = circleDraft.trim().slice(0, 120); if (!circleTo || m.length < 2) return; if (confirm('Send the box to ' + nameOf(players[circleTo]) + '?')) { L.set(`inputs/${g.roundKey}/${uid}`, { give: circleTo, msg: m, at: L.TS() }); circleDraft = ''; circleTo = null; } });
   $main.querySelectorAll('#claimIn').forEach((el) => el.oninput = () => { claimDraft = el.value; });
-  $main.querySelectorAll('[data-act=claimSend]').forEach((el) => el.onclick = () => { const c = ($main.querySelector('#claimIn').value || '').trim().slice(0, 80); if (c.length < 1) return; L.update(`inputs/${g.key}/${uid}`, { claim: c }); claimDraft = ''; });
+  $main.querySelectorAll('[data-act=claimSend]').forEach((el) => el.onclick = () => { const d = ($main.querySelector('#claimIn').value || '').replace(/[^0-9]/g, '').slice(0, 13); if (!d) return; const n = Number(d); L.update(`inputs/${g.key}/${uid}`, { claim: n.toLocaleString('en-US') + ' coins', claimAmt: n }); claimDraft = ''; });
   $main.querySelectorAll('[data-final]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { final: el.dataset.final }));
   $main.querySelectorAll('[data-bto]').forEach((el) => el.onclick = () => { bribeTo = el.dataset.bto; const m = (myInput && myInput.bribes) || {}; bribeAmt = m[bribeTo] || bribeAmt || 1000000; render(); });
   $main.querySelectorAll('[data-ba]').forEach((el) => el.onclick = () => { const v = el.dataset.ba, max = Number(g.maxBid || g.bribeMax) || 0; bribeAmt = v === 'max' ? max : Math.max(0, Math.min(max, bribeAmt + Number(v))); render(); });
@@ -696,6 +734,15 @@ function bind() {
   $main.querySelectorAll('[data-accept]').forEach((el) => el.onclick = () => { if (confirm('Accept this bribe? You only get paid if you do NOT vote for them.')) L.set(`inputs/${g.key}/${uid}/acc/${el.dataset.accept}`, true); });
   $main.querySelectorAll('[data-lb]').forEach((el) => el.onclick = () => { const v = el.dataset.lb, max = Number(g.maxBid) || 0; lifeBid = v === 'max' ? max : v === 'zero' ? 0 : Math.max(0, Math.min(max, lifeBid + Number(v))); render(); });
   $main.querySelectorAll('[data-act=lifeBid]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { bid: lifeBid, at: L.TS() }));
+  $main.querySelectorAll('#vaultIn').forEach((el) => el.oninput = () => { vaultDraft = el.value; });
+  $main.querySelectorAll('[data-vq]').forEach((el) => el.onclick = () => { const left = (priv && priv.vault && priv.vault.left) || 0; vaultDraft = String(Math.floor(left * Number(el.dataset.vq))); render(); });
+  $main.querySelectorAll('[data-act=vaultTake]').forEach((el) => el.onclick = () => {
+    const v = priv && priv.vault; if (!v) return;
+    const d = (vaultDraft || '').replace(/[^0-9]/g, '').slice(0, 13); const n = Math.min(v.left || 0, Number(d || 0));
+    if (!confirm('Take ' + n.toLocaleString('en-US') + ' coins and leave the vault?')) return;
+    L.set(`inputs/${g.key}/${uid}`, { turn: v.turn, take: n, at: L.TS() }); vaultDraft = '';
+  });
+  $main.querySelectorAll('[data-vpick]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { pick: el.dataset.vpick }));
   $main.querySelectorAll('[data-cup]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, cup: Number(el.dataset.cup) }); });
   $main.querySelectorAll('[data-drink]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (confirm('Drink cup ' + el.dataset.drink + '?')) L.set(`inputs/${g.key}/${uid}`, { round: pr.round, drink: Number(el.dataset.drink) }); });
 }
