@@ -177,12 +177,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=14';
+import * as L from './lg-core.js?v=15';
 import SFX_BOX from './sfx-box.js?v=7';
-import * as S from './lg-sfx.js?v=14';
+import * as S from './lg-sfx.js?v=15';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=14';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=15';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -198,7 +198,7 @@ await L.init('overlay');
 /* ---------------- sounds on stream ---------------- */
 const sfxOn = params.get('sfx') !== '0';
 S.setVolume(Number(params.get('vol') ?? 1), Number(params.get('music') ?? 0.55));
-if (sfxOn) S.preload(['1.ogg', '2.mp3', '3.mp3', '4.mp3', '5.mp3', '6.mp3', '7.mp3', '8.mp3', '9.mp3', '10.mp3', '11.mp3', '13.mp3', '15.mp3', '17.mp3', '18.mp3']);
+if (sfxOn) S.preload(['1.ogg', '2.mp3', '3.mp3', '4.mp3', '5.mp3', '6.mp3', '7.mp3', '8.mp3', '9.mp3', '10.mp3', '11.mp3', '13.mp3', '14.mp3', '15.mp3', '17.mp3', '18.mp3']);
 const SOCIAL_TALK = ['voting', 'nominated', 'campaign', 'final', 'talk', 'grabbing', 'giving', 'guessing', 'discuss', 'bidding', 'picking', 'open', 'chosen'];
 let sp = { key: null, status: null, turn: null, shown: 0, shotTurn: null, left: false };
 let cd = { ends: null, src: null, buzzed: null };
@@ -220,6 +220,7 @@ function sfxDirector() {
     if (buildUp) S.play('3.mp3', 1, 900);
     if (g.type === 'vote' && st === 'nominated') S.play('18.mp3');
     if (g.type === 'rigged' && st === 'results') S.play('17.mp3');
+    if (g.type === 'buyout' && st === 'results' && g.taker) S.play('14.mp3');
   }
   if (g.type === 'vault' && st === 'grabbing' && (fresh || sp.turn !== g.turn || prev !== st)) S.play('13.mp3', 0.9);
   if (g.type === 'vault' && st === 'reveal' && (g.shown || 0) > (sp.shown || 0)) S.play('15.mp3');
@@ -492,12 +493,17 @@ function drawVote() {
 /* ---------------- buyout ---------------- */
 function drawBuyout() {
   const g = state.game; const box = $('buy'); if (!box) return;
-  const tk = g.takers || []; const share = tk.length ? Math.floor(g.pot / tk.length) : g.pot;
+  const nm = (u) => esc(nameOf(players[u]));
+  const amt = g.status === 'results' && g.taker ? g.amount : g.status === 'open' ? L.buyoutValue(g, L.now()) : (g.start ?? 1000000);
+  const sub = g.status === 'intro' ? esc(GAMES.buyout.rules)
+    : g.status === 'open' ? (L.now() < g.startedAt ? 'Get ready…' : 'First to grab it goes home with it. Who blinks first?')
+    : g.taker ? `${avatar(players[g.taker], 60, g.taker)} <span style="color:var(--gold)">${nm(g.taker).toUpperCase()}</span> GRABBED IT!` : 'Nobody grabbed it. Everyone stays.';
   box.innerHTML = `<div class="center"><div class="huge" style="font-size:90px">THE BUYOUT</div>
-    <div class="pot">💰 ${fmtC(g.pot)}</div>
-    <div class="sub">${g.status === 'intro' ? esc(GAMES.buyout.rules) : tk.length ? `${tk.length} took it · <span style="color:var(--gold)">${fmtC(share)}</span> each` : 'Nobody has taken it… yet.'}</div>
-    <div class="takers">${tk.map((u) => `<div class="ap">${avatar(players[u], 70, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+    <div class="pot" id="buyAmt">💰 ${fmtC(amt)}</div>
+    <div class="sub" style="display:flex;align-items:center;justify-content:center;gap:14px">${sub}</div></div>`;
 }
+let buyGo = '';
+setInterval(() => { const g = state.game; if (g && g.type === 'buyout' && g.status === 'open') { if (L.now() >= g.startedAt && buyGo !== g.key) { buyGo = g.key; drawBuyout(); } const el = $('buyAmt'); if (el) el.textContent = '💰 ' + fmtC(L.buyoutValue(g, L.now())); } }, 100);
 
 /* ---------------- finale ---------------- */
 function drawFinale() {
