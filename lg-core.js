@@ -221,6 +221,10 @@ export const GAMES = {
   vault: {
     name: 'The Vault', kind: 'social',
     rules: 'A pile of cult coins sits in the vault. One at a time, in a secret random order, each player goes in alone and takes as much or as little as they want. You only see what is left when it is your turn. Nobody knows the order or who took what until everyone has gone. Then it is all revealed, you talk it out, and everyone votes someone off. Whatever you took is yours to keep, even if you go home.'
+  },
+  hearts: {
+    name: 'Heartbreakers', kind: 'social',
+    rules: 'Every player has a heart on the board, hidden among bouncing walls, and 3 lives. Take turns shooting from your own heart: drag to aim, then stop the swinging power meter to fire. Bullets bounce off walls up to 3 times and hit whoever is in the way, even you. Lose all your lives and you are out.'
   }
 };
 
@@ -243,7 +247,7 @@ export function groupSizes(n) {
 }
 
 // Games where the host picks how many go home (the plan's cut number).
-export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket', 'vault'];
+export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket', 'vault', 'hearts'];
 
 // Fill in the cut line for every game so the night lands on `final` players.
 // Skill games share the big cuts; Group Sacrifice cuts one per group; Circle of Trust one per round.
@@ -256,7 +260,7 @@ export function autoPlan(lineup, N, final = 2) {
       if (i in force) c = force[i];
       else if (it.type === 'sacrifice') c = n >= 4 ? groupSizes(n).length : 0;
       else if (it.type === 'circle') c = it.rounds;
-      else if (CUT_GAMES.includes(it.type)) c = it.cut || 2;
+      else if (CUT_GAMES.includes(it.type)) c = it.cut || (it.type === 'hearts' ? 1 : 2);
       else if (it.type === 'marbles' || it.type === 'poison') c = Math.floor(n / 2);
       else if (it.type === 'buyout' || it.type === 'finale') c = 0;
       else c = Math.round(n * f);
