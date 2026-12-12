@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=9';
+import { rng } from './lg-core.js?v=10';
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -717,6 +717,95 @@ const steady = {
 };
 
 export const SKILL = { redlight, snake, dalgona, memory, clockout, bridge, whack, steady };
+
+/* ======================= HEARTBREAKERS (turn-based shooting) ======================= */
+// Shared by the host (decides every shot), the phones (aiming) and the overlay (drawing).
+export const HEARTS = {
+  W: 1400, H: 680, HR: 30, BR: 6, MAXB: 3,
+  // the aim line sways a little by itself, and the power meter runs up and down
+  wobble: (ms) => 0.07 * Math.sin((ms / 1000) * Math.PI * 2 * 0.75),
+  power: (ms) => { const x = (ms / 650) % 2; return x < 1 ? x : 2 - x; },
+  range: (p) => 250 + p * 1450,
+  layout(seed, seats) {
+    const { W, H, HR } = HEARTS, r = rng(seed + 9091), n = seats.length;
+    const cols = Math.max(2, Math.ceil(Math.sqrt(n * 2.1))), rows = Math.max(2, Math.ceil(n / cols) + (n > 6 ? 1 : 0));
+    const cw = W / cols, ch = H / rows;
+    const cells = []; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) cells.push([x, y]);
+    for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+    const hearts = {};
+    seats.forEach((u, i) => { const [cx, cy] = cells[i % cells.length]; const m = HR + 18; hearts[u] = { x: cx * cw + m + r() * Math.max(1, cw - 2 * m), y: cy * ch + m + r() * Math.max(1, ch - 2 * m) }; });
+    const walls = [], want = Math.min(26, n + 5);
+    const segDist = (px, py, w) => { const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L2 = dx * dx + dy * dy; let t = ((px - w.x1) * dx + (py - w.y1) * dy) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - (w.x1 + t * dx), py - (w.y1 + t * dy)); };
+    for (let tries = 0; walls.length < want && tries < 4000; tries++) {
+      const len = 110 + r() * 170, ang = Math.floor(r() * 8) * Math.PI / 8, x = 40 + r() * (W - 80), y = 40 + r() * (H - 80);
+      const w = { x1: x - Math.cos(ang) * len / 2, y1: y - Math.sin(ang) * len / 2, x2: x + Math.cos(ang) * len / 2, y2: y + Math.sin(ang) * len / 2 };
+      if (Math.min(w.x1, w.x2) < 20 || Math.max(w.x1, w.x2) > W - 20 || Math.min(w.y1, w.y2) < 20 || Math.max(w.y1, w.y2) > H - 20) continue;
+      if (Object.values(hearts).some((h) => segDist(h.x, h.y, w) < HR + 60)) continue;
+      if (walls.some((o) => segDist((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2, o) < 40)) continue;
+      walls.push(w);
+    }
+    return { hearts, walls };
+  },
+  // Fly a bullet. Returns the path (corner points), who it hit (or null) and how many bounces.
+  shoot(lay, alive, from, angle, power) {
+    const { W, H, HR, MAXB } = HEARTS;
+    const edges = [{ x1: 0, y1: 0, x2: W, y2: 0 }, { x1: W, y1: 0, x2: W, y2: H }, { x1: W, y1: H, x2: 0, y2: H }, { x1: 0, y1: H, x2: 0, y2: 0 }];
+    const walls = lay.walls.concat(edges);
+    const me = lay.hearts[from];
+    let x = me.x, y = me.y, dx = Math.cos(angle), dy = Math.sin(angle), left = HEARTS.range(power), b = 0, out = false, lastW = -1;
+    const pts = [[x, y]];
+    const hit = (px, py) => { for (const u of alive) { if (u === from && !out) continue; const h = lay.hearts[u]; if (h && Math.hypot(px - h.x, py - h.y) < HR) return u; } return null; };
+    const STEP = 3;
+    while (left > 0) {
+      const s = Math.min(STEP, left), nx = x + dx * s, ny = y + dy * s;
+      // wall crossing on this step?
+      let best = null;
+      walls.forEach((w, i) => {
+        if (i === lastW) return;
+        const ex = w.x2 - w.x1, ey = w.y2 - w.y1, den = dx * s * ey - dy * s * ex; if (Math.abs(den) < 1e-9) return;
+        const t = ((w.x1 - x) * ey - (w.y1 - y) * ex) / den, u = ((w.x1 - x) * dy * s - (w.y1 - y) * dx * s) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && (!best || t < best.t)) best = { t, i, w };
+      });
+      if (best) {
+        x += dx * s * best.t; y += dy * s * best.t; left -= s * best.t; pts.push([x, y]);
+        b++; if (b > MAXB) return { pts, hit: null, bounces: b - 1, len: pathLen(pts) };
+        const ex = best.w.x2 - best.w.x1, ey = best.w.y2 - best.w.y1, L = Math.hypot(ex, ey), nxn = -ey / L, nyn = ex / L, dot = dx * nxn + dy * nyn;
+        dx -= 2 * dot * nxn; dy -= 2 * dot * nyn; lastW = best.i; continue;
+      }
+      x = nx; y = ny; left -= s;
+      if (!out && Math.hypot(x - me.x, y - me.y) > HR + 4) out = true;
+      const h = hit(x, y); if (h) { pts.push([x, y]); return { pts, hit: h, bounces: b, len: pathLen(pts) }; }
+      if (lastW >= 0) lastW = -1;
+    }
+    pts.push([x, y]);
+    return { pts, hit: null, bounces: b, len: pathLen(pts) };
+  },
+  // where the bullet is `d` units along the path
+  along(pts, d) {
+    for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay); if (d <= L) return [ax + (bx - ax) * d / L, ay + (by - ay) * d / L, i]; d -= L; }
+    const l = pts[pts.length - 1]; return [l[0], l[1], pts.length - 1];
+  },
+  flyMs: (len) => Math.max(700, Math.min(2600, len / 1.3)),
+  // draw walls, an optional bullet trail and aim line (hearts are drawn by the caller)
+  draw(ctx, lay, k, o = {}) {
+    const { W, H } = HEARTS;
+    ctx.save(); ctx.scale(k, k);
+    ctx.fillStyle = 'rgba(10,8,30,.72)'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#ff3d8b'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6);
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#38e1ff'; ctx.lineWidth = 10; ctx.shadowColor = '#38e1ff'; ctx.shadowBlur = 14;
+    lay.walls.forEach((w) => { ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); });
+    ctx.shadowBlur = 0;
+    if (o.aim) { const { x, y, a, len } = o.aim; ctx.setLineDash([14, 12]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke(); ctx.setLineDash([]); }
+    if (o.shot) {
+      const { pts, d } = o.shot, [bx, by, seg] = HEARTS.along(pts, d);
+      ctx.strokeStyle = 'rgba(255,210,63,.55)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < seg; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(bx, by, HEARTS.BR + 3, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+  }
+};
+function pathLen(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; }
 
 // Styles for the phone engines (injected once).
 export const PHONE_CSS = `
