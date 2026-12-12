@@ -115,7 +115,8 @@
   /* groups */
   #groups,#boats{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
   .lbid{margin-left:auto;font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
-  #poison,#ticket{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+  #poison,#ticket,#vault{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
+  .vrow{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 24px;padding:0 120px}.vrow .vb{font-size:26px}.vrow .vb b{margin-left:auto;color:var(--gold)}.vrow .vb.hid{opacity:.45}
   .cups{font-size:40px;letter-spacing:6px;text-align:center}
   .cups .bad{filter:drop-shadow(0 0 10px #ff4b5c)}
   .grp{background:#000a;border:3px solid #fff2;border-radius:20px;padding:16px}
@@ -163,11 +164,11 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=8';
+import * as L from './lg-core.js?v=9';
 import SFX_BOX from './sfx-box.js?v=7';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=8';
+import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=9';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -239,6 +240,7 @@ function buildStage() {
   if (g.type === 'lifeboat') { st.innerHTML = `<div id="boats"></div>`; return updateStage(); }
   if (g.type === 'poison') { st.innerHTML = `<div id="poison"></div>`; return updateStage(); }
   if (g.type === 'ticket') { st.innerHTML = `<div id="ticket"></div>`; return updateStage(); }
+  if (g.type === 'vault') { st.innerHTML = `<div id="vault"></div>`; return updateStage(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
 
@@ -261,6 +263,7 @@ function updateStage() {
   if (g.type === 'lifeboat') return drawBoats();
   if (g.type === 'poison') return drawPoison();
   if (g.type === 'ticket') return drawTicket();
+  if (g.type === 'vault') return drawVault();
 }
 
 /* ---------------- towers ---------------- */
@@ -447,14 +450,16 @@ function drawFinale() {
   else if (g.status === 'playing') { mid = `<div class="fvs">⏱️</div>`; msg = 'SHOWDOWN: one round of Clock Out. The winner holds the box.'; }
   else if (g.status === 'talk') { mid = `<div class="fchoice"><div class="opt">📦<br>${nm(g.holder).toUpperCase()}'S BOX<small>only they know</small></div><div class="or">OR</div><div class="opt">📦<br>THE OTHER BOX<small>nobody knows</small></div></div>`; msg = (g.claim && g.claimShown ? `📢 ${nm(g.holder)} says: <span style="color:var(--gold)">“${esc(g.claim)}”</span><br>` : g.claim ? '' : `<span style="color:var(--gold)">${nm(g.holder)}</span> has to say what's in the box…<br>`) + (g.decided ? `<span style="color:var(--gold)">${nm(g.decider)}</span> has locked in a decision…` : `<span style="color:var(--gold)">${nm(g.decider)}</span>: steal ${nm(g.holder)}'s box, or take the other one?`); }
   else if (g.status === 'drumroll') {
-    mid = `<div class="fchoice"><div class="opt pick">📦<br>WHAT'S IN<br>THE BOX?!</div></div>`; msg = '';
+    const r1 = g.step === 2 ? (g.result || {}).holderGets : null;
+    const who1 = (u) => `<small style="color:var(--dim);margin:0 0 8px">${nm(u).toUpperCase()} GETS</small>`;
+    mid = r1 ? `<div class="fchoice"><div class="opt pick open">${who1(g.holder)}📦<br>${bt(r1)}</div><div class="or">&nbsp;</div><div class="opt pick">${who1(g.decider)}📦<br>WHAT'S IN<br>THE BOX?!</div></div>` : `<div class="fchoice"><div class="opt pick">📦<br>WHAT'S IN<br>THE BOX?!</div></div>`; msg = '';
     const k = g.key + ':' + g.drumAt;
     if (drumPlayed !== k && L.now() - (g.drumAt || 0) < 5000) { drumPlayed = k; try { boxSound.currentTime = 0; boxSound.play().catch(() => {}); } catch (e) {} }
   }
   else if (g.status === 'opened') {
     const r = g.result || {};
     const who = (u) => `<small style="color:var(--dim);margin:0 0 8px">${nm(u).toUpperCase()} GETS</small>`;
-    mid = `<div class="fchoice"><div class="opt pick open">${who(g.holder)}📦<br>${bt(r.holderGets)}</div><div class="or">&nbsp;</div><div class="opt pick open">${who(g.decider)}📦<br>${bt(r.deciderGets)}</div></div>`;
+    mid = `<div class="fchoice"><div class="opt pick open">${who(g.holder)}📦<br>${bt(r.holderGets)}</div><div class="or">&nbsp;</div><div class="opt pick ${r.deciderGets ? 'open' : ''}">${who(g.decider)}📦<br>${r.deciderGets ? bt(r.deciderGets) : '???'}</div></div>`;
     msg = `${nm(g.decider)} ${g.pick === 'steal' ? '<span style="color:var(--gold)">STOLE THE BOX!</span>' : 'took <span style="color:var(--gold)">THE OTHER BOX</span>.'}` + (g.juryWinner ? `<br>Jury Jackpot (${fmtC(g.juryAmount ?? state.juryPrize ?? 100000000)}): <span style="color:var(--gold)">${nm(g.juryWinner)}</span>` : '');
   }
   const sc = (u) => g.status === 'playing' && live[u] ? `<div class="fs">${live[u].s || 0} pts</div>` : role(u);
@@ -566,6 +571,24 @@ function drawTicket() {
   const max = Math.max(1, ...Object.values(t));
   box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:12px">🎫 The Golden Ticket: <span style="color:var(--gold)">${esc(nameOf(players[g.holder]))}</span>${g.saved ? ' · <span style="color:var(--gold)">THE TICKET SAVED THEM!</span>' : ''}</div>
     <div class="vbars" style="position:relative;inset:auto">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}" ${u === g.holder ? 'style="box-shadow:0 0 0 3px var(--gold)"' : ''}>${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}${u === g.holder ? ' 🎫' : ''}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
+}
+
+/* ---------------- the vault ---------------- */
+function drawVault() {
+  const g = state.game; const box = $('vault'); if (!box) return;
+  const f = (n) => Number(n || 0).toLocaleString('en-US'), nm = (u) => esc(nameOf(players[u]));
+  if (['intro', 'grabbing', 'grabbed'].includes(g.status)) {
+    const sub = g.status === 'grabbing' ? `Someone is in the vault right now… <span style="color:var(--gold)">Turn ${g.turn + 1} of ${g.turns}</span>` : g.status === 'grabbed' ? 'Everyone has been in the vault. Who took what?' : esc(GAMES.vault.rules);
+    box.innerHTML = `<div class="center"><div class="huge" style="font-size:96px">🏦 THE VAULT</div>${g.pool != null ? `<div class="sub" style="color:var(--gold)">${f(g.pool)} coins in the pool</div>` : ''}<div class="sub" style="margin-top:12px">${sub}</div><div class="sub" style="margin-top:16px;color:var(--dim)">${g.from - g.cutTo} will be voted off · everyone keeps what they take</div></div>`;
+    return;
+  }
+  const rev = g.reveal || [], t = g.tally || {}, out = g.out || [], hidden = Math.max(0, (g.turns || 0) - rev.length);
+  const taken = rev.reduce((s, r) => s + (r.take || 0), 0);
+  const head = g.status === 'reveal' ? (hidden ? `Who took what… ${hidden} still hidden` : 'Everyone is revealed') : g.status === 'talk' ? '🗣️ Talk it out. Voting opens soon.' : g.status === 'voting' ? `🗳️ ${g.voted || 0} of ${aliveUids().length} have voted` : 'The votes are in';
+  const rows = rev.map((r, i) => `<div class="vb ${out.includes(r.uid) ? 'out' : ''}">${i + 1}. ${avatar(players[r.uid], 36, r.uid)}<span class="vn">${nm(r.uid)}</span>${g.status === 'results' ? `<span style="color:var(--dim);font-size:18px">${t[r.uid] || 0} vote${t[r.uid] === 1 ? '' : 's'}</span>` : ''}<b>${f(r.take)}</b></div>`).join('')
+    + Array.from({ length: hidden }, (_, i) => `<div class="vb hid">${rev.length + i + 1}. <span class="vn">???</span><b>?</b></div>`).join('');
+  box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:12px">${head}</div><div class="vrow">${rows}</div>
+    <div class="sub" style="text-align:center;margin-top:14px;font-size:24px">Taken: <span style="color:var(--gold)">${f(taken)}</span>${hidden ? '' : ` · Left in the vault: <span style="color:var(--gold)">${f(g.left)}</span>`} · Pool: ${f(g.pool)}</div>`;
 }
 
 /* ---------------- elimination splash ---------------- */
