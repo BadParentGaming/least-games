@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=15';
+import { rng } from './lg-core.js?v=16';
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -722,42 +722,27 @@ export const SKILL = { redlight, snake, dalgona, memory, clockout, bridge, whack
 /* ======================= HEARTBREAKERS (turn-based shooting) ======================= */
 // Shared by the host (decides every shot), the phones (aiming) and the overlay (drawing).
 export const HEARTS = {
-  W: 1400, H: 680, HR: 30, BR: 6, MAXB: 3,
+  W: 680, H: 1080, HR: 30, BR: 6, MAXB: 3,
   // the aim line sways a little by itself, and the power meter runs up and down
-  wobble: (ms) => 0.09 * Math.sin((ms / 1000) * Math.PI * 2 * 0.75),
+  // the sway is about one heart-width either side at the top, however many hearts there are
+  wobble: (ms, lay) => Math.min(0.08, Math.max(0.03, lay && lay.sp ? 0.9 * lay.sp / 1030 : 0.06)) * Math.sin((ms / 1000) * Math.PI * 2 * 0.75),
   power: (ms) => { const x = (ms / 650) % 2; return x < 1 ? x : 2 - x; },
-  range: (p) => 350 + p * 2400,
-  // Everyone shoots from the same spot, bottom centre. Hearts sit on an arc around it, all the same
-  // distance away, each behind a window of the same size in a wall, so every heart is equally hard to hit.
-  S: { x: 700, y: 662 }, ARC: 150, RW: 470, RH: 548,
+  range: (p) => 400 + p * 2600,
+  // A tall arena. Everyone shoots from the same spot at the bottom centre; the hearts sit in one row
+  // along the top, so every shot is a long one. Misses bounce off the sides and top.
+  S: { x: 340, y: 1048 },
   layout(seed, seats) {
-    const { S, ARC, RW, RH } = HEARTS, r = rng(seed + 9091), n = Math.max(1, seats.length);
+    const { W, S } = HEARTS, r = rng(seed + 9091), n = Math.max(1, seats.length);
     const order = seats.slice(); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    const D = Math.PI / 180, a0 = -90 - ARC / 2, slot = ARC / n, win = Math.min(slot * 0.45, 5);
-    const pt = (deg, rad) => ({ x: S.x + Math.cos(deg * D) * rad, y: S.y + Math.sin(deg * D) * rad });
-    const hearts = {}, walls = [];
-    // the wall in front of the hearts is a row of points facing the shooter: a bullet that misses a
-    // window glances off sideways, toward the neighbouring windows
-    const DEP = 0, FL = 560;
-    const seg = (p, q) => walls.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
-    const cs = order.map((u, i) => a0 + slot * (i + 0.5));
-    order.forEach((u, i) => {
-      const c = cs[i];
-      hearts[u] = { ...pt(c, RH), a: c * D };
-      const lb = a0 + slot * i;
-      if (i === 0) seg(pt(lb, RW - DEP), pt(c - win / 2, RW)); else seg(pt(cs[i - 1] + win / 2, RW), pt(c - win / 2, RW));
-      if (i === n - 1) seg(pt(c + win / 2, RW), pt(lb + slot, RW - DEP));
-      if (i > 0) seg(pt(lb, RW - 2), pt(lb, RH + 62));
-    });
-    // side walls close the ends of the arc
-    [a0, a0 + ARC].forEach((d) => seg(pt(d, RW - DEP), pt(d, RH + 62)));
-    // a shallow bowl at the bottom throws a missed bullet back up at a new angle
-    seg({ x: 0, y: FL }, { x: S.x - 80, y: 680 }); seg({ x: S.x + 80, y: 680 }, { x: 1400, y: FL });
-    return { hearts, walls, S, win: win * D, HR: HEARTS.HR };
+    // an empty gap at each end of the row, so the end hearts don't get extra hits off the side walls
+    const sp = W / (n + 2), HR = Math.max(12, Math.min(34, sp * 0.4)), y = HR + 18;
+    const hearts = {};
+    order.forEach((u, i) => { hearts[u] = { x: sp * (i + 1.5), y }; });
+    return { hearts, walls: [], S, HR, sp };
   },
   // Fly a bullet. Returns the path (corner points), who it hit (or null) and how many bounces.
   shoot(lay, alive, from, angle, power) {
-    const { W, H, HR, MAXB } = HEARTS;
+    const { W, H, MAXB } = HEARTS, HR = lay.HR || HEARTS.HR;
     const edges = [{ x1: 0, y1: 0, x2: W, y2: 0 }, { x1: W, y1: 0, x2: W, y2: H }, { x1: W, y1: H, x2: 0, y2: H }, { x1: 0, y1: H, x2: 0, y2: 0 }];
     const walls = lay.walls.concat(edges);
     const me = lay.S || HEARTS.S;
@@ -800,8 +785,11 @@ export const HEARTS = {
     ctx.save(); ctx.scale(k, k);
     ctx.fillStyle = 'rgba(10,8,30,.72)'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#ff3d8b'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6);
+    ctx.strokeStyle = 'rgba(56,225,255,.13)'; ctx.lineWidth = 2; ctx.setLineDash([10, 14]);
+    for (let yy = H - 220; yy > 140; yy -= 200) { ctx.beginPath(); ctx.moveTo(20, yy); ctx.lineTo(W - 20, yy); ctx.stroke(); }
+    ctx.setLineDash([]);
     ctx.lineCap = 'round'; ctx.strokeStyle = '#38e1ff'; ctx.lineWidth = 10; ctx.shadowColor = '#38e1ff'; ctx.shadowBlur = 14;
-    lay.walls.forEach((w) => { ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); });
+    (lay.walls || []).forEach((w) => { ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); });
     ctx.shadowBlur = 0;
     const T = lay.S || HEARTS.S; ctx.fillStyle = '#ffd23f'; ctx.shadowColor = '#ffd23f'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(T.x, T.y, 22, Math.PI, 0); ctx.fill(); ctx.fillRect(T.x - 30, T.y, 60, 14); ctx.shadowBlur = 0;
     if (o.aim) { const { x, y, a, len } = o.aim; ctx.setLineDash([14, 12]); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke(); ctx.setLineDash([]); }
