@@ -60,8 +60,8 @@
 <div id="app"><div class="dim">Loading…</div></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=14';
-import { SKILL, HEARTS } from './lg-games.js?v=14';
+import * as L from './lg-core.js?v=15';
+import { SKILL, HEARTS } from './lg-games.js?v=15';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -771,16 +771,30 @@ async function heartsLand() {
 
 /* ---------------- buyout ---------------- */
 function buyoutCtl(g) {
-  const takers = g.takers || [];
-  const share = takers.length ? Math.floor(g.pot / takers.length) : g.pot;
-  if (g.status === 'intro') return `<p class="dim">Pot: <b>${fmtCoins(g.pot)}</b> split between everyone who takes it.</p>
-    <div class="row">Pot <input class="sm" style="width:130px" type="number" data-ui="buyoutPot" value="${ui.buyoutPot ?? 50000000}"> Time <input class="sm" type="number" data-ui="buyoutSecs" value="${ui.buyoutSecs ?? 60}"> sec</div>
-    <div class="btns"><button class="btn go" data-act="buyStart">Open the Buyout</button></div>`;
-  if (g.status === 'open') return `<p class="dim">${takers.length} taken so far (${fmtCoins(share)} each).</p><div>${takers.map(pName).join(', ')}</div><div class="btns"><button class="btn red" data-act="buyClose">Close it now</button></div>`;
-  if (g.status === 'results') return `<p><b>${takers.length}</b> took the buyout${takers.length ? ` at ${fmtCoins(share)} coins each` : ''}.</p><div>${takers.map(pName).join(', ')}</div>
-    <div class="btns"><button class="btn red" data-act="buyConfirm">${takers.length ? 'Send them home + record payouts' : 'Nobody took it: continue'}</button></div>
-    <p class="dim" style="font-size:12px">Afterwards, click Auto-plan again so the cut lines fit the new player count.</p>`;
+  const fmt = fmtCoins;
+  if (g.status === 'intro') return `<p class="dim">The amount climbs from the start to the top over the time you set, slowly at first and then faster. The first player to grab it goes home with what it reached. Only one player can leave.</p>
+    <div class="row">Start <input class="sm" style="width:130px" type="number" data-ui="buyStartAmt" value="${ui.buyStartAmt ?? 1000000}"> Top <input class="sm" style="width:140px" type="number" data-ui="buyMax" value="${ui.buyMax ?? 100000000}"> Time <input class="sm" type="number" data-ui="buyoutSecs" value="${ui.buyoutSecs ?? 90}"> sec</div>
+    <div class="btns"><button class="btn go" data-act="buyStart">Start the climb</button></div>`;
+  if (g.status === 'open') return `<p>Now at <b data-buyamt>${fmt(L.buyoutValue(g, L.now()))}</b> coins, heading for ${fmt(g.max)}.</p><div class="btns"><button class="btn red" data-act="buyClose">Stop it now (nobody grabbed)</button></div>`;
+  if (g.status === 'results') return g.taker ? `<p><b>${pName(g.taker)}</b> grabbed it at <b>${fmt(g.amount)}</b> coins.</p>
+    <div class="btns"><button class="btn red" data-act="buyConfirm">Send them home + record the payout</button></div>
+    <p class="dim" style="font-size:12px">Afterwards, click Auto-plan again so the cut lines fit the new player count.</p>`
+    : `<p>Nobody grabbed it. Everyone stays in.</p><div class="btns"><button class="btn" data-act="buyConfirm">Continue</button></div>`;
   return '';
+}
+let buyLock = null;
+function buyoutCheck() {
+  const g = state.game; if (!g || g.type !== 'buyout' || g.status !== 'open' || buyLock === g.key) return;
+  const grabs = aliveUids().filter((u) => inputs[u] && inputs[u].grab);
+  if (!grabs.length) return;
+  buyLock = g.key;
+  // wait a moment so two near-simultaneous grabs are settled by who was really first
+  setTimeout(() => {
+    const gg = state.game; if (!gg || gg.key !== g.key || gg.status !== 'open') return;
+    const all = aliveUids().filter((u) => inputs[u] && inputs[u].grab).sort((a, b) => (inputs[a].at || 0) - (inputs[b].at || 0));
+    const taker = all[0], at = Math.min(inputs[taker].at || L.now(), gg.endsAt);
+    G({ status: 'results', taker, amount: L.buyoutValue(gg, at), endsAt: null });
+  }, 600);
 }
 
 /* ---------------- finale ---------------- */
@@ -1169,11 +1183,10 @@ async function act(a, el) {
       await eliminate(g.out || [], GAMES.vault.name); G({ status: 'done' }); break;
     }
     case 'ticketConfirm': await eliminate(g.out || [], GAMES.ticket.name); G({ status: 'done' }); break;
-    case 'buyStart': G({ status: 'open', pot: Number(ui.buyoutPot ?? 50000000), endsAt: L.now() + (ui.buyoutSecs ?? 60) * 1000 }); break;
-    case 'buyClose': G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) }); break;
+    case 'buyStart': { const t = L.now() + 3000, st = Math.max(0, Number(ui.buyStartAmt ?? 1000000)), mx = Math.max(st, Number(ui.buyMax ?? 100000000)); buyLock = null; G({ status: 'open', start: st, max: mx, startedAt: t, endsAt: t + Math.max(10, Number(ui.buyoutSecs ?? 90)) * 1000, taker: null, amount: null }); break; }
+    case 'buyClose': G({ status: 'results', taker: null, amount: null, endsAt: null }); break;
     case 'buyConfirm': {
-      const tk = g.takers || [];
-      if (tk.length) { const share = Math.floor(g.pot / tk.length); let upd = {}; tk.forEach((u) => Object.assign(upd, payoutUpd(u, share, 'Buyout share'))); await L.update('', upd); await eliminate(tk, GAMES.buyout.name); }
+      if (g.taker) { await L.update('', payoutUpd(g.taker, g.amount, 'The Buyout')); await eliminate([g.taker], GAMES.buyout.name); }
       G({ status: 'done' }); break;
     }
     case 'finShowdown': { const t = L.now(); G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + 40000 }); break; }
@@ -1265,7 +1278,7 @@ async function loadGame() {
   if (it.type === 'poison') { Object.assign(game, makePoisonPairs()); game.cutTo = n - game.pairs.length; }
   const extra = {};
   if (it.type === 'ticket') { const al = aliveUids(); const h = al[Math.floor(Math.random() * al.length)]; extra['hostonly/' + key] = { holder: h }; extra['private/' + h] = { role: 'ticket', key }; }
-  if (it.type === 'buyout') { game.pot = 50000000; game.cutTo = n; game.takers = []; }
+  if (it.type === 'buyout') { game.cutTo = n; }
   if (it.type === 'finale') { game.finalists = aliveUids(); game.clock = { rounds: 1, mode: 'count' }; game.cutTo = n; }
   await L.update('', { ...extra, 'state/game': game, 'state/phase': 'game', 'state/joinOpen': false, 'plan/step': step + 1 });
 }
@@ -1307,10 +1320,7 @@ async function towerFinish() {
 function onInputs() {
   const g = state.game;
   if (g && g.type === 'marbles' && g.status === 'playing') marblesResolve();
-  if (g && g.type === 'buyout' && g.status === 'open') {
-    const takers = aliveUids().filter((u) => inputs[u] && inputs[u].quit);
-    if (JSON.stringify(takers) !== JSON.stringify(g.takers || [])) G({ takers });
-  }
+  if (g && g.type === 'buyout' && g.status === 'open') buyoutCheck();
   if (g && g.type === 'vote' && g.status === 'voting') {
     const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
     if (n !== (g.voted || 0)) G({ voted: n });
@@ -1395,7 +1405,8 @@ function tick() {
   if (g.type === 'marbles' && g.status === 'playing' && L.now() > g.endsAt + 500) marblesTimeout();
   if (g.type === 'vote' && (g.status === 'voting' || g.status === 'final') && L.now() > g.endsAt + 500) voteLock();
   if (g.type === 'vote' && g.status === 'campaign' && L.now() > g.endsAt + 500) G({ status: 'final', voted: 0, endsAt: L.now() + (ui.voteFinalSecs ?? 45) * 1000 });
-  if (g.type === 'buyout' && g.status === 'open' && L.now() > g.endsAt + 500) G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) });
+  if (g.type === 'buyout' && g.status === 'open' && L.now() > g.endsAt + 1500 && buyLock !== g.key) G({ status: 'results', taker: null, amount: null, endsAt: null });
+  document.querySelectorAll('[data-buyamt]').forEach((el) => { if (state.game && state.game.type === 'buyout') el.textContent = fmtCoins(L.buyoutValue(state.game, L.now())); });
   if (g.type === 'finale' && g.status === 'playing' && (L.now() > g.endsAt + 1000 || (g.finalists || []).every((u) => live[u] && live[u].r && live[u].r.length >= 1))) finaleShowdownEnd();
   if (g.type === 'sacrifice' && g.status === 'voting' && L.now() > g.endsAt + 500) sacLock();
   if (g.type === 'circle' && g.status === 'guessing' && g.endsAt && L.now() > g.endsAt + 500) circleReveal();
@@ -1502,7 +1513,7 @@ function botTick() {
     }
   }
   if (g.type === 'buyout' && g.status === 'open') {
-    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); if (Math.random() < 0.2) setTimeout(() => L.set(`inputs/${g.key}/${b}`, { quit: true, at: L.TS() }), 2000 + Math.random() * 5000); }
+    for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); if (Math.random() < 0.35) setTimeout(() => { if (state.game && state.game.status === 'open') L.set(`inputs/${g.key}/${b}`, { grab: true, at: L.TS() }); }, Math.max(0, g.startedAt - L.now()) + (0.4 + Math.random() * 0.6) * (g.endsAt - g.startedAt)); }
   }
   if (g.type === 'finale' && g.status === 'playing') {
     for (const b of (g.finalists || []).filter((u) => bots.includes(u))) {
