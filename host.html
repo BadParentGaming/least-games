@@ -135,7 +135,7 @@ function render() {
   if (!L.LG.uid) return;
   const al = aliveUids().length, tot = allUids().length;
   document.getElementById('counts').textContent = `${al} alive · ${tot} joined`;
-  document.getElementById('app').innerHTML = gameCard() + planCard() + playersCard() + juryCard() + boxCard() + payoutsCard() + shareCard() + settingsCard();
+  document.getElementById('app').innerHTML = payBanner() + gameCard() + planCard() + playersCard() + juryCard() + boxCard() + payoutsCard() + shareCard() + settingsCard();
   bind();
 }
 
@@ -284,19 +284,22 @@ function circleCtl(g) {
   const secret = `<div class="secret"><b class="tag">SECRET · ONLY YOU SEE THIS</b>
     <div class="row" style="margin-top:6px">Giver: ${avatar(players[giver], 22, giver)} <b>${pName(giver)}</b></div>
     <div>Box going to: <b>${give ? pName(give) : '…choosing'}</b></div>
+    ${giver && inputs[giver] && inputs[giver].msg ? `<div>Message: “${esc(inputs[giver].msg)}”</div>` : ''}
     ${rcv ? `<div>Receiver's guess: <b>${guess ? pName(guess) : '…none yet'}</b>${guess ? (guess === giver ? ' <span style="color:var(--green)">(RIGHT: giver goes)</span>' : ' <span style="color:var(--red)">(WRONG: receiver goes)</span>') : ''}</div>` : ''}</div>`;
   if (g.status === 'giving') {
     const opts = al.filter((u) => u !== giver);
     return header + `<p class="dim">The giver is choosing on their phone.</p>
       <div class="btns"><button class="btn go" data-act="circleDeliver" ${give ? '' : 'disabled'}>Deliver the box${give ? ' to ' + pName(give) : ''}</button></div>
+      <p class="dim" style="font-size:12px">The giver has to pick a player and write a message before you can deliver.</p>
       <details style="margin-top:6px"><summary class="dim">Giver stalling? Pick for them</summary>
       <select id="forceGive">${opts.map((u) => `<option value="${u}">${pName(u)}</option>`).join('')}</select>
       <div class="btns"><button class="btn mini" data-act="circleForceGive">Send it to this player</button></div></details>${secret}`;
   }
-  if (g.status === 'discuss') return header + `<p class="dim">${pName(rcv)} has the box and can already tap a guess on their phone. Let everyone talk, then start the countdown (or reveal right away if they've locked in).</p>
+  const msgBox = g.msg ? `<div class="grpbox">💌 “${esc(g.msg)}” ${g.msgShown ? '<span class="dim">(on stream)</span>' : `<button class="btn mini go" data-act="circleShowMsg">Show on stream</button>`}</div>` : '';
+  if (g.status === 'discuss') return header + msgBox + `<p class="dim">${pName(rcv)} has the box and the message, and can already tap a guess. Read the message out or show it on stream, let everyone talk, then start the countdown.</p>
     <div class="row">Countdown <input class="sm" type="number" min="10" max="600" data-ui="guessSecs" value="${ui.guessSecs}"> sec</div>
     <div class="btns"><button class="btn go" data-act="circleGuess">Start guess countdown</button><button class="btn" data-act="circleReveal" ${guess ? '' : 'disabled'}>Reveal now</button></div>${secret}`;
-  if (g.status === 'guessing') return header + `<p class="dim">${pName(rcv)} is guessing. If time runs out with no guess, ${pName(rcv)} goes home.</p>
+  if (g.status === 'guessing') return header + msgBox + `<p class="dim">${pName(rcv)} is guessing. If time runs out with no guess, ${pName(rcv)} goes home.</p>
     <div class="btns"><button class="btn go" data-act="circleReveal">Reveal</button></div>${secret}`;
   if (g.status === 'reveal') return header + `<p>Revealed: <b>${pName(g.result.out)}</b> goes home.</p>
     <div class="btns"><button class="btn red" data-act="circleConfirm">Eliminate ${pName(g.result.out)}</button></div>`;
@@ -419,27 +422,88 @@ async function marblesTimeout() {
 }
 
 /* ---------------- elimination vote ---------------- */
+/* ---------------- elimination vote ----------------
+   1. Everyone votes secretly. The top (going home + 1) become nominees; the vote is revealed, including who voted for whom.
+   2. Bribe round: nominees offer coins to the other players, who can accept. Voting is locked so they have to talk.
+   3. Final vote: everyone who isn't nominated votes. The nominees with the most votes go home.
+   An accepted bribe pays out only if that player did NOT vote for the nominee who offered it. */
+const voteNoms = (g) => g.nominees || [];
+const voteVoters = (g) => aliveUids().filter((u) => !voteNoms(g).includes(u));
+function voteTally(field, allowed, voters) {
+  const t = {}; voters.forEach((u) => { const p = inputs[u] && inputs[u][field]; if (p && p !== u && allowed.includes(p)) t[p] = (t[p] || 0) + 1; }); return t;
+}
+function voteBribes(g) {
+  // [{from, to, coins, accepted}]
+  const out = []; voteNoms(g).forEach((b) => { const o = (inputs[b] && inputs[b].bribes) || {}; Object.keys(o).forEach((v) => { const c = Number(o[v]) || 0; if (c > 0 && voteVoters(g).includes(v)) out.push({ from: b, to: v, coins: Math.min(c, g.bribeMax || 0), accepted: !!(inputs[v] && inputs[v].acc && inputs[v].acc[b]) }); }); });
+  return out;
+}
 function voteCtl(g) {
-  const outN = g.from - g.cutTo;
-  const al = aliveUids();
-  const tally = {}; al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p) tally[p] = (tally[p] || 0) + 1; });
-  const secret = `<div class="secret"><b class="tag">SECRET · LIVE TALLY</b>${Object.keys(tally).sort((a, b) => tally[b] - tally[a]).map((u) => `<div>${pName(u)}: <b>${tally[u]}</b></div>`).join('') || '<div class="dim">No votes yet</div>'}</div>`;
-  if (g.status === 'intro') return `<p class="dim">${outN} player${outN === 1 ? '' : 's'} with the most votes go home.</p>
-    <div class="row">Voting time <input class="sm" type="number" min="20" max="900" data-ui="voteSecs" value="${ui.voteSecs ?? 120}"> sec</div>
-    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="voteStart">Start voting</button></div>`;
-  if (g.status === 'voting') return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="voteLock">Lock votes now</button></div>${secret}`;
-  if (g.status === 'locked') return `<p class="dim">Votes are locked. Reveal the tally on the overlay.</p><div class="btns"><button class="btn go" data-act="voteReveal">Reveal the votes</button></div>${secret}`;
-  if (g.status === 'reveal') return `<p>Going home: <b>${(g.out || []).map(pName).join(', ')}</b></p><div class="btns"><button class="btn red" data-act="voteConfirm">Eliminate ${(g.out || []).length}</button></div>`;
+  const outN = g.from - g.cutTo, al = aliveUids();
+  if (g.status === 'intro') return `<p class="dim">Round 1: everyone votes. The top ${outN + 1} are nominated and everyone sees who voted for whom. Then the nominees get a bribe round (voting locked, so they have to talk), and a final vote sends ${outN} home.</p>
+    <div class="row">Round 1 vote <input class="sm" type="number" min="20" max="900" data-ui="voteSecs" value="${ui.voteSecs ?? 60}"> sec</div>
+    <div class="row" style="margin-top:6px">Bribe round <input class="sm" type="number" min="20" max="900" data-ui="voteBribeSecs" value="${ui.voteBribeSecs ?? 120}"> sec</div>
+    <div class="row" style="margin-top:6px">Final vote <input class="sm" type="number" min="15" max="600" data-ui="voteFinalSecs" value="${ui.voteFinalSecs ?? 45}"> sec</div>
+    <div class="row" style="margin-top:6px">Max bribe <input class="sm" style="width:150px" type="number" min="0" data-ui="voteBribeMax" value="${ui.voteBribeMax ?? 10000000}"></div>
+    ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="voteStart">Start round 1 vote</button></div>`;
+  if (g.status === 'voting') {
+    const t = voteTally('pick', al, al);
+    return `<p class="dim">${g.voted || 0}/${al.length} have voted. Locks when the timer ends.</p><div class="btns"><button class="btn red" data-act="voteLock">Lock round 1 now</button></div>
+      <div class="secret"><b class="tag">SECRET · LIVE TALLY</b>${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div>${pName(u)}: <b>${t[u]}</b></div>`).join('') || '<div class="dim">No votes yet</div>'}</div>`;
+  }
+  const r1 = g.r1 || {};
+  const r1List = `<div class="grpbox">${voteNoms(g).map((n) => `<div><b>${pName(n)}</b> · ${(r1.tally || {})[n] || 0} votes from ${Object.keys(r1.picks || {}).filter((u) => r1.picks[u] === n).map(pName).join(', ') || 'nobody'}</div>`).join('')}</div>`;
+  if (g.status === 'nominated') return `<p>On the block: <b>${voteNoms(g).map(pName).join(' and ')}</b>. The overlay and phones show who voted for whom.</p>${r1List}
+    <div class="btns"><button class="btn go" data-act="voteBribe">Start the bribe round (${ui.voteBribeSecs ?? 120}s)</button></div>`;
+  const deals = voteBribes(g);
+  const dealList = `<div class="secret"><b class="tag">SECRET · BRIBES</b>${deals.map((d) => `<div>${pName(d.from)} → ${pName(d.to)}: <b>${fmtCoins(d.coins)}</b> ${d.accepted ? '✅ accepted' : '…'}</div>`).join('') || '<div class="dim">No bribes yet</div>'}</div>`;
+  if (g.status === 'campaign') return `<p class="dim">Bribe round. Voting is locked until the timer ends. Nominees: ${voteNoms(g).map(pName).join(', ')}.</p>
+    <div class="btns"><button class="btn go" data-act="voteFinal">Open the final vote now</button></div>${dealList}`;
+  if (g.status === 'final') {
+    const t = voteTally('final', voteNoms(g), voteVoters(g));
+    return `<p class="dim">Final vote: ${g.voted || 0}/${voteVoters(g).length} have voted.</p><div class="btns"><button class="btn red" data-act="voteLock">Lock the final vote now</button></div>
+      <div class="secret"><b class="tag">SECRET · FINAL TALLY</b>${voteNoms(g).map((u) => `<div>${pName(u)}: <b>${t[u] || 0}</b></div>`).join('')}</div>${dealList}`;
+  }
+  if (g.status === 'locked') { const h = hostonly[g.key] || {}; return `<p class="dim">Final votes are locked. Going home: <b>${(h.out || []).map(pName).join(', ')}</b></p><div class="btns"><button class="btn go" data-act="voteReveal">Reveal the final vote + bribes</button></div>`; }
+  if (g.status === 'reveal') {
+    const d = g.deals || [];
+    return `<p>Going home: <b>${(g.out || []).map(pName).join(', ')}</b></p>${d.length ? `<div class="grpbox">${d.map((x) => `<div>${pName(x.from)} → ${pName(x.to)} ${fmtCoins(x.coins)}: ${x.kept ? '<b style="color:var(--green)">kept the deal (paid)</b>' : '<b style="color:var(--red)">broke the deal (no pay)</b>'}</div>`).join('')}</div>` : ''}
+      <div class="btns"><button class="btn red" data-act="voteConfirm">Eliminate ${(g.out || []).length}${d.some((x) => x.kept) ? ' + queue bribe payments' : ''}</button></div>`;
+  }
   return '';
 }
 async function voteLock() {
-  const g = state.game; if (!g || g.status !== 'voting') return;
-  const al = aliveUids(); const tally = {};
-  al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && al.includes(p) && p !== u) tally[p] = (tally[p] || 0) + 1; });
-  const order = al.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || fallbackRank(b) - fallbackRank(a));
-  const out = order.slice(0, Math.max(0, g.from - g.cutTo));
-  await L.set('hostonly/' + g.key, { tally, out });
-  await G({ status: 'locked', endsAt: null });
+  const g = state.game; if (!g || g.type !== 'vote') return;
+  if (g.status === 'voting') {
+    const al = aliveUids(), k = Math.max(0, g.from - g.cutTo);
+    const picks = {}; al.forEach((u) => { const p = inputs[u] && inputs[u].pick; if (p && al.includes(p) && p !== u) picks[u] = p; });
+    const tally = voteTally('pick', al, al);
+    const order = al.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || fallbackRank(b) - fallbackRank(a));
+    const nominees = order.slice(0, Math.min(al.length, k + 1));
+    await G({ status: 'nominated', endsAt: null, nominees, r1: { tally, picks }, voted: 0 });
+    return;
+  }
+  if (g.status === 'final' || g.status === 'campaign') {
+    const noms = voteNoms(g), voters = voteVoters(g), k = Math.max(0, g.from - g.cutTo);
+    const tally = voteTally('final', noms, voters), r1t = (g.r1 || {}).tally || {};
+    const order = noms.slice().sort((a, b) => (tally[b] || 0) - (tally[a] || 0) || (r1t[b] || 0) - (r1t[a] || 0) || fallbackRank(b) - fallbackRank(a));
+    const out = order.slice(0, k);
+    const finals = {}; voters.forEach((u) => { const f = inputs[u] && inputs[u].final; if (f && noms.includes(f)) finals[u] = f; });
+    const deals = voteBribes(g).filter((d) => d.accepted).map((d) => ({ ...d, kept: finals[d.to] !== d.from }));
+    await L.set('hostonly/' + g.key, { tally, out, finals, deals });
+    await G({ status: 'locked', endsAt: null });
+  }
+}
+// Pass offers to the players they're for (and acceptances back to the nominee), through each player's private box.
+let voteRelaySig = '';
+function voteRelay(g) {
+  const deals = voteBribes(g);
+  const sig = JSON.stringify(deals);
+  if (sig === voteRelaySig) return; voteRelaySig = sig;
+  const upd = {};
+  aliveUids().forEach((u) => { upd['private/' + u + '/bribes'] = null; upd['private/' + u + '/accepted'] = null; });
+  deals.forEach((d) => { upd['private/' + d.to + '/bribes/' + d.from] = d.coins; if (d.accepted) upd['private/' + d.from + '/accepted/' + d.to] = true; });
+  upd['state/game/bribeCount'] = deals.length; upd['state/game/bribeTaken'] = deals.filter((d) => d.accepted).length;
+  L.update('', upd);
 }
 
 
@@ -600,7 +664,8 @@ function finaleCtl(g) {
   if (g.status === 'playing') return `<p class="dim">Showdown in progress…</p>${f.map((u) => `<div>${pName(u)}: <b>${(live[u] && live[u].s) || 0}</b> pts</div>`).join('')}<div class="btns"><button class="btn" data-act="finShowEnd">End showdown now</button></div>`;
   if (g.status === 'talk') {
     const c = inputs[g.decider] && inputs[g.decider].choice;
-    return `<p><b>${pName(g.holder)}</b> holds the box and has seen inside. <b>${pName(g.decider)}</b> talks to them, then decides: steal the box or take the other one.</p>
+    return `<p><b>${pName(g.holder)}</b> holds the box and has seen inside. They must tell <b>${pName(g.decider)}</b> what's in it (they can lie). Then ${pName(g.decider)} decides.</p>
+      <div class="grpbox">📢 ${g.claim ? `${pName(g.holder)} says: “${esc(g.claim)}” ${g.claimShown ? '<span class="dim">(on stream)</span>' : `<button class="btn mini go" data-act="finShowClaim">Show on stream</button>`}` : `<span class="dim">Waiting for ${pName(g.holder)} to say what's in the box…</span>`}</div>
       <div class="secret"><b class="tag">SECRET</b><div>${pName(g.decider)}'s pick: <b>${c ? (c === 'steal' ? 'STEAL THEIR BOX' : 'TAKE THE OTHER BOX') : '…still deciding'}</b></div></div>${boxLine}
       <div class="btns"><button class="btn go" data-act="finReveal" ${c ? '' : 'disabled'}>Reveal 📦 (plays the sound)</button></div>
       <p class="dim" style="font-size:12px;margin-bottom:0">They can change their pick until you click Reveal.</p>`;
@@ -664,6 +729,16 @@ function boxCard() {
     <b>Box 1: the holder's box</b><div style="height:4px"></div>${fld('boxALabel', 'boxACoins', 'e.g. 500,000,000 COINS')}
     <div style="height:10px"></div><b>Box 2: the other box</b><div style="height:4px"></div>${fld('boxBLabel', 'boxBCoins', 'e.g. 100,000,000 COINS or A rubber chicken')}
     <div class="btns"><button class="btn mini go" data-act="boxSeal">${bx.sealed ? 'Re-seal both boxes' : 'Seal both boxes'}</button></div></div>`;
+}
+// Big reminder at the top of the dock whenever coins are waiting to be sent
+function payBanner() {
+  const p = state.payouts || {}, unpaid = Object.keys(p).filter((k) => !p[k].paid);
+  if (!unpaid.length) return '';
+  const total = unpaid.reduce((a, k) => a + Math.max(0, Number(p[k].coins) || 0), 0);
+  const connected = sb && sb.readyState === 1;
+  return `<div class="card" style="border:2px solid #ffd23f;background:#2a2206"><div class="row"><b style="font-size:16px;flex:1">💰 ${unpaid.length} coin payout${unpaid.length === 1 ? '' : 's'} waiting (${fmtCoins(total)} coins)</b></div>
+    <div class="btns">${connected ? `<button class="btn go" data-act="payAll">Send to Streamer.bot now</button>` : `<span style="color:var(--red)">Connect Streamer.bot first (Streamer.bot card below), then send.</span>`}</div>
+    <p class="dim" style="font-size:12px;margin-bottom:0">Details are in the Coin payouts card further down.</p></div>`;
 }
 function payoutsCard() {
   const p = state.payouts || {};
@@ -815,19 +890,21 @@ async function act(a, el) {
       const round = (g.round || 0) + 1;
       const roundKey = g.key + '_r' + round;
       await L.update('', { ['hostonly/' + g.key + '/giver']: giver, ['private/' + giver]: { role: 'giver', round: roundKey } });
-      G({ status: 'giving', round, roundKey, receiver: null, result: null, endsAt: null }); break;
+      G({ status: 'giving', round, roundKey, receiver: null, result: null, endsAt: null, msg: null, msgShown: false }); break;
     }
     case 'circleForceGive': {
       const giver = (hostonly[g.key] || {}).giver;
-      await L.set('inputs/' + g.roundKey + '/' + giver, { give: document.getElementById('forceGive').value, at: L.TS(), forced: true });
+      await L.set('inputs/' + g.roundKey + '/' + giver, { give: document.getElementById('forceGive').value, msg: (inputs[giver] && inputs[giver].msg) || '(The giver stayed silent…)', at: L.TS(), forced: true });
       break;
     }
     case 'circleDeliver': {
       const giver = (hostonly[g.key] || {}).giver;
       const give = inputs[giver] && inputs[giver].give;
-      if (give) G({ status: 'discuss', receiver: give });
+      if (give) G({ status: 'discuss', receiver: give, msg: String(inputs[giver].msg || '(no message)').slice(0, 120), msgShown: false });
       break;
     }
+    case 'circleShowMsg': G({ msgShown: true }); break;
+    case 'finShowClaim': G({ claimShown: true }); break;
     case 'circleGuess': G({ status: 'guessing', endsAt: L.now() + ui.guessSecs * 1000 }); break;
     case 'circleReveal': return circleReveal();
     case 'circleConfirm': {
@@ -848,10 +925,18 @@ async function act(a, el) {
     case 'marbStart': G({ status: 'playing', endsAt: L.now() + (ui.marbleSecs ?? 240) * 1000 }); break;
     case 'marbEnd': return marblesTimeout();
     case 'marbConfirm': { const losers = (g.pairs || []).map((p) => (p.winner === p.a ? p.b : p.a)); await eliminate(losers, GAMES.marbles.name); G({ status: 'done' }); break; }
-    case 'voteStart': G({ status: 'voting', voted: 0, endsAt: L.now() + (ui.voteSecs ?? 120) * 1000 }); break;
+    case 'voteStart': voteRelaySig = ''; G({ status: 'voting', voted: 0, bribeMax: Math.max(0, Number(ui.voteBribeMax ?? 10000000)), endsAt: L.now() + (ui.voteSecs ?? 60) * 1000 }); break;
     case 'voteLock': return voteLock();
-    case 'voteReveal': { const h = hostonly[g.key] || {}; G({ status: 'reveal', tally: h.tally || {}, out: h.out || [] }); break; }
-    case 'voteConfirm': await eliminate(g.out || [], GAMES.vote.name); G({ status: 'done' }); break;
+    case 'voteBribe': G({ status: 'campaign', endsAt: L.now() + (ui.voteBribeSecs ?? 120) * 1000 }); break;
+    case 'voteFinal': G({ status: 'final', voted: 0, endsAt: L.now() + (ui.voteFinalSecs ?? 45) * 1000 }); break;
+    case 'voteReveal': { const h = hostonly[g.key] || {}; G({ status: 'reveal', tally: h.tally || {}, out: h.out || [], finals: h.finals || {}, deals: h.deals || [] }); break; }
+    case 'voteConfirm': {
+      const upd = {};
+      (g.deals || []).filter((d) => d.kept && d.coins > 0).forEach((d) => { Object.assign(upd, payoutUpd(d.to, d.coins, 'Bribe from ' + nameOf(players[d.from]))); Object.assign(upd, payoutUpd(d.from, -d.coins, 'Bribe to ' + nameOf(players[d.to]))); });
+      aliveUids().forEach((u) => { upd['private/' + u + '/bribes'] = null; upd['private/' + u + '/accepted'] = null; });
+      await L.update('', upd);
+      await eliminate(g.out || [], GAMES.vote.name); G({ status: 'done' }); break;
+    }
     case 'lifeShuffle': G({ boats: makeBoats((g.boats || []).length || 1) }); break;
     case 'lifeCharge': ui.lifeCharge = el.checked; saveUi(); break;
     case 'lifeStart': G({ status: 'bidding', maxBid: Math.max(0, Number(ui.lifeMax ?? 10000000)), charge: ui.lifeCharge !== false, bidCount: (g.boats || []).map(() => 0), endsAt: L.now() + (ui.lifeSecs ?? 90) * 1000 }); break;
@@ -1023,9 +1108,16 @@ function onInputs() {
     const n = aliveUids().filter((u) => inputs[u] && inputs[u].pick).length;
     if (n !== (g.voted || 0)) G({ voted: n });
   }
+  if (g && g.type === 'vote' && (g.status === 'campaign' || g.status === 'final')) voteRelay(g);
+  if (g && g.type === 'vote' && g.status === 'final') {
+    const n = voteVoters(g).filter((u) => inputs[u] && inputs[u].final).length;
+    if (n !== (g.voted || 0)) G({ voted: n });
+  }
   if (g && g.type === 'finale' && g.status === 'talk') {
     const c = !!(inputs[g.decider] && inputs[g.decider].choice);
     if (c !== !!g.decided) G({ decided: c });
+    const cl = (inputs[g.holder] && inputs[g.holder].claim) ? String(inputs[g.holder].claim).slice(0, 80) : null;
+    if (cl && cl !== g.claim) G({ claim: cl, claimShown: false });
   }
   if (g && g.type === 'allegiance' && g.status === 'picking') {
     const p = inputs[g.saver] && inputs[g.saver].pick;
@@ -1078,7 +1170,8 @@ function tick() {
   if (g.type === 'allegiance' && g.status === 'picking' && g.deadline && L.now() > g.deadline + 500) allegianceSave(null);
   if (g.type === 'train' && g.status === 'picking' && g.endsAt && L.now() > g.endsAt + 500) trainTimeout();
   if (g.type === 'marbles' && g.status === 'playing' && L.now() > g.endsAt + 500) marblesTimeout();
-  if (g.type === 'vote' && g.status === 'voting' && L.now() > g.endsAt + 500) voteLock();
+  if (g.type === 'vote' && (g.status === 'voting' || g.status === 'final') && L.now() > g.endsAt + 500) voteLock();
+  if (g.type === 'vote' && g.status === 'campaign' && L.now() > g.endsAt + 500) G({ status: 'final', voted: 0, endsAt: L.now() + (ui.voteFinalSecs ?? 45) * 1000 });
   if (g.type === 'buyout' && g.status === 'open' && L.now() > g.endsAt + 500) G({ status: 'results', endsAt: null, takers: aliveUids().filter((u) => inputs[u] && inputs[u].quit) });
   if (g.type === 'finale' && g.status === 'playing' && (L.now() > g.endsAt + 1000 || (g.finalists || []).every((u) => live[u] && live[u].r && live[u].r.length >= 1))) finaleShowdownEnd();
   if (g.type === 'sacrifice' && g.status === 'voting' && L.now() > g.endsAt + 500) sacLock();
@@ -1153,6 +1246,31 @@ function botTick() {
   if (g.type === 'vote' && g.status === 'voting') {
     for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); const o = aliveUids().filter((u) => u !== b); setTimeout(() => L.set(`inputs/${g.key}/${b}`, { pick: o[Math.floor(Math.random() * o.length)], at: L.TS() }), 800 + Math.random() * 3000); }
   }
+  if (g.type === 'vote' && g.status === 'campaign') {
+    for (const b of bots) {
+      if (players[b].status !== 'alive') continue;
+      if (voteNoms(g).includes(b) && !botDone.has(g.key + b + 'bribe')) {
+        botDone.add(g.key + b + 'bribe');
+        const vs = voteVoters(g).filter(() => Math.random() < 0.5).slice(0, 3);
+        vs.forEach((v, i) => setTimeout(() => L.set(`inputs/${g.key}/${b}/bribes/${v}`, Math.round((Math.random() * (g.bribeMax || 0)) / 100000) * 100000 || 100000), 1500 + i * 1200));
+      }
+      if (!voteNoms(g).includes(b)) {
+        const offers = voteNoms(g).filter((n) => inputs[n] && inputs[n].bribes && inputs[n].bribes[b]);
+        offers.forEach((n) => { const k = g.key + b + 'acc' + n; if (botDone.has(k)) return; botDone.add(k); if (Math.random() < 0.6) setTimeout(() => L.set(`inputs/${g.key}/${b}/acc/${n}`, true), 1000 + Math.random() * 2000); });
+      }
+    }
+  }
+  if (g.type === 'vote' && g.status === 'final') {
+    for (const b of bots) {
+      const k = g.key + b + 'final'; if (botDone.has(k) || players[b].status !== 'alive' || voteNoms(g).includes(b)) continue; botDone.add(k);
+      const noms = voteNoms(g), acc = Object.keys((inputs[b] && inputs[b].acc) || {});
+      // most bots honour a bribe they took; some break it
+      const avoid = Math.random() < 0.75 ? acc : [];
+      const opts = noms.filter((n) => !avoid.includes(n));
+      const pick = (opts.length ? opts : noms)[Math.floor(Math.random() * (opts.length || noms.length))];
+      setTimeout(() => L.update(`inputs/${g.key}/${b}`, { final: pick }), 800 + Math.random() * 2500);
+    }
+  }
   if (g.type === 'buyout' && g.status === 'open') {
     for (const b of bots) { const k = g.key + b; if (botDone.has(k) || players[b].status !== 'alive') continue; botDone.add(k); if (Math.random() < 0.2) setTimeout(() => L.set(`inputs/${g.key}/${b}`, { quit: true, at: L.TS() }), 2000 + Math.random() * 5000); }
   }
@@ -1163,7 +1281,11 @@ function botTick() {
       setTimeout(() => L.set(`live/${g.key}/${b}`, { s: 500 + Math.floor(Math.random() * 450), r: [0], dead: false, t: L.TS() }), 6000 + Math.random() * 4000);
     }
   }
-  if (g.type === 'finale' && g.status === 'talk' && bots.includes(g.decider) && !botDone.has(g.key + 'choice')) {
+  if (g.type === 'finale' && g.status === 'talk' && bots.includes(g.holder) && !botDone.has(g.key + 'claim')) {
+    botDone.add(g.key + 'claim'); const lies = ['50 million coins', 'Nothing. Trust me.', 'The good stuff', 'A carrot'];
+    setTimeout(() => L.update(`inputs/${g.key}/${g.holder}`, { claim: lies[Math.floor(Math.random() * lies.length)] }), 1500);
+  }
+  if (g.type === 'finale' && g.status === 'talk' && bots.includes(g.decider) && g.claim && !botDone.has(g.key + 'choice')) {
     botDone.add(g.key + 'choice'); setTimeout(() => L.set(`inputs/${g.key}/${g.decider}`, { choice: Math.random() < 0.5 ? 'steal' : 'other', at: L.TS() }), 3000);
   }
   if (juryKey && g.status !== 'done') {
@@ -1197,7 +1319,8 @@ function botTick() {
     if (g.status === 'giving' && bots.includes(giver) && !botDone.has(g.roundKey + 'give')) {
       botDone.add(g.roundKey + 'give');
       const opts = aliveUids().filter((u) => u !== giver);
-      setTimeout(() => { if (!(inputs[giver] && inputs[giver].give)) L.set(`inputs/${g.roundKey}/${giver}`, { give: opts[Math.floor(Math.random() * opts.length)], at: L.TS() }); }, 1500);
+      const lines = ['You know what you did.', 'Trust nobody. Especially me.', 'This box is a gift. Probably.', 'I have been watching you.', 'Pick wrong and enjoy the jury.'];
+      setTimeout(() => { if (!(inputs[giver] && inputs[giver].give)) L.set(`inputs/${g.roundKey}/${giver}`, { give: opts[Math.floor(Math.random() * opts.length)], msg: lines[Math.floor(Math.random() * lines.length)], at: L.TS() }); }, 1500);
     }
     if ((g.status === 'discuss' || g.status === 'guessing') && bots.includes(g.receiver) && !botDone.has(g.roundKey + 'guess')) {
       botDone.add(g.roundKey + 'guess');
