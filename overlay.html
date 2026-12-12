@@ -176,11 +176,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=12';
+import * as L from './lg-core.js?v=13';
 import SFX_BOX from './sfx-box.js?v=7';
+import * as S from './lg-sfx.js?v=13';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=12';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=13';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -193,8 +194,51 @@ if (params.get('bg') !== '0') L.cutBackground('radial-gradient(ellipse at 50% 20
 let players = {}, state = {}, live = {}, liveKey = null, unsubLive = null;
 // The overlay only ever reads public data: no inputs, no hostonly, no private.
 await L.init('overlay');
+/* ---------------- sounds on stream ---------------- */
+const sfxOn = params.get('sfx') !== '0';
+S.setVolume(Number(params.get('vol') ?? 1), Number(params.get('music') ?? 0.55));
+if (sfxOn) S.preload(['1.ogg', '2.mp3', '3.mp3', '4.mp3', '5.mp3', '6.mp3', '7.mp3', '8.mp3', '9.mp3', '10.mp3', '11.mp3', '13.mp3', '15.mp3', '17.mp3', '18.mp3']);
+const SOCIAL_TALK = ['voting', 'nominated', 'campaign', 'final', 'talk', 'grabbing', 'giving', 'guessing', 'discuss', 'bidding', 'picking', 'open', 'chosen'];
+let sp = { key: null, status: null, turn: null, shown: 0, shotTurn: null, left: false };
+let cd = { ends: null, src: null, buzzed: null };
+function sfxDirector() {
+  if (!sfxOn) return;
+  const g = state.game;
+  if (!g || !g.key) { S.musicTo(null); sp = { key: null }; return; }
+  const fresh = sp.key !== g.key, prev = fresh ? null : sp.status, st = g.status;
+  // background music
+  const skillish = L.isSkill(g.type) || g.type === 'hearts';
+  let want = null;
+  if (skillish && ['playing', 'aiming', 'flying'].includes(st)) want = '2.mp3';
+  else if (!skillish && SOCIAL_TALK.includes(st)) want = '1.ogg';
+  S.musicTo(want);
+  if (!fresh && prev !== st) {
+    if (prev === 'intro' && st !== 'done') S.play('4.mp3');
+    if ((prev === 'voting' || prev === 'final') && st !== 'done') S.play('7.mp3');
+    const buildUp = (g.type === 'vote' && st === 'locked') || (g.type === 'ticket' && st === 'locked') || (g.type === 'rigged' && st === 'tally') || (g.type === 'vault' && st === 'grabbed');
+    if (buildUp) S.play('3.mp3', 1, 900);
+    if (g.type === 'vote' && st === 'nominated') S.play('18.mp3');
+    if (g.type === 'rigged' && st === 'results') S.play('17.mp3');
+  }
+  if (g.type === 'vault' && st === 'grabbing' && (fresh || sp.turn !== g.turn || prev !== st)) S.play('13.mp3', 0.9);
+  if (g.type === 'vault' && st === 'reveal' && (g.shown || 0) > (sp.shown || 0)) S.play('15.mp3');
+  if (g.type === 'hearts' && st === 'flying' && g.shot && sp.shotTurn !== g.turnNo) { sp.shotTurn = g.turnNo; S.shotSounds(g.shot, (g.lives || {})[g.shot.hit], L.now()); }
+  sp = { ...sp, key: g.key, status: st, turn: g.turn, shown: g.shown || 0 };
+}
+// last-five-seconds countdown and the buzzer, for any timer on screen
+setInterval(() => {
+  if (!sfxOn) return;
+  const g = state.game, ends = g && g.endsAt;
+  if (cd.src && cd.ends !== ends) { try { cd.src.stop(); } catch (e) {} cd.src = null; }
+  if (!ends) { cd.ends = null; return; }
+  const rem = ends - L.now();
+  if (cd.ends !== ends) { cd = { ends, src: null, buzzed: null, ticked: false }; }
+  if (!cd.ticked && rem <= 5400 && rem > 4200) { cd.ticked = true; S.play('5.mp3').then((s) => { if (cd.ends === ends) cd.src = s; else if (s) try { s.stop(); } catch (e) {} }); }
+  if (cd.buzzed !== ends && rem <= 0 && rem > -1500) { cd.buzzed = ends; cd.src = null; S.play('6.mp3'); }
+}, 100);
 L.on('players', (v) => { players = L.clean(v); render(); });
-L.on('state', (v) => { const prevOut = state.lastOut; state = v || {}; watchLive(); render(); maybeSplash(prevOut); });
+L.on('state', (v) => { const prevOut = state.lastOut; state = v || {}; watchLive(); render(); maybeSplash(prevOut); sfxDirector(); });
+
 
 function watchLive() {
   const g = state.game;
