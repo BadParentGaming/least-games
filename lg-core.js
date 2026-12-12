@@ -180,7 +180,7 @@ export const GAMES = {
   },
   finale: {
     name: "What's in the Box", kind: 'finale',
-    rules: "The final two play one Clock Out round. The winner gets a box and is the only one who knows what's inside. First they must tell the other finalist what's in it, and they're allowed to lie. Then the other finalist decides: steal their box, or take the other box. Both boxes could hold something worth having."
+    rules: "The final two play one Clock Out round. The winner gets a box and is the only one who knows what's inside. Nobody is ever told what the top prize is, so they can't be sure if theirs is the big one. First they must tell the other finalist how many coins are in it, and they're allowed to lie. Then the other finalist decides: steal their box, or take the other box. The boxes are revealed one at a time."
   },
   allegiance: {
     name: 'Allegiance Chain', kind: 'social',
@@ -217,6 +217,10 @@ export const GAMES = {
   ticket: {
     name: 'Golden Ticket', kind: 'social',
     rules: 'One player secretly holds the Golden Ticket, and only they know it. Everyone votes for someone to send home. The most-voted players go, but the ticket holder cannot be voted out: if it is them, the next most-voted player goes instead.'
+  },
+  vault: {
+    name: 'The Vault', kind: 'social',
+    rules: 'A pile of cult coins sits in the vault. One at a time, in a secret random order, each player goes in alone and takes as much or as little as they want. You only see what is left when it is your turn. Nobody knows the order or who took what until everyone has gone. Then it is all revealed, you talk it out, and everyone votes someone off. Whatever you took is yours to keep, even if you go home.'
   }
 };
 
@@ -239,7 +243,7 @@ export function groupSizes(n) {
 }
 
 // Games where the host picks how many go home (the plan's cut number).
-export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket'];
+export const CUT_GAMES = ['train', 'allegiance', 'vote', 'lifeboat', 'ticket', 'vault'];
 
 // Fill in the cut line for every game so the night lands on `final` players.
 // Skill games share the big cuts; Group Sacrifice cuts one per group; Circle of Trust one per round.
