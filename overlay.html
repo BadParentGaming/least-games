@@ -115,6 +115,15 @@
   /* groups */
   #groups,#boats{position:absolute;inset:0;display:grid;gap:18px;align-content:center}
   .lbid{margin-left:auto;font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
+  #hearts{position:absolute;inset:0}#hhead{text-align:center;font:400 34px 'Luckiest Guy',Impact;height:44px;color:#fff;text-shadow:0 3px 0 #000}
+  #harena{position:absolute;left:50%;top:46px;width:1400px;height:680px;transform:translateX(-50%) scale(.85);transform-origin:top center}
+  #harena canvas{position:absolute;inset:0;border-radius:14px}
+  .hh{position:absolute;width:0;height:0}.hh .hz{position:absolute;left:-40px;top:-40px;width:80px;height:80px;display:flex;align-items:center;justify-content:center;font-size:62px;transition:transform .2s}
+  .hh .hz b{position:absolute;font:400 36px 'Luckiest Guy',Impact;color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke}
+  .hh .hn{position:absolute;left:-90px;width:180px;top:34px;text-align:center;font-size:20px;font-weight:700;color:#fff;text-shadow:0 2px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hh .ha{position:absolute;left:-58px;top:-14px}
+  .hh.dead{opacity:.4}.hh.shooter .hz{animation:hpulse .8s infinite}.hh.hit .hz{transform:scale(1.5)}
+  @keyframes hpulse{50%{transform:scale(1.18)}}
   #poison,#ticket,#vault{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
   .vrow{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 24px;padding:0 120px}.vrow .vb{font-size:26px}.vrow .vb b{margin-left:auto;color:var(--gold)}.vrow .vb.hid{opacity:.45}
   .cups{font-size:40px;letter-spacing:6px;text-align:center}
@@ -164,11 +173,11 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=9';
+import * as L from './lg-core.js?v=10';
 import SFX_BOX from './sfx-box.js?v=7';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt } from './lg-games.js?v=9';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=10';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -184,11 +193,11 @@ L.on('state', (v) => { const prevOut = state.lastOut; state = v || {}; watchLive
 
 function watchLive() {
   const g = state.game;
-  const k = g && (L.isSkill(g.type) || g.type === 'finale') ? g.key : null;
+  const k = g && (L.isSkill(g.type) || g.type === 'finale' || g.type === 'hearts') ? g.key : null;
   if (k === liveKey) return;
   if (unsubLive) unsubLive();
   liveKey = k; live = {};
-  unsubLive = k ? L.on('live/' + k, (v) => { live = v || {}; if (state.game && state.game.type === 'finale') drawFinale(); else drawSkill(); }) : null;
+  unsubLive = k ? L.on('live/' + k, (v) => { live = v || {}; if (state.game && state.game.type === 'finale') drawFinale(); else if (state.game && state.game.type === 'hearts') return; else drawSkill(); }) : null;
 }
 
 const aliveUids = () => L.alive(players).sort(L.byJoin(players));
@@ -241,6 +250,7 @@ function buildStage() {
   if (g.type === 'poison') { st.innerHTML = `<div id="poison"></div>`; return updateStage(); }
   if (g.type === 'ticket') { st.innerHTML = `<div id="ticket"></div>`; return updateStage(); }
   if (g.type === 'vault') { st.innerHTML = `<div id="vault"></div>`; return updateStage(); }
+  if (g.type === 'hearts') { st.innerHTML = `<div id="hearts"><div id="hhead"></div><div id="harena"><canvas id="hcv" width="1400" height="680"></canvas><div id="hlayer"></div></div></div>`; hKey = ''; updateStage(); return heartsLoop(); }
   if (g.type === 'circle') { st.innerHTML = `<div id="circle"><div id="boxEl">📦</div><div id="cmsg"></div></div>`; return updateStage(); }
 }
 
@@ -264,6 +274,7 @@ function updateStage() {
   if (g.type === 'poison') return drawPoison();
   if (g.type === 'ticket') return drawTicket();
   if (g.type === 'vault') return drawVault();
+  if (g.type === 'hearts') return drawHearts();
 }
 
 /* ---------------- towers ---------------- */
@@ -571,6 +582,38 @@ function drawTicket() {
   const max = Math.max(1, ...Object.values(t));
   box.innerHTML = `<div class="sub" style="text-align:center;margin-bottom:12px">🎫 The Golden Ticket: <span style="color:var(--gold)">${esc(nameOf(players[g.holder]))}</span>${g.saved ? ' · <span style="color:var(--gold)">THE TICKET SAVED THEM!</span>' : ''}</div>
     <div class="vbars" style="position:relative;inset:auto">${us.map((u) => `<div class="vb ${out.includes(u) ? 'out' : ''}" ${u === g.holder ? 'style="box-shadow:0 0 0 3px var(--gold)"' : ''}>${avatar(players[u], 40, u)}<span class="vn">${esc(nameOf(players[u]))}${u === g.holder ? ' 🎫' : ''}</span><div class="vt"><div style="width:${((t[u] || 0) / max) * 100}%"></div></div><b>${t[u] || 0}</b></div>`).join('')}</div>`;
+}
+
+/* ---------------- heartbreakers ---------------- */
+let hKey = '', hLayC = null, hRaf = 0;
+const hLayout = (g) => { if (!hLayC || hLayC.k !== g.key) hLayC = { k: g.key, lay: HEARTS.layout(g.seed, g.seats) }; return hLayC.lay; };
+function drawHearts() {
+  const g = state.game; if (!$('hlayer') || !g.seats) return;
+  const lay = hLayout(g), lives = g.lives || {}, nm = (u) => esc(nameOf(players[u]));
+  if (hKey !== g.key) { hKey = g.key; $('hlayer').innerHTML = g.seats.map((u) => { const h = lay.hearts[u]; return `<div class="hh" id="hh-${u}" style="left:${h.x}px;top:${h.y}px"><div class="hz"><span>❤️</span><b></b></div><div class="hn">${nm(u)}</div></div>`; }).join(''); }
+  g.seats.forEach((u) => {
+    const el = $('hh-' + u); if (!el) return; const l = lives[u] || 0;
+    el.classList.toggle('dead', l <= 0); el.classList.toggle('shooter', g.status === 'aiming' && g.shooter === u);
+    el.querySelector('span').textContent = l > 0 ? '❤️' : '💀'; el.querySelector('b').textContent = l > 0 ? l : '';
+  });
+  const outN = Math.max(1, g.from - g.cutTo);
+  $('hhead').innerHTML = g.status === 'aiming' ? `ROUND ${g.round} · <span style="color:var(--gold)">${nm(g.shooter).toUpperCase()}</span> IS AIMING${g.msg ? ` <span style="color:var(--dim);font-size:24px">· last: ${esc(g.msg)}</span>` : ''}`
+    : g.status === 'flying' ? `💥 ${nm(g.shot.from).toUpperCase()} FIRED`
+    : g.status === 'results' ? `${esc(g.msg || '')} · <span style="color:var(--gold)">GAME OVER</span>` : `${outN} PLAYER${outN === 1 ? '' : 'S'} WILL BE OUT`;
+}
+function heartsLoop() {
+  cancelAnimationFrame(hRaf);
+  const g = state.game, cv = $('hcv'); if (!g || g.type !== 'hearts' || !cv || !g.seats) return;
+  const lay = hLayout(g), o = {};
+  if (g.status === 'aiming') { const lv = live[g.shooter]; if (lv && lv.n === g.turnNo) { const h = lay.hearts[g.shooter]; o.aim = { x: h.x, y: h.y, a: lv.a, len: 150 }; } }
+  let hit = null;
+  if (g.status === 'flying' && g.shot && g.shot.pts) {
+    const pts = g.shot.pts; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const f = Math.min(1, (L.now() - g.shot.at) / g.shot.dur); o.shot = { pts, d: f * len }; if (f >= 1) hit = g.shot.hit;
+  }
+  const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, cv.width, cv.height); HEARTS.draw(ctx, lay, 1, o);
+  g.seats.forEach((u) => { const el = $('hh-' + u); if (!el) return; const on = hit === u; if (el.classList.contains('hit') !== on) { el.classList.toggle('hit', on); el.querySelector('span').textContent = on ? '💔' : ((g.lives[u] || 0) > 0 ? '❤️' : '💀'); } });
+  hRaf = requestAnimationFrame(heartsLoop);
 }
 
 /* ---------------- the vault ---------------- */
