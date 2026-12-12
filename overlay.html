@@ -120,8 +120,9 @@
   #harena canvas{position:absolute;inset:0;border-radius:14px}
   .hh{position:absolute;width:0;height:0}.hh .hz{position:absolute;left:-40px;top:-40px;width:80px;height:80px;display:flex;align-items:center;justify-content:center;font-size:62px;transition:transform .2s}
   .hh .hz b{position:absolute;font:400 36px 'Luckiest Guy',Impact;color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke}
-  .hh .hn{position:absolute;left:-90px;width:180px;top:34px;text-align:center;font-size:20px;font-weight:700;color:#fff;text-shadow:0 2px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hh .hn{position:absolute;left:-70px;width:140px;top:-66px;text-align:center;font-size:20px;font-weight:700;color:#fff;text-shadow:0 2px 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hh .ha{position:absolute;left:-58px;top:-14px}
+  .many .hh .hn{font-size:15px;width:110px;left:-55px}
   .hh.dead{opacity:.4}.hh.shooter .hz{animation:hpulse .8s infinite}.hh.hit .hz{transform:scale(1.5)}
   @keyframes hpulse{50%{transform:scale(1.18)}}
   #rigged{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center}
@@ -176,12 +177,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=13';
+import * as L from './lg-core.js?v=14';
 import SFX_BOX from './sfx-box.js?v=7';
-import * as S from './lg-sfx.js?v=13';
+import * as S from './lg-sfx.js?v=14';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=13';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=14';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -662,7 +663,7 @@ const hLayout = (g) => { if (!hLayC || hLayC.k !== g.key) hLayC = { k: g.key, la
 function drawHearts() {
   const g = state.game; if (!$('hlayer') || !g.seats) return;
   const lay = hLayout(g), lives = g.lives || {}, nm = (u) => esc(nameOf(players[u]));
-  if (hKey !== g.key) { hKey = g.key; $('hlayer').innerHTML = g.seats.map((u) => { const h = lay.hearts[u]; return `<div class="hh" id="hh-${u}" style="left:${h.x}px;top:${h.y}px"><div class="hz"><span>❤️</span><b></b></div><div class="hn">${nm(u)}</div></div>`; }).join(''); }
+  if (hKey !== g.key) { hKey = g.key; $('hlayer').classList.toggle('many', g.seats.length > 10); $('hlayer').innerHTML = g.seats.map((u) => { const h = lay.hearts[u]; return `<div class="hh" id="hh-${u}" style="left:${h.x}px;top:${h.y}px"><div class="hz"><span>❤️</span><b></b></div><div class="hn">${nm(u)}</div></div>`; }).join(''); }
   g.seats.forEach((u) => {
     const el = $('hh-' + u); if (!el) return; const l = lives[u] || 0;
     el.classList.toggle('dead', l <= 0); el.classList.toggle('shooter', g.status === 'aiming' && g.shooter === u);
@@ -677,7 +678,7 @@ function heartsLoop() {
   cancelAnimationFrame(hRaf);
   const g = state.game, cv = $('hcv'); if (!g || g.type !== 'hearts' || !cv || !g.seats) return;
   const lay = hLayout(g), o = {};
-  if (g.status === 'aiming') { const lv = live[g.shooter]; if (lv && lv.n === g.turnNo) { const h = lay.hearts[g.shooter]; o.aim = { x: h.x, y: h.y, a: lv.a, len: 150 }; } }
+  if (g.status === 'aiming') { const lv = live[g.shooter]; if (lv && lv.n === g.turnNo) { const h = lay.S; o.aim = { x: h.x, y: h.y, a: lv.a, len: 300 }; } }
   let hit = null;
   if (g.status === 'flying' && g.shot && g.shot.pts) {
     const pts = g.shot.pts; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
