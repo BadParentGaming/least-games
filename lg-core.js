@@ -400,11 +400,66 @@ export const byJoin = (players) => (u1, u2) => ((players[u1] || {}).joinedAt || 
 
 // Paint the page background with see-through holes where the webcams go,
 // so cams can sit BEHIND the browser source in OBS.
-export function cutBackground(gradient, holes) {
+export function cutBackground(gradient, holes, opts = {}) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><defs><mask id="m"><rect width="1920" height="1080" fill="white"/>${holes.map(([x, y, w, h, r]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="black"/>`).join('')}</mask></defs><rect width="1920" height="1080" fill="white" mask="url(#m)"/></svg>`;
   const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  if (!document.getElementById('bgFx')) document.head.insertAdjacentHTML('beforeend', `<style id="bgFx">
+    #bgLayer>*{position:absolute;pointer-events:none}
+    #bgLayer .lt{border-radius:50%;will-change:transform}
+    #bgLayer .lt1{width:1500px;height:1500px;left:-450px;top:-650px;background:radial-gradient(circle,rgba(1,184,228,.30) 0%,rgba(1,184,228,0) 62%);animation:bgd1 47s ease-in-out infinite alternate}
+    #bgLayer .lt2{width:1300px;height:1300px;right:-420px;top:-200px;background:radial-gradient(circle,rgba(139,61,255,.24) 0%,rgba(139,61,255,0) 62%);animation:bgd2 61s ease-in-out infinite alternate}
+    #bgLayer .lt3{width:1200px;height:1200px;left:300px;bottom:-750px;background:radial-gradient(circle,rgba(255,95,210,.13) 0%,rgba(255,95,210,0) 62%);animation:bgd3 73s ease-in-out infinite alternate}
+    #bgLayer .sweep{width:3200px;height:3200px;left:-640px;top:-2700px;background:conic-gradient(from 0deg,transparent 0 20deg,rgba(47,214,255,.07) 28deg,transparent 36deg,transparent 110deg,rgba(255,255,255,.045) 116deg,transparent 122deg,transparent 200deg,rgba(139,61,255,.07) 210deg,transparent 220deg,transparent 290deg,rgba(47,214,255,.05) 296deg,transparent 302deg);animation:bgsw 140s linear infinite;will-change:transform}
+    #bgLayer .pt{width:6px;height:6px;border-radius:50%;background:#bdf4ff;box-shadow:0 0 10px #2fd6ff;bottom:-20px;opacity:0;animation:bgpt linear infinite}
+    @keyframes bgd1{to{transform:translate(800px,280px) scale(1.15)}}
+    @keyframes bgd2{to{transform:translate(-900px,330px) scale(.9)}}
+    @keyframes bgd3{to{transform:translate(700px,-260px) scale(1.2)}}
+    @keyframes bgsw{to{transform:rotate(360deg)}}
+    @keyframes bgpt{0%{transform:translate(0,0);opacity:0}10%{opacity:.5}90%{opacity:.35}100%{transform:translate(var(--dx),-1140px);opacity:0}}
+    .peekWin{position:absolute;width:300px;height:300px;overflow:hidden}
+    .peekWin img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 6px 10px #000a)}
+  </style>`);
   const d = document.createElement('div');
   d.id = 'bgLayer';
-  d.style.cssText = `position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:-1;pointer-events:none;background:${gradient};-webkit-mask-image:${url};mask-image:${url};-webkit-mask-size:100% 100%;mask-size:100% 100%`;
+  d.style.cssText = `position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:-1;pointer-events:none;overflow:hidden;-webkit-mask-image:${url};mask-image:${url};-webkit-mask-size:100% 100%;mask-size:100% 100%`;
+  let parts = `<div style="inset:0;background:${gradient}"></div><div class="sweep"></div><div class="lt lt1"></div><div class="lt lt2"></div><div class="lt lt3"></div>`;
+  for (let i = 0; i < 22; i++) parts += `<div class="pt" style="left:${Math.round(Math.random() * 1900)}px;--dx:${Math.round(Math.random() * 160 - 80)}px;animation-duration:${(22 + Math.random() * 26).toFixed(1)}s;animation-delay:-${(Math.random() * 40).toFixed(1)}s;transform:scale(${(0.5 + Math.random() * 0.9).toFixed(2)})"></div>`;
+  d.innerHTML = parts;
   document.body.prepend(d);
+  if (opts.peeks && opts.peeks.length) startPeeks(d, opts.peeks, opts.every || [50, 110]);
+}
+// Characters that pop in from an edge now and then. spots: [{edge:'left'|'right'|'top'|'bottom', x?, y?, from, to}]
+// x/y ranges pick where along the edge; 'bottom' can sit on any line (e.g. the top of a webcam box) via y.
+async function startPeeks(layer, spots, every) {
+  let art = {};
+  try { const [a, b] = await Promise.all([import('./peek-art-a.js'), import('./peek-art-b.js')]); art = { ...a.default, ...b.default }; } catch (e) { console.warn('peek art missing', e); return; }
+  const names = Object.keys(art); if (!names.length) return;
+  let last = '';
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const peek = () => {
+    let n = names[Math.floor(Math.random() * names.length)]; if (n === last && names.length > 1) n = names[(names.indexOf(n) + 1) % names.length]; last = n;
+    const s = spots[Math.floor(Math.random() * spots.length)], S = 300;
+    const w = document.createElement('div'); w.className = 'peekWin';
+    const img = document.createElement('img'); img.src = art[n]; w.appendChild(img);
+    let rot = 0, hide, show;
+    if (s.edge === 'left') { w.style.left = '0px'; w.style.top = rnd(s.from, s.to) + 'px'; rot = 90; hide = 'translateX(-105%)'; show = 'translateX(-22%)'; }
+    else if (s.edge === 'right') { w.style.left = (1920 - S) + 'px'; w.style.top = rnd(s.from, s.to) + 'px'; rot = -90; hide = 'translateX(105%)'; show = 'translateX(22%)'; }
+    else if (s.edge === 'top') { w.style.top = '0px'; w.style.left = rnd(s.from, s.to) + 'px'; rot = 180; hide = 'translateY(-105%)'; show = 'translateY(-22%)'; }
+    else { w.style.top = ((s.y ?? 1080) - S) + 'px'; w.style.left = rnd(s.from, s.to) + 'px'; hide = 'translateY(105%)'; show = 'translateY(20%)'; }
+    const tilt = rnd(-10, 10), r = (deg) => `rotate(${rot + deg}deg)`;
+    layer.appendChild(w);
+    const hold = rnd(2200, 3400), inT = 500, outT = 420, tot = inT + hold + outT;
+    const a = img.animate([
+      { transform: `${hide} ${r(tilt)}`, offset: 0, easing: 'cubic-bezier(.2,1.4,.4,1)' },
+      { transform: `${show} ${r(tilt)}`, offset: inT / tot },
+      { transform: `${show} ${r(tilt + 5)}`, offset: (inT + hold * 0.3) / tot },
+      { transform: `${show} ${r(tilt - 4)}`, offset: (inT + hold * 0.65) / tot },
+      { transform: `${show} ${r(tilt)}`, offset: (inT + hold) / tot, easing: 'ease-in' },
+      { transform: `${hide} ${r(tilt)}`, offset: 1 }
+    ], { duration: tot, fill: 'both' });
+    a.onfinish = () => w.remove();
+  };
+  window.peekNow = peek;
+  const loop = () => setTimeout(() => { peek(); loop(); }, rnd(every[0], every[1]) * 1000);
+  setTimeout(() => { peek(); loop(); }, rnd(15, 35) * 1000);
 }
