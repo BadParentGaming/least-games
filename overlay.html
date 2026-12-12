@@ -176,17 +176,19 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=11';
+import * as L from './lg-core.js?v=12';
 import SFX_BOX from './sfx-box.js?v=7';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=11';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=12';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
 if (!camsOn) document.body.classList.add('nocams');
 if (params.get('bg') !== '0') L.cutBackground('radial-gradient(ellipse at 50% 20%,#0c3f5c 0%,#0b1626 55%,#05070d 100%)',
-  camsOn ? [[26, 846, 380, 212, 12], [1514, 846, 380, 212, 12]] : []);
+  camsOn ? [[26, 846, 380, 212, 12], [1514, 846, 380, 212, 12]] : [],
+  { peeks: params.get('peeks') === '0' ? [] : [{ edge: 'left', from: 230, to: 520 }, { edge: 'right', from: 230, to: 520 }, { edge: 'top', from: 700, to: 1300 }]
+    .concat(camsOn ? [{ edge: 'bottom', y: 846, from: 40, to: 100 }, { edge: 'bottom', y: 846, from: 1525, to: 1585 }] : [{ edge: 'bottom', from: 60, to: 300 }, { edge: 'bottom', from: 1560, to: 1800 }]) });
 
 let players = {}, state = {}, live = {}, liveKey = null, unsubLive = null;
 // The overlay only ever reads public data: no inputs, no hostonly, no private.
