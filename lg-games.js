@@ -531,13 +531,26 @@ const bridge = {
     ctx.fillText(`best ${best}${l && l.f ? ` · 💥${l.f}` : ''}`, w - 6, 4);
   },
   bot(uid, g, now) {
-    const r = rng(hash(uid + g.key)), el = (now - g.startedAt) / 1000;
+    // Test bots really walk the bridge: think on a new step, guess, fall back to the start when wrong.
+    const el = (now - g.startedAt) / 1000;
     if (el < 0) return null;
-    const speed = 0.9 + r() * 1.4, fallEvery = 6 + r() * 10;
-    const falls = Math.floor(el / fallEvery);
-    const p = Math.min(BR.steps, Math.floor((el % fallEvery) * speed) + Math.floor(falls * 1.3));
-    const s = Math.min(BR.steps, Math.floor(el * speed * 0.35));
-    return { s: Math.max(s, p), p, f: falls, dead: false, fin: s >= BR.steps };
+    const r = rng(hash(uid + g.key)), lay = bridgeLayout(g.seed);
+    const think = 1.4 + r() * 2.4, walk = 0.35 + r() * 0.35;
+    const know = new Array(BR.steps).fill(false);
+    let t = 0, pos = 0, best = 0, falls = 0;
+    while (pos < BR.steps) {
+      const dt = know[pos] ? walk : think;
+      if (t + dt > el) break;
+      t += dt;
+      if (know[pos]) pos++;
+      else {
+        know[pos] = true;
+        if ((r() < 0.5 ? 0 : 1) === lay[pos]) pos++;
+        else { falls++; pos = 0; t += BR.wait / 1000; }
+      }
+      if (pos > best) best = pos;
+    }
+    return { s: best, p: pos, f: falls, dead: false, fin: best >= BR.steps };
   }
 };
 
