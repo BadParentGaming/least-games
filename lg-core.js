@@ -224,7 +224,7 @@ export const GAMES = {
   },
   hearts: {
     name: 'Heartbreakers', kind: 'social',
-    rules: 'Every player has a heart on the board, hidden among bouncing walls, and 3 lives. Take turns shooting from your own heart: drag to aim, then stop the swinging power meter to fire. Bullets bounce off walls up to 3 times and hit whoever is in the way, even you. Lose all your lives and you are out.'
+    rules: 'Every player has a heart in a row across the top, each behind its own window in a wall, and 3 lives. Take turns firing the cannon at the bottom: drag to aim at anyone you like, then stop the power meter to fire. Miss the window and the bullet ricochets off the walls up to 3 times and can hit someone else, even you. Lose all your lives and you are out.'
   },
   rigged: {
     name: 'Rigged', kind: 'social',
