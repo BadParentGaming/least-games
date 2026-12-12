@@ -49,13 +49,14 @@
   <div class="card" id="story"><h2>THE STORY SO FAR</h2><div id="ev"></div></div>
 </div>
 <script type="module">
-import * as L from './lg-core.js?v=11';
+import * as L from './lg-core.js?v=12';
 const { GAMES, esc, avatar, nameOf } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
 if (!camsOn) document.body.classList.add('nocams');
 if (params.get('bg') !== '0') L.cutBackground('radial-gradient(ellipse at 70% 20%,#0c3f5c 0%,#0b1626 55%,#05070d 100%)',
-  camsOn ? [[43, 181, 762, 426, 14], [43, 635, 762, 426, 14]] : []);
+  camsOn ? [[43, 181, 762, 426, 14], [43, 635, 762, 426, 14]] : [],
+  { peeks: params.get('peeks') === '0' ? [] : [{ edge: 'right', from: 180, to: 760 }] });
 let players = {}, state = {}, plan = null;
 // Public data only: nothing secret is read here.
 await L.init('overlay');
