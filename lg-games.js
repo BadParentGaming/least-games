@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=16';
+import { rng } from './lg-core.js?v=17';
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -114,21 +114,49 @@ function snakeFood(seed, i, body) {
   return [0, 0];
 }
 function drawSnake(ctx, w, h, b, f, dead, pad = 0) {
+  // CARROT: the snake is drawn as a carrot. Pointy tip leads, leafy top trails, and it gets longer as it eats.
   const n = SN.N, cell = Math.min((w - pad * 2) / n, (h - pad * 2) / n);
   const ox = (w - cell * n) / 2, oy = (h - cell * n) / 2;
-  ctx.fillStyle = '#071a24'; ctx.fillRect(ox, oy, cell * n, cell * n);
-  ctx.strokeStyle = '#0d2c3a'; ctx.lineWidth = 1;
-  ctx.strokeRect(ox + 0.5, oy + 0.5, cell * n - 1, cell * n - 1);
-  if (f) { ctx.fillStyle = '#ff4b5c'; ctx.beginPath(); ctx.arc(ox + (f[0] + 0.5) * cell, oy + (f[1] + 0.5) * cell, cell * 0.38, 0, 7); ctx.fill(); }
-  for (let i = 0; i < b.length; i += 2) {
-    const seg = i / 2;
-    ctx.fillStyle = dead ? '#666' : seg === 0 ? '#9dfcff' : `hsl(${190 - Math.min(seg, 40) * 2} 90% ${55 - Math.min(seg, 30) * 0.5}%)`;
-    ctx.fillRect(ox + b[i] * cell + 1, oy + b[i + 1] * cell + 1, cell - 2, cell - 2);
+  const X = (i) => ox + (b[i] + 0.5) * cell, Y = (i) => oy + (b[i + 1] + 0.5) * cell;
+  ctx.fillStyle = '#3a2414'; ctx.fillRect(ox, oy, cell * n, cell * n);
+  ctx.fillStyle = '#4a2f1a';
+  for (let y = 0; y < n; y += 2) ctx.fillRect(ox, oy + y * cell + cell * 0.45, cell * n, cell * 0.1);
+  ctx.strokeStyle = '#2a170b'; ctx.lineWidth = 2; ctx.strokeRect(ox + 1, oy + 1, cell * n - 2, cell * n - 2);
+  if (f) { // a baby carrot to eat
+    const fx = ox + (f[0] + 0.5) * cell, fy = oy + (f[1] + 0.5) * cell;
+    ctx.fillStyle = '#ff9a2a'; ctx.beginPath(); ctx.moveTo(fx - cell * 0.28, fy - cell * 0.16); ctx.lineTo(fx + cell * 0.28, fy - cell * 0.16); ctx.lineTo(fx, fy + cell * 0.46); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#4fc23a'; ctx.lineWidth = Math.max(1.5, cell * 0.1); ctx.lineCap = 'round';
+    [[-0.16, -0.42], [0, -0.48], [0.16, -0.42]].forEach(([a, c]) => { ctx.beginPath(); ctx.moveTo(fx, fy - cell * 0.18); ctx.lineTo(fx + a * cell, fy + c * cell); ctx.stroke(); });
   }
+  const segs = b.length / 2; if (!segs) return;
+  const body = dead ? '#8a7a6a' : '#ff8a1f', ridge = dead ? '#6a5a4a' : '#d9650a', leaf = dead ? '#7a8a6a' : '#3fae35', leaf2 = dead ? '#6a7a5a' : '#2c8a28';
+  const wAt = (k) => cell * (segs === 1 ? 0.75 : 0.42 + 0.5 * Math.min(1, k / Math.max(1, Math.min(segs - 1, 10))));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // leafy top behind the tail
+  const ti = (segs - 1) * 2, tx = X(ti), ty = Y(ti);
+  let dx = segs > 1 ? tx - X(ti - 2) : -1, dy = segs > 1 ? ty - Y(ti - 2) : 0; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+  [-0.6, 0, 0.6].forEach((a, k) => { const ca = Math.cos(a), sa = Math.sin(a), ex = dx * ca - dy * sa, ey = dx * sa + dy * ca;
+    ctx.strokeStyle = k === 1 ? leaf : leaf2; ctx.lineWidth = Math.max(2, cell * 0.22);
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + ex * cell * 0.95, ty + ey * cell * 1.25); ctx.stroke(); });
+  // body, thin at the tip and thick at the top
+  for (let k = segs - 1; k >= 1; k--) {
+    const i = k * 2; ctx.strokeStyle = body; ctx.lineWidth = Math.min(wAt(k), wAt(k - 1)) * 1.02;
+    ctx.beginPath(); ctx.moveTo(X(i), Y(i)); ctx.lineTo(X(i - 2), Y(i - 2) ); ctx.stroke();
+    ctx.fillStyle = body; ctx.beginPath(); ctx.arc(X(i), Y(i), wAt(k) / 2, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(X(0), Y(0), wAt(0) / 2, 0, 7); ctx.fill();
+  // ridges across the body
+  ctx.strokeStyle = ridge; ctx.lineWidth = Math.max(1, cell * 0.07);
+  for (let k = 1; k < segs; k++) { const i = k * 2, px = X(i), py = Y(i); let ax = X(i - 2) - px, ay = Y(i - 2) - py; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
+    const hw = wAt(k) * 0.32; ctx.beginPath(); ctx.moveTo(px - ay * hw, py + ax * hw); ctx.lineTo(px - ay * hw * 0.2, py + ax * hw * 0.2); ctx.stroke(); }
+  // pointy tip leading
+  let hx = segs > 1 ? X(0) - X(2) : 1, hy = segs > 1 ? Y(0) - Y(2) : 0; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
+  const hw = wAt(0) / 2; ctx.fillStyle = body; ctx.beginPath(); ctx.moveTo(X(0) - hy * hw, Y(0) + hx * hw); ctx.lineTo(X(0) + hx * cell * 0.55, Y(0) + hy * cell * 0.55); ctx.lineTo(X(0) + hy * hw, Y(0) - hx * hw); ctx.closePath(); ctx.fill();
+  if (!dead) { ctx.fillStyle = '#2a170b'; ctx.beginPath(); ctx.arc(X(0) - hy * hw * 0.45, Y(0) + hx * hw * 0.45, Math.max(1.2, cell * 0.07), 0, 7); ctx.arc(X(0) + hy * hw * 0.45, Y(0) - hx * hw * 0.45, Math.max(1.2, cell * 0.07), 0, 7); ctx.fill(); }
 }
 const snake = {
-  name: 'Snake', secs: 120,
-  rules: 'Classic snake. Swipe or tap the arrows to turn. Eat the red dots to grow. Hit a wall or yourself and your run is over. Everyone gets the same dots. Longest snake survives.',
+  name: 'Carrot', secs: 120,
+  rules: 'Steer your carrot. Swipe or tap the arrows to turn. Eat the baby carrots to grow longer. Hit a wall or yourself and your run is over. Everyone gets the same baby carrots. Longest carrot survives.',
   play(root, ctx) {
     const g = ctx.game;
     root.innerHTML = `<div class="sn"><canvas id="snCv"></canvas><div class="sn-msg" id="snMsg"></div>
@@ -169,10 +197,10 @@ const snake = {
           send();
         }
       }
-      if (msg) msg.innerHTML = now < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - now) / 1000)}</span>` : dead ? `<span class="title">CRASHED<br>Length ${body.length}</span>` : now >= g.endsAt ? `<span class="title">TIME!<br>Length ${body.length}</span>` : '';
+      if (msg) msg.innerHTML = now < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - now) / 1000)}</span>` : dead ? `<span class="title">SNAPPED!<br>Carrot ${body.length}</span>` : now >= g.endsAt ? `<span class="title">TIME!<br>Carrot ${body.length}</span>` : '';
       const { ctx: c, w, h } = fitCanvas(cv); c.clearRect(0, 0, w, h);
       drawSnake(c, w, h, flat(), food, dead, 2);
-      c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.fillText('Length ' + body.length, 8, 20);
+      c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.fillText('Carrot ' + body.length, 8, 20);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -192,6 +220,12 @@ const snake = {
 
 /* =========================================================== DALGONA */
 const DG = { M: 120, tol: 15, near: 13 };
+// Host difficulty. easy = the old feel. normal/hard tighten the line, add a needle tremor and crack the cookie if you rush.
+const DG_DIFF = {
+  easy: { tol: 15, near: 13, fast: 1e9, wob: 0 },
+  normal: { tol: 10, near: 9, fast: 380, wob: 2.2 },
+  hard: { tol: 7, near: 7, fast: 260, wob: 3.6 }
+};
 function shapePoints(kind) {
   const pts = []; const M = DG.M, cx = 150, cy = 150;
   const poly = (verts) => { // evenly sample a closed polygon
@@ -230,7 +264,7 @@ function drawCookie(ctx, w, h, pts, cov, meter, cracked, trail) {
 }
 const dalgona = {
   name: 'Dalgona', secs: 120,
-  rules: 'Trace the shape pressed into your cookie with your finger. Stay on the line: wander off it and the cookie starts to crack. Three bad cracks and it breaks. Whoever traces the most of their shape survives; ties go to the fastest.',
+  rules: 'Press and drag to trace the shape pressed into your cookie. Stay on the line and take your time: wander off it, or rush, and the cookie starts to crack. If it breaks you are done. Whoever traces the most of their shape survives; ties go to the fastest.',
   shapeFor: (seed) => SHAPES[seed % SHAPES.length],
   play(root, ctx) {
     const g = ctx.game;
@@ -245,22 +279,41 @@ const dalgona = {
     const pct = () => { const n = cov.filter((c) => c === '1').length; const p = (n / DG.M) * 100; return p >= 98 ? 100 : Math.round(p * 10) / 10; };
     const send = (force) => push({ s: pct(), dead: cracked, c: cov.join(''), m: Math.round(meter), force });
     send(true);
+    const D = DG_DIFF[g.diff] || DG_DIFF.normal;
     const toWorld = (e) => { const r = cv.getBoundingClientRect(); const s = Math.min(r.width, r.height) / 300; const ox = (r.width - 300 * s) / 2, oy = (r.height - 300 * s) / 2; return [(e.clientX - r.left - ox) / s, (e.clientY - r.top - oy) / s]; };
-    let drawing = false;
+    let drawing = false, last = null, lastT = 0, tooFastUntil = 0, spd = 0;
     const active = () => { const n = ctx.now(); return n >= g.startedAt && n < g.endsAt && !cracked && pct() < 100; };
-    const move = (e) => {
-      if (!drawing || !active()) return;
-      e.preventDefault();
-      const p = toWorld(e); trail.push(p); if (trail.length > 40) trail.shift();
+    const wobble = (tt) => [Math.sin(tt / 137) * D.wob + Math.sin(tt / 53) * D.wob * 0.4, Math.cos(tt / 151) * D.wob + Math.sin(tt / 61) * D.wob * 0.4];
+    // One point of the needle: credit the line only right under it; off the line chips the cookie.
+    const visit = (p, len, rushing) => {
       let best = 1e9;
-      pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (d < DG.near) cov[i] = '1'; });
-      if (best > DG.tol) { meter += Math.min(12, (best - DG.tol) * 0.35 + 2.5); if (meter >= 100) { cracked = true; drawing = false; ctx.sfx && ctx.sfx('bad'); } }
+      for (let i = 0; i < pts.length; i++) { const q = pts[i]; const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (!rushing && d < D.near) cov[i] = '1'; }
+      if (best > D.tol) meter += len * (0.45 + Math.min(1.5, (best - D.tol) * 0.04));
+      if (rushing) meter += len * 0.18;
+    };
+    const stroke = (e) => {
+      if (!drawing || !active()) return;
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) { endStroke(); return; }
+      const tt = e.timeStamp || performance.now(), wb = wobble(tt), raw = toWorld(e), p = [raw[0] + wb[0], raw[1] + wb[1]];
+      trail.push(p); if (trail.length > 40) trail.shift();
+      if (!last) { visit(p, 1, false); last = p; lastT = tt; spd = 0; send(); return; }
+      const dist = Math.hypot(p[0] - last[0], p[1] - last[1]);
+      if (dist > 45) { last = p; lastT = tt; return; } // a jump is not tracing: no credit for the gap
+      const dt = (tt - lastT) / 1000; if (dt > 0) spd = spd * 0.6 + (dist / Math.max(dt, 0.002)) * 0.4; const rushing = spd > D.fast;
+      if (rushing) tooFastUntil = tt + 700;
+      const steps = Math.max(1, Math.ceil(dist / 2));
+      for (let k = 1; k <= steps; k++) visit([last[0] + (p[0] - last[0]) * k / steps, last[1] + (p[1] - last[1]) * k / steps], dist / steps, rushing);
+      last = p; lastT = tt;
+      if (meter >= 100) { meter = 100; cracked = true; endStroke(); ctx.sfx && ctx.sfx('bad'); }
       if (!cracked && !donePlayed && pct() >= 100) { donePlayed = true; ctx.sfx && ctx.sfx('ok'); }
       send();
     };
-    cv.addEventListener('pointerdown', (e) => { drawing = true; trail = []; cv.setPointerCapture(e.pointerId); move(e); });
-    cv.addEventListener('pointermove', move);
-    cv.addEventListener('pointerup', () => { drawing = false; trail = []; });
+    const endStroke = () => { drawing = false; last = null; trail = []; };
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!active()) return; drawing = true; last = null; trail = []; try { cv.setPointerCapture(e.pointerId); } catch (_) {} stroke(e); });
+    cv.addEventListener('pointermove', (e) => { if (!drawing) return; e.preventDefault(); const list = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if (list.length) list.forEach(stroke); else stroke(e); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => cv.addEventListener(t, endStroke));
+    cv.addEventListener('dragstart', (e) => e.preventDefault());
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
     let raf = 0;
     const loop = () => {
       const { ctx: c, w, h } = fitCanvas(cv); c.clearRect(0, 0, w, h);
@@ -268,7 +321,7 @@ const dalgona = {
       const n = ctx.now(), msg = root.querySelector('#dgMsg');
       if (msg) msg.innerHTML = n < g.startedAt ? `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>` : cracked ? '<span class="title">IT CRACKED!</span>' : pct() >= 100 ? '<span class="title">PERFECT!</span>' : n >= g.endsAt ? '<span class="title">TIME!</span>' : '';
       const P = root.querySelector('#dgPct'); if (P) P.textContent = pct() + '% traced';
-      const C = root.querySelector('#dgCrack'); if (C) C.textContent = cracked ? 'BROKEN' : meter > 66 ? '⚠⚠ cracking!' : meter > 33 ? '⚠ careful' : '';
+      const C = root.querySelector('#dgCrack'); if (C) C.textContent = cracked ? 'BROKEN' : performance.now() < tooFastUntil ? 'Too fast!' : meter > 66 ? '⚠⚠ cracking!' : meter > 33 ? '⚠ careful' : '';
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -849,8 +902,8 @@ export const PHONE_CSS = `
 .sn-pad{display:flex;flex-direction:column;align-items:center;gap:6px}
 .sn-pad div{display:flex;gap:70px}
 .sn-pad button{width:72px;height:56px;border-radius:14px;border:1px solid var(--line);background:var(--panel2);color:#fff;font-size:24px;touch-action:none}
-.dg{position:relative;flex:1;display:flex;flex-direction:column}
-.dg canvas{width:100%;aspect-ratio:1;touch-action:none}
+.dg{position:relative;flex:1;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dg canvas{width:100%;aspect-ratio:1;touch-action:none;cursor:crosshair}
 .dg-hud,.mt-hud{display:flex;justify-content:space-between;font-weight:800;font-size:18px;padding:6px 2px}
 .mt{position:relative;display:flex;flex-direction:column;gap:10px}
 .mt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
