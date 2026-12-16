@@ -179,12 +179,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=16';
+import * as L from './lg-core.js?v=17';
 import SFX_BOX from './sfx-box.js?v=7';
-import * as S from './lg-sfx.js?v=16';
+import * as S from './lg-sfx.js?v=17';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=16';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=17';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
