@@ -151,12 +151,12 @@ export const GAMES = {
     rules: 'Hold the RUN button to move toward the finish. When the light turns RED you must let go. Get caught moving on red and you go all the way back to the start. Furthest along, or first to finish, survives.'
   },
   snake: {
-    name: 'Snake', kind: 'skill', secs: 120,
-    rules: 'Classic snake. Swipe or tap the arrows to turn. Eat the red dots to grow. Hit a wall or yourself and your run is over. Everyone gets the same dots. Longest snake survives.'
+    name: 'Carrot', kind: 'skill', secs: 120,
+    rules: 'Steer your carrot. Swipe or tap the arrows to turn. Eat the baby carrots to grow longer. Hit a wall or yourself and your run is over. Everyone gets the same baby carrots. Longest carrot survives.'
   },
   dalgona: {
     name: 'Dalgona', kind: 'skill', secs: 120,
-    rules: 'Trace the shape pressed into your cookie with your finger. Stay on the line: wander off and the cookie cracks, and if it breaks you are done. Whoever traces the most of their shape survives. Ties go to the fastest.'
+    rules: 'Press and drag to trace the shape pressed into your cookie. Stay on the line and take your time: wander off it, or rush, and the cookie cracks. If it breaks you are done. Whoever traces the most of their shape survives. Ties go to the fastest.'
   },
   memory: {
     name: 'Memory Tiles', kind: 'skill', secs: 180,
