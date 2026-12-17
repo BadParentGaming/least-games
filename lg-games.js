@@ -1,6 +1,10 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=17';
+import { rng } from './lg-core.js?v=18';
+// Community heads load separately; until they arrive (or if the file is missing) Whack-a-Parent falls back to emoji faces.
+let HEADS = [], FERB = '', CHICKIE = '';
+import('./lg-heads.js?v=18').then((m) => { HEADS = m.HEADS || []; FERB = m.FERB || ''; CHICKIE = m.CHICKIE || ''; }).catch(() => {});
+const WK_EMOJI = ['👨', '👩', '🧔', '👵', '🧓', '👴', '👱‍♀️', '🧑'];
 
 const $el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
 function fitCanvas(cv) {
@@ -163,7 +167,7 @@ const snake = {
       <div class="sn-pad"><button data-d="0,-1">▲</button><div><button data-d="-1,0">◀</button><button data-d="1,0">▶</button></div><button data-d="0,1">▼</button></div></div>`;
     const cv = root.querySelector('#snCv');
     const push = pusher(ctx, 300);
-    let body, dir = [1, 0], nextDir = [1, 0], food, foodIdx = 0, dead = false, acc = 0;
+    let body, dir = [1, 0], turns = [], food, foodIdx = 0, dead = false, acc = 0;
     const R = ctx.restore;
     if (R && R.b && R.b.length) { body = []; for (let i = 0; i < R.b.length; i += 2) body.push([R.b[i], R.b[i + 1]]); dead = !!R.dead; foodIdx = R.fi || 0; }
     else body = [[8, 9], [7, 9], [6, 9]];
@@ -171,13 +175,15 @@ const snake = {
     const flat = () => body.flat();
     const send = (force) => push({ s: body.length, dead, b: flat(), f: food, fi: foodIdx, force });
     send(true);
-    const turn = (dx, dy) => { if (dx === -dir[0] && dy === -dir[1]) return; nextDir = [dx, dy]; };
+    // Turns queue up (up to 3), so two quick presses both count, and a new turn steps out quickly instead of waiting a full beat.
+    const turn = (dx, dy) => { const last = turns.length ? turns[turns.length - 1] : dir; if ((dx === last[0] && dy === last[1]) || (dx === -last[0] && dy === -last[1])) return; if (turns.length < 3) turns.push([dx, dy]); if (turns.length === 1) acc = Math.max(acc, curStep() - 45); };
     root.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); const [x, y] = b.dataset.d.split(',').map(Number); turn(x, y); }));
     let sx = 0, sy = 0;
     cv.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; });
     cv.addEventListener('pointerup', (e) => { const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) return; if (Math.abs(dx) > Math.abs(dy)) turn(Math.sign(dx), 0); else turn(0, Math.sign(dy)); });
-    const kd = (e) => { const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (m) { e.preventDefault(); turn(...m); } };
+    const kd = (e) => { const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] }[e.code]; if (m) { e.preventDefault(); if (!e.repeat) turn(...m); } };
     window.addEventListener('keydown', kd);
+    const curStep = () => Math.max(85, 165 - body.length * 2.5);
     let lastT = performance.now(), raf = 0;
     const loop = (tt) => {
       const dt = tt - lastT; lastT = tt;
@@ -185,9 +191,9 @@ const snake = {
       const msg = root.querySelector('#snMsg');
       if (live) {
         acc += dt;
-        const step = Math.max(85, 165 - body.length * 2.5);
+        const step = curStep();
         while (acc >= step) {
-          acc -= step; dir = nextDir;
+          acc -= step; if (turns.length) dir = turns.shift();
           const head = [body[0][0] + dir[0], body[0][1] + dir[1]];
           const hit = head[0] < 0 || head[1] < 0 || head[0] >= SN.N || head[1] >= SN.N || body.slice(0, -1).some((b) => b[0] === head[0] && b[1] === head[1]);
           if (hit) { dead = true; ctx.sfx && ctx.sfx('bad'); send(); break; }
@@ -222,9 +228,9 @@ const snake = {
 const DG = { M: 120, tol: 15, near: 13 };
 // Host difficulty. easy = the old feel. normal/hard tighten the line, add a needle tremor and crack the cookie if you rush.
 const DG_DIFF = {
-  easy: { tol: 15, near: 13, fast: 1e9, wob: 0 },
-  normal: { tol: 10, near: 9, fast: 380, wob: 2.2 },
-  hard: { tol: 7, near: 7, fast: 260, wob: 3.6 }
+  easy: { tol: 10, near: 9, fast: 380, wob: 2.2 },
+  normal: { tol: 7, near: 7, fast: 260, wob: 3.6 },
+  hard: { tol: 5, near: 5.5, fast: 190, wob: 4.8 }
 };
 function shapePoints(kind) {
   const pts = []; const M = DG.M, cx = 150, cy = 150;
@@ -339,6 +345,10 @@ const dalgona = {
 };
 
 /* =========================================================== MEMORY TILES */
+// Each tile has its own note (a pentatonic scale), played when it lights up and when you tap it.
+const TILE_NOTES = [262, 294, 330, 392, 440, 523, 587, 659, 784];
+let mtAC = null;
+function tileTone(i, ms = 220) { try { mtAC = mtAC || new (window.AudioContext || window.webkitAudioContext)(); if (mtAC.state === 'suspended') mtAC.resume(); const t = mtAC.currentTime, o = mtAC.createOscillator(), gn = mtAC.createGain(); o.type = 'triangle'; o.frequency.value = TILE_NOTES[i % 9]; gn.gain.setValueAtTime(0.0001, t); gn.gain.exponentialRampToValueAtTime(0.12, t + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); o.connect(gn).connect(mtAC.destination); o.start(t); o.stop(t + ms / 1000 + 0.05); } catch (e) {} }
 const TILE_COLORS = ['#ff4b5c', '#2fd6ff', '#38e08c', '#ffd23f', '#ff5fd2', '#8b3dff', '#ff9a3c', '#4fb3ff', '#c6ff4f'];
 const memory = {
   name: 'Memory Tiles', secs: 180,
@@ -359,7 +369,7 @@ const memory = {
       setPhase('show', 'WATCH…');
       timers.forEach(clearTimeout); timers = [];
       for (let k = 0; k < n; k++) {
-        timers.push(setTimeout(() => lit(seq[k], true), 500 + k * (on + gap)));
+        timers.push(setTimeout(() => { lit(seq[k], true); tileTone(seq[k], on); }, 500 + k * (on + gap)));
         timers.push(setTimeout(() => lit(seq[k], false), 500 + k * (on + gap) + on));
       }
       timers.push(setTimeout(() => { pos = 0; setPhase('input', 'YOUR TURN'); }, 500 + n * (on + gap)));
@@ -367,7 +377,7 @@ const memory = {
     tiles.forEach((t) => t.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (phase !== 'input' || dead || ctx.now() >= g.endsAt) return;
-      const i = +t.dataset.i; lit(i, true); setTimeout(() => lit(i, false), 160);
+      const i = +t.dataset.i; lit(i, true); setTimeout(() => lit(i, false), 160); tileTone(i, 200);
       if (i !== seq[pos]) { dead = true; ctx.sfx && ctx.sfx('bad'); setPhase('dead', 'WRONG!'); push({ s: level, dead: true }); return; }
       pos++;
       if (pos >= level + 3) { level++; ctx.sfx && ctx.sfx('ok'); push({ s: level, dead: false }); setPhase('ok', 'NICE!'); timers.push(setTimeout(show, 700)); }
@@ -610,7 +620,8 @@ const bridge = {
 
 /* =========================================================== WHACK-A-PARENT */
 // The pop-ups are the same for everyone: a schedule worked out from the seed.
-const WK_FACES = ['👨', '👩', '🧔', '👵', '🧓', '👴', '👱‍♀️', '🧑'];
+// Community heads pop up; the golden pops are Ferb or Chickie (worth more).
+const WK_FACES = Array.from({ length: 24 }, (_, i) => i);
 export function whackSchedule(seed) {
   const r = rng(seed + 919), pops = []; let t = 600;
   while (t < 10 * 60 * 1000) {
@@ -619,7 +630,7 @@ export function whackSchedule(seed) {
     const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((c) => !busy.has(c));
     const cell = free.length ? free[Math.floor(r() * free.length)] : Math.floor(r() * 9);
     const x = r();
-    pops.push({ at: Math.round(t), life: Math.round(life), cell, kind: x < 0.16 ? 'bomb' : x < 0.23 ? 'gold' : 'face', face: WK_FACES[Math.floor(r() * WK_FACES.length)] });
+    pops.push({ at: Math.round(t), life: Math.round(life), cell, kind: x < 0.16 ? 'bomb' : x < 0.23 ? 'gold' : 'face', face: WK_FACES[Math.floor(r() * WK_FACES.length)], star: r() < 0.5 ? 'ferb' : 'chickie' });
     t += Math.max(300, 720 - (t / 1000) * 7) * (0.7 + r() * 0.6);
   }
   return pops;
@@ -656,8 +667,9 @@ const whack = {
       holes.forEach((el, c) => {
         const i = live ? activeAt(c, ms) : -1, f = el.querySelector('.wk-f');
         const p = i >= 0 ? pops[i] : null;
-        const txt = p ? (p.kind === 'bomb' ? '💣' : p.kind === 'gold' ? '🤑' : p.face) : '';
-        if (f.textContent !== txt) f.textContent = txt;
+        const key = p ? (p.kind === 'bomb' ? 'bomb' : p.kind === 'gold' ? p.star : 'h' + p.face) : '';
+        if (f.dataset.k !== key) { f.dataset.k = key; const src = !p || p.kind === 'bomb' ? '' : p.kind === 'gold' ? (p.star === 'ferb' ? FERB : CHICKIE) : (HEADS.length ? HEADS[p.face % HEADS.length] : '');
+          f.innerHTML = !p ? '' : p.kind === 'bomb' ? '<span class="wk-bomb">💣</span>' : src ? `<img alt="" draggable="false" src="${src}">` : `<span class="wk-bomb">${p.kind === 'gold' ? '🤑' : WK_EMOJI[p.face % WK_EMOJI.length]}</span>`; }
         el.classList.toggle('up', !!p); el.classList.toggle('gold', !!p && p.kind === 'gold'); el.classList.toggle('bomb', !!p && p.kind === 'bomb');
       });
       msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : n >= g.endsAt ? `<span class="title">TIME!<br>${s} pts</span>` : '';
@@ -701,17 +713,51 @@ export function tunnel(seed) {
 const ST = { r: 7, v0: 80, acc: 4 };
 const stDist = (el) => (el <= 0 ? 0 : ST.v0 * el + (ST.acc / 2) * el * el);
 function drawTunnel(c, w, h, T, d, x, dead, label) {
-  const s = w / 300, dotY = h * 0.74;
-  c.fillStyle = '#2a0f1c'; c.fillRect(0, 0, w, h);
-  c.fillStyle = '#071a24'; c.beginPath();
-  const top = d + dotY / s, bot = d - (h - dotY) / s, stp = 6;
-  for (let y = bot; y <= top + stp; y += stp) { const sy = dotY - (y - d) * s; c.lineTo((T.cx(Math.max(0, y)) - T.hw(Math.max(0, y))) * s, sy); }
-  for (let y = top + stp; y >= bot; y -= stp) { const sy = dotY - (y - d) * s; c.lineTo((T.cx(Math.max(0, y)) + T.hw(Math.max(0, y))) * s, sy); }
+  // A canoe paddling up a jungle river. The river is the safe path; the banks are the walls.
+  const s = w / 300, dotY = h * 0.74, top = d + dotY / s, bot = d - (h - dotY) / s, stp = 6;
+  const sy = (y) => dotY - (y - d) * s;
+  c.fillStyle = '#2f6a2a'; c.fillRect(0, 0, w, h);
+  // bank texture: grass tufts that scroll with the river
+  c.fillStyle = '#3d8234';
+  for (let y = Math.floor(bot / 18) * 18; y <= top + 18; y += 18) for (let k = 0; k < 6; k++) { const hx = (hash(String(Math.round(y)) + k) % 300); c.fillRect(hx * s, sy(y) + (k % 3) * 5 * s, 6 * s, 2 * s); }
+  // river
+  c.fillStyle = '#1f6f8c'; c.beginPath();
+  for (let y = bot; y <= top + stp; y += stp) c.lineTo((T.cx(Math.max(0, y)) - T.hw(Math.max(0, y))) * s, sy(y));
+  for (let y = top + stp; y >= bot; y -= stp) c.lineTo((T.cx(Math.max(0, y)) + T.hw(Math.max(0, y))) * s, sy(y));
   c.closePath(); c.fill();
-  c.strokeStyle = '#ff4b5c'; c.lineWidth = 2; c.stroke();
-  c.fillStyle = dead ? '#ff4b5c' : '#ffd23f'; c.beginPath(); c.arc(x * s, dotY, ST.r * s, 0, 7); c.fill();
-  c.strokeStyle = '#000'; c.lineWidth = 2; c.stroke();
-  if (label) { c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(label, 8, 8); }
+  c.save(); c.clip();
+  // current lines flowing toward the canoe
+  c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = 2 * s;
+  for (let y = Math.floor(bot / 22) * 22; y <= top + 22; y += 22) { const yy = y - ((d * 0.6) % 22), cx = T.cx(Math.max(0, yy)), off = ((hash('w' + Math.round(y)) % 60) - 30); c.beginPath(); c.moveTo((cx + off - 8) * s, sy(yy)); c.lineTo((cx + off + 8) * s, sy(yy)); c.stroke(); }
+  c.restore();
+  // sandy edge, then rocks and trees along the banks
+  c.strokeStyle = '#d9b866'; c.lineWidth = 4 * s; c.beginPath();
+  for (let y = bot; y <= top + stp; y += stp) c.lineTo((T.cx(Math.max(0, y)) - T.hw(Math.max(0, y))) * s, sy(y));
+  c.stroke(); c.beginPath();
+  for (let y = bot; y <= top + stp; y += stp) c.lineTo((T.cx(Math.max(0, y)) + T.hw(Math.max(0, y))) * s, sy(y));
+  c.stroke();
+  for (let y = Math.floor(bot / 40) * 40; y <= top + 40; y += 40) {
+    const yy = Math.max(0, y), cx = T.cx(yy), hw = T.hw(yy), hv = hash('t' + y);
+    [[-1, 0], [1, 1]].forEach(([side, k]) => { const tx = cx + side * (hw + 14 + ((hv >> (k * 5)) % 40)); if (tx < -20 || tx > 320) return;
+      c.fillStyle = '#1f4f1c'; c.beginPath(); c.arc(tx * s, sy(y) + 3 * s, 15 * s, 0, 7); c.fill();
+      c.fillStyle = '#3f9a3c'; c.beginPath(); c.arc(tx * s, sy(y), 13 * s, 0, 7); c.fill();
+      c.fillStyle = '#6cc04a'; c.beginPath(); c.arc((tx - 4) * s, sy(y) - 4 * s, 5 * s, 0, 7); c.fill(); });
+    if (hv % 3 === 0) { const rx = cx + (hv % 2 ? -1 : 1) * (hw + 4); c.fillStyle = '#7d847c'; c.beginPath(); c.arc(rx * s, sy(y + 20), 5 * s, 0, 7); c.fill(); }
+  }
+  // the canoe, pointing along the river
+  const dy = 6, ang = Math.atan2(T.cx(d + dy) - T.cx(Math.max(0, d - dy)), 2 * dy);
+  c.save(); c.translate(x * s, dotY); c.rotate(ang + (dead ? 0.9 : 0));
+  const L = ST.r * 3.1 * s, Wd = ST.r * 1.2 * s;
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(0, L * 0.7, Wd * 1.3, L * 0.35, 0, 0, 7); c.fill();
+  c.fillStyle = dead ? '#8a3a2a' : '#a0522d'; c.beginPath(); c.moveTo(0, -L); c.quadraticCurveTo(Wd * 1.6, 0, 0, L); c.quadraticCurveTo(-Wd * 1.6, 0, 0, -L); c.fill();
+  c.fillStyle = '#5a2e14'; c.beginPath(); c.moveTo(0, -L * 0.8); c.quadraticCurveTo(Wd * 1.05, 0, 0, L * 0.8); c.quadraticCurveTo(-Wd * 1.05, 0, 0, -L * 0.8); c.fill();
+  c.fillStyle = '#ff8a2a'; c.beginPath(); c.arc(0, 0, Wd * 0.55, 0, 7); c.fill();
+  c.fillStyle = '#e8b088'; c.beginPath(); c.arc(0, -Wd * 0.25, Wd * 0.35, 0, 7); c.fill();
+  c.strokeStyle = '#3b2410'; c.lineWidth = 2 * s; const pa = Math.sin(performance.now() / 180) * 0.5;
+  if (!dead) { c.beginPath(); c.moveTo(-Wd * 1.4 * Math.cos(pa), -Wd * 1.4 * Math.sin(pa)); c.lineTo(Wd * 1.4 * Math.cos(pa), Wd * 1.4 * Math.sin(pa)); c.stroke(); }
+  c.restore();
+  if (dead) { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; for (let k = 1; k <= 3; k++) { c.beginPath(); c.arc(x * s, dotY, k * 7 * s, 0, 7); c.stroke(); } }
+  if (label) { c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText(label, 8, 8); c.shadowBlur = 0; }
 }
 const steady = {
   name: 'Steady Hand', secs: 90,
@@ -723,7 +769,7 @@ const steady = {
     const meters = () => Math.floor(d / 10);
     const send = (force) => push({ s: meters(), d: Math.round(d), x: Math.round(x), dead, force });
     send(true);
-    root.innerHTML = `<div class="st"><canvas id="stCv"></canvas><div class="st-msg" id="stMsg"></div><div class="dim center" style="font-size:14px">Drag anywhere on the tunnel to steer.</div></div>`;
+    root.innerHTML = `<div class="st"><canvas id="stCv"></canvas><div class="st-msg" id="stMsg"></div><div class="dim center" style="font-size:14px">Drag anywhere on the river to steer your canoe.</div></div>`;
     const cv = root.querySelector('#stCv');
     let lastX = null;
     cv.addEventListener('pointerdown', (e) => { lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
@@ -749,7 +795,7 @@ const steady = {
         if (!dead) d = nd;
         send();
       }
-      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : dead ? `<span class="title" style="color:#ff4b5c">CRASHED!<br>${meters()} m</span>` : n >= g.endsAt ? `<span class="title">TIME!<br>${meters()} m</span>` : '';
+      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : dead ? `<span class="title" style="color:#ff4b5c">CAPSIZED!<br>${meters()} m</span>` : n >= g.endsAt ? `<span class="title">TIME!<br>${meters()} m</span>` : '';
       const { ctx: c, w, h } = fitCanvas(cv);
       drawTunnel(c, w, h, T, d, x, dead, meters() + ' m');
       raf = requestAnimationFrame(loop);
@@ -869,9 +915,11 @@ export const PHONE_CSS = `
 .br-msg .title,.wk-msg .title,.st-msg .title{display:inline-block;background:#000c;padding:10px 18px;border-radius:16px}
 .wk{position:relative;display:flex;flex-direction:column;gap:10px}
 .wk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.wk-h{position:relative;aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(ellipse at 50% 70%,#1a1206 0 45%,#3b2a12 46% 70%,#221707 71%);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
-.wk-f{position:absolute;left:0;right:0;bottom:-70%;font-size:15vw;line-height:1;transition:bottom .08s}
-.wk-h.up .wk-f{bottom:14%}
+.wk-h{position:relative;aspect-ratio:1;border-radius:50%;border:0;container-type:inline-size;padding:0;background:radial-gradient(ellipse at 50% 70%,#1a1206 0 45%,#3b2a12 46% 70%,#221707 71%);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.wk-f{position:absolute;left:0;right:0;bottom:-80%;line-height:1;text-align:center;transition:bottom .08s;pointer-events:none}
+.wk-f img{width:74%;height:auto;display:inline-block;image-rendering:auto;-webkit-user-drag:none}
+.wk-bomb{font-size:15vw;font-size:58cqw;line-height:1}
+.wk-h.up .wk-f{bottom:12%}
 .wk-h.gold{box-shadow:0 0 24px #ffd23f}.wk-h.bomb{box-shadow:0 0 24px #ff4b5c}
 .wk-p{position:absolute;left:0;right:0;top:4px;font:400 26px 'Luckiest Guy',Impact;opacity:0;pointer-events:none}
 .wk-p.show{opacity:1}.wk-p.good{color:#38e08c}.wk-p.bad{color:#ff4b5c}
