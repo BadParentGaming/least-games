@@ -200,11 +200,11 @@ export const GAMES = {
   },
   whack: {
     name: 'Whack-a-Parent', kind: 'skill', secs: 60,
-    rules: 'Parents pop up out of the holes. Tap them before they duck back down: +10 each, +30 for a golden one. Tap a BOMB and lose 20. Everyone gets the exact same pop-ups. Highest score survives.'
+    rules: 'Community members pop up out of the holes. Tap them before they duck back down: +10 each, and +30 for Ferb or Chickie. Tap a BOMB and lose 20. Everyone gets the exact same pop-ups. Highest score survives.'
   },
   steady: {
     name: 'Steady Hand', kind: 'skill', secs: 90,
-    rules: 'Your dot rides up a winding tunnel that keeps speeding up and getting narrower. Drag anywhere on the screen to steer it left and right. Touch a wall and your run is over. Everyone gets the same tunnel. Furthest distance survives.'
+    rules: 'Your canoe paddles up a winding river that keeps speeding up and getting narrower. Drag anywhere on the screen to steer it left and right. Hit the riverbank and you capsize. Everyone gets the same river. Furthest distance survives.'
   },
   lifeboat: {
     name: 'Lifeboat', kind: 'social',
