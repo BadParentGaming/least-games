@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Least Games</title>
+<link rel="stylesheet" href="lg-style.css?v=6">
+<script src="config.js?v=6"></script>
+<style>
+  body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overscroll-behavior:none}
+  header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0008;border-bottom:1px solid var(--line)}
+  header .logo{font-size:24px}
+  header .me{margin-left:auto;display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+  main{flex:1;display:flex;flex-direction:column;padding:14px;gap:12px;max-width:560px;width:100%;margin:0 auto}
+  .big{font-size:22px;font-weight:800}
+  .center{text-align:center}
+  .timer{font:800 20px Inter;color:var(--gold)}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .pick.sel{border-color:var(--cyan)!important;background:#06364a!important}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:14px;
+    background:var(--panel2);border:2px solid var(--line);font-weight:700;cursor:pointer;text-align:center;word-break:break-word}
+  .pick.self{border-style:dashed}
+  .banner{padding:12px 14px;border-radius:12px;font-weight:700}
+  .banner.warn{background:#3b3210;border:1px solid #806b1c}
+  .banner.out{background:#4a1620;border:1px solid #92303e}
+  .banner.safe{background:#123d28;border:1px solid #1f7a4f}
+  #towerWrap{position:relative;flex:1;min-height:60vh;border-radius:16px;overflow:hidden;background:linear-gradient(#0c3550,#070b16);touch-action:none;user-select:none;-webkit-user-select:none}
+  #towerCanvas{position:absolute;inset:0;width:100%;height:100%}
+  #towerHud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:10px 14px;font-weight:800;font-size:18px;pointer-events:none;text-shadow:0 2px 4px #000}
+  #towerMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:30px;pointer-events:none;padding:20px;text-shadow:0 3px 8px #000}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<header><img class="logoimg" src="logo-wide.png" style="height:40px;border-radius:7px" alt="Least Games"><div class="me" id="me"></div></header>
+<main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
+
+<script type="module">
+import * as L from './lg-core.js?v=18';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=19';
+import * as S from './lg-sfx.js?v=18';
+const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
+document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
+
+const $main = document.getElementById('main');
+const $me = document.getElementById('me');
+let players = {}, state = {}, priv = null, myInput = null, uid = null, sacInputKey = null;
+let unsubInput = null, inputPath = null;
+
+await L.init('player');
+uid = L.LG.uid;
+
+L.on('players', (v) => { players = L.clean(v); watchJury(); render(); });
+/* ---------------- sounds on this phone ---------------- */
+S.unlockOnTap();
+S.preload(['8.mp3', '9.mp3', '10.mp3', '11.mp3', '12.mp3', '14.mp3', '16.mp3', '19.mp3', '20.mp3', '21.mp3']);
+let ps = { shotTurn: null, myTurn: null, vaultTurn: null, secret: null, bribes: -1 };
+function phoneSfx() {
+  const g = state.game; if (!g || !uid) return;
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  if (g.type === 'hearts' && g.status === 'flying' && g.shot && ps.shotTurn !== g.turnNo) {
+    ps.shotTurn = g.turnNo; S.shotSounds(g.shot, (g.lives || {})[g.shot.hit], L.now());
+    if (g.shot.hit === uid) setTimeout(() => buzz([90, 60, 200]), Math.max(0, g.shot.at + g.shot.dur - L.now()));
+  }
+  if (g.type === 'hearts' && g.status === 'aiming' && g.shooter === uid && ps.myTurn !== g.turnNo) { ps.myTurn = g.turnNo; S.play('12.mp3'); buzz([60, 40, 60]); }
+  const v = priv && priv.vault;
+  if (v && v.key === g.key && ps.vaultTurn !== g.key + v.turn) { ps.vaultTurn = g.key + v.turn; S.play('12.mp3'); buzz([60, 40, 60]); }
+  const sec = priv ? [priv.role && (priv.key || priv.round) ? priv.role + (priv.key || priv.round) : '', priv.rigged ? 'r' + priv.rigged.key : '', priv.finKey ? 'f' + priv.finKey : ''].join('|') : '';
+  if (sec !== ps.secret) { if (ps.secret !== null && sec.replace(/\|/g, '') && sec.length > (ps.secret || '').length) S.play('16.mp3'); ps.secret = sec; }
+  const nb = priv && priv.bribes ? Object.keys(priv.bribes).length : 0;
+  if (ps.bribes >= 0 && nb > ps.bribes) S.play('19.mp3');
+  ps.bribes = nb;
+}
+L.on('state', (v) => { state = v || {}; watchInput(); render(); phoneSfx(); });
+L.on('private/' + uid, (v) => { priv = v; render(); phoneSfx(); });
+
+
+let presenceSet = false;
+function me() {
+  const p = players[uid];
+  if (p && !presenceSet && L.LG.mode === 'live') { presenceSet = true; L.onDisconnectSet('players/' + uid + '/online', false); L.set('players/' + uid + '/online', true); }
+  return p;
+}
+function game() { return state.game || null; }
+
+// Keep my own secret input for the current game/round in view.
+let juryPath = null, unsubJury = null, myJury = null;
+function watchJury() {
+  const g = game();
+  const p = me();
+  const path = g && p && p.status === 'out' && g.type !== 'finale' && g.type !== 'buyout' && g.status !== 'done' ? `inputs/${g.key}_jury/${uid}` : null;
+  if (path === juryPath) return;
+  if (unsubJury) unsubJury();
+  juryPath = path; myJury = null; unsubJury = path ? L.on(path, (v) => { myJury = v; render(); }) : null;
+}
+function watchInput() {
+  watchJury();
+  const g = game();
+  let key = null;
+  if (g && g.type === 'sacrifice') key = g.key;
+  if (g && g.type === 'circle' && g.roundKey) key = g.roundKey;
+  if (g && ['allegiance', 'train', 'marbles', 'vote', 'buyout', 'finale', 'lifeboat', 'poison', 'ticket', 'vault', 'hearts', 'rigged'].includes(g.type)) key = g.key;
+  const path = key ? `inputs/${key}/${uid}` : null;
+  if (path === inputPath) return;
+  if (unsubInput) unsubInput();
+  inputPath = path; myInput = null; unsubInput = null;
+  if (path) unsubInput = L.on(path, (v) => { myInput = v; render(); });
+}
+
+/* ---------------- join ---------------- */
+const urlCode = (new URLSearchParams(location.search).get('code') || '').toUpperCase().slice(0, 12);
+async function join(name, pass) {
+  name = name.trim().slice(0, 30);
+  pass = (pass || '').trim().toUpperCase();
+  const err = (t) => { const e = document.getElementById('joinErr'); if (e) e.textContent = t; };
+  if (!name) return err('Enter your YouTube name.');
+  if (!pass) return err('Enter the join code from the Discord.');
+  try {
+    await L.set('joinkeys/' + uid, pass);
+    if (L.LG.mode === 'demo') { const real = await L.get('hostonly/joinPass'); if (real && real !== pass) throw new Error('bad code'); }
+    await L.set('players/' + uid, { name, code: L.makeCode(), joinedAt: L.TS(), status: 'alive', online: true });
+  } catch (e) { err("That code didn't work. Check the Discord for the right one."); }
+}
+
+/* ---------------- render ---------------- */
+let lastView = '';
+function render() {
+  const p = me();
+  $me.innerHTML = p ? `${avatar(p, 28, uid)}<span>${esc(nameOf(p))}</span><span class="chip ${p.status}">${p.status === 'alive' ? 'IN' : 'JURY'}</span>` : '';
+  const g = game();
+  // the tower canvas must not be rebuilt while playing
+  const playing = g && g.status === 'playing';
+  const view = !p ? 'join' : (playing && g.type === 'tower' ? 'tower:' + g.key : playing && (SKILL[g.type] || (g.type === 'finale' && (g.finalists || []).includes(uid))) ? 'skill:' + g.key : 'other');
+  if (view.startsWith('tower:')) { if (lastView !== view) { if (lastView.startsWith('skill:')) stopSkill(); lastView = view; renderTower(); } else updateJuryHost(); return; }
+  if (view.startsWith('skill:')) { if (lastView !== view) { if (lastView.startsWith('tower:')) stopTower(); lastView = view; renderSkill(); } else updateJuryHost(); return; }
+  if (lastView.startsWith('tower:')) stopTower();
+  if (lastView.startsWith('skill:')) stopSkill();
+  lastView = view;
+  if (!p) return renderJoin();
+  // keep a text box's focus and cursor when the page redraws while someone is typing
+  const ae = document.activeElement, keep = ae && ae.dataset && ae.dataset.keep, sel = keep ? [ae.selectionStart, ae.selectionEnd] : null;
+  $main.innerHTML = topBanners(p) + body(p, g);
+  bind();
+  if (keep) { const el = $main.querySelector(`[data-keep="${keep}"]`); if (el) { el.focus(); try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+}
+
+function topBanners(p) {
+  let h = '';
+  if (!p.ytId) h += `<div class="banner warn">Link your YouTube: type <span class="code">!join ${esc(p.code)}</span> once in the stream's YouTube chat so your profile pic shows and prizes reach you.</div>`;
+  if (p.status === 'out') h += `<div class="banner out">You're out${p.outIn ? ' (' + esc(p.outIn) + ')' : ''}. You're on the Jury now. Stick around!</div>`;
+  return h;
+}
+
+function renderJoin() {
+  if (state.joinOpen === false) { $main.innerHTML = `<div class="card center"><div class="big">Joining is closed</div><p class="dim">The game has already started.</p></div>`; return; }
+  $main.innerHTML = `
+    <div class="card">
+      <div class="big">Join the game</div>
+      <p class="dim">Enter your name exactly as it shows in YouTube chat.</p>
+      <input id="name" maxlength="30" placeholder="Your YouTube name" autocomplete="off">
+      <div style="height:10px"></div>
+      <input id="pass" maxlength="12" placeholder="Join code (from Discord)" autocomplete="off" autocapitalize="characters" value="${esc(urlCode)}">
+      <div style="height:10px"></div>
+      <button class="btn go" id="joinBtn" style="width:100%">Join</button>
+      <p id="joinErr" style="color:#ff6b6b;margin:10px 0 0"></p>
+    </div>`;
+  const go = () => join(document.getElementById('name').value, document.getElementById('pass').value);
+  document.getElementById('joinBtn').onclick = go;
+  document.getElementById('name').onkeydown = document.getElementById('pass').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+function aliveUids() { return L.alive(players).sort(L.byJoin(players)); }
+
+function body(p, g) {
+  if (!g || state.phase === 'lobby') {
+    const n = Object.keys(players).length;
+    return `<div class="card center"><div class="big">You're in! 🎉</div>
+      <p class="dim">${n} player${n === 1 ? '' : 's'} joined. Hop in the Discord voice channel and wait for the first game.</p></div>`;
+  }
+  if (state.phase === 'over') return `<div class="card center"><div class="big">That's the show!</div><p class="dim">Thanks for playing Least Games.</p></div>`;
+  const info = GAMES[g.type] || { name: g.type, rules: '' };
+  const head = `<div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}</div><div class="timer" data-ends="${g.endsAt || ''}"></div></div>`;
+  if (g.status === 'intro' && g.type !== 'finale' && g.type !== 'buyout') {
+    return head + juryBox(p, g) + `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(info.rules)}</p>
+      <p class="dim">${g.from} players in this game. ${g.cutTo} survive.</p></div>${introExtra(p, g)}
+      <div class="center dim">Get ready. Ferb will start it soon.</div>`;
+  }
+  if (g.type === 'tower' || SKILL[g.type]) return head + juryBox(p, g) + towerAfter(p, g);
+  if (g.type === 'allegiance') return head + juryBox(p, g) + allegianceView(p, g);
+  if (g.type === 'train') return head + trainView(p, g);
+  if (g.type === 'marbles') return head + juryBox(p, g) + marblesView(p, g);
+  if (g.type === 'vote') return head + juryBox(p, g) + voteView(p, g);
+  if (g.type === 'buyout') return head + buyoutView(p, g);
+  if (g.type === 'finale') return head + finaleView(p, g);
+  if (g.type === 'sacrifice') return head + juryBox(p, g) + sacrificeView(p, g);
+  if (g.type === 'circle') return head + juryBox(p, g) + circleView(p, g);
+  if (g.type === 'lifeboat') return head + juryBox(p, g) + lifeboatView(p, g);
+  if (g.type === 'poison') return head + juryBox(p, g) + poisonView(p, g);
+  if (g.type === 'ticket') return head + juryBox(p, g) + ticketView(p, g);
+  if (g.type === 'vault') return head + juryBox(p, g) + vaultView(p, g);
+  if (g.type === 'hearts') return head + juryBox(p, g) + heartsView(p, g);
+  if (g.type === 'rigged') return head + juryBox(p, g) + riggedView(p, g);
+  return head;
+}
+
+/* ---------------- tower (results screens) ---------------- */
+function towerAfter(p, g) {
+  if (g.status !== 'results' && g.status !== 'done') return `<div class="card center">Waiting…</div>`;
+  const rk = g.ranking || [];
+  const i = rk.indexOf(uid);
+  if (i < 0) return `<div class="card center dim">You played as a ghost this round.</div>`;
+  const safe = i < g.cutTo;
+  return `<div class="banner ${safe ? 'safe' : 'out'} center big">${safe ? 'SAFE' : 'BELOW THE CUT'}</div>
+    <div class="card center">You finished #${i + 1} of ${rk.length}. Top ${g.cutTo} survive.</div>`;
+}
+
+/* ---------------- tower (live play) ---------------- */
+let tw = null, raf = 0;
+function renderTower() {
+  const g = game();
+  $main.innerHTML = topBanners(me()) + `
+    <div class="bar"><div class="title" style="font-size:26px">Tower Stack${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div><div id="juryHost"></div>
+    <div id="towerWrap"><canvas id="towerCanvas"></canvas><div id="towerHud"><span id="hH">Height 0</span><span id="hT"></span></div><div id="towerMsg"></div></div>
+    <div class="center dim">Tap anywhere on the tower to drop the block.</div>`;
+  updateJuryHost();
+  const wrap = document.getElementById('towerWrap');
+  const cv = document.getElementById('towerCanvas');
+  const rand = L.rng(g.seed || 1);
+  const offsets = Array.from({ length: 400 }, () => rand());
+  tw = { key: g.key, seed: g.seed, blocks: [[(TOWER.W - TOWER.baseW) / 2, TOWER.baseW]], dead: false, offsets, cur: null, last: performance.now(), cv, ctx: cv.getContext('2d') };
+  // restore after a reload
+  L.get(`live/${g.key}/${uid}`).then((v) => {
+    if (v && v.b && tw && tw.key === g.key) { tw.blocks = v.b; tw.dead = !!v.dead; newBlock(); }
+    else pushLive();
+  });
+  newBlock();
+  const tap = (e) => { e.preventDefault(); drop(); };
+  wrap.addEventListener('pointerdown', tap);
+  window.onkeydown = (e) => { if (e.code === 'Space') { e.preventDefault(); drop(); } };
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(loop);
+}
+function stopTower() { cancelAnimationFrame(raf); tw = null; window.onkeydown = null; }
+function level() { return tw.blocks.length; }
+function newBlock() {
+  const top = tw.blocks[tw.blocks.length - 1];
+  const w = top[1];
+  const lvl = level();
+  const range = TOWER.W - w;
+  tw.cur = { x: tw.offsets[lvl % 400] * range, w, dir: lvl % 2 ? 1 : -1 };
+}
+function playable() {
+  const g = game();
+  const t = L.now();
+  return g && g.status === 'playing' && t >= g.startedAt && t < g.endsAt && !tw.dead;
+}
+function drop() {
+  if (!tw || !playable()) return;
+  const top = tw.blocks[tw.blocks.length - 1];
+  let { x, w } = tw.cur;
+  if (Math.abs(x - top[0]) <= TOWER.perfect) x = top[0];
+  const left = Math.max(x, top[0]);
+  const right = Math.min(x + w, top[0] + top[1]);
+  const ow = right - left;
+  if (ow <= 1) { tw.dead = true; flash('TOWER FELL!'); }
+  else { tw.blocks.push([Math.round(left * 10) / 10, Math.round(ow * 10) / 10]); newBlock(); if (x === top[0]) flash('PERFECT!', 500); }
+  pushLive();
+}
+function pushLive() {
+  if (!tw) return;
+  L.set(`live/${tw.key}/${uid}`, { b: tw.blocks, h: tw.blocks.length - 1, dead: tw.dead, t: L.TS() });
+}
+let flashT = 0;
+function flash(msg, ms = 1600) { const m = document.getElementById('towerMsg'); if (!m) return; m.innerHTML = `<span class="title">${msg}</span>`; clearTimeout(flashT); flashT = setTimeout(() => { if (m) m.innerHTML = ''; }, ms); }
+function updateTowerHud() {}
+function loop(t) {
+  if (!tw) return;
+  const dt = Math.min(0.05, (t - tw.last) / 1000); tw.last = t;
+  const g = game();
+  const cv = tw.cv, ctx = tw.ctx;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = cv.clientWidth, ch = cv.clientHeight;
+  if (cv.width !== cw * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  const s = cw / TOWER.W, bh = TOWER.blockH * s;
+  const nowS = L.now();
+  if (playable()) {
+    const c = tw.cur; c.x += c.dir * TOWER.speed(level()) * dt;
+    const max = TOWER.W - c.w;
+    if (c.x > max) { c.x = max; c.dir = -1; } if (c.x < 0) { c.x = 0; c.dir = 1; }
+  }
+  const lv = tw.blocks.length;
+  const camLevels = Math.max(0, lv + 4 - Math.floor(ch / bh));
+  const yOf = (i) => ch - (i - camLevels + 1) * bh;
+  tw.blocks.forEach(([x, w], i) => {
+    if (yOf(i) > ch) return;
+    ctx.fillStyle = i === 0 ? '#555' : `hsl(${(i * 23) % 360} 80% 58%)`;
+    ctx.fillRect(x * s, yOf(i), w * s, bh - 2);
+  });
+  if (!tw.dead && g && g.status === 'playing' && nowS < g.endsAt) {
+    ctx.fillStyle = `hsl(${(lv * 23) % 360} 80% 58%)`;
+    ctx.globalAlpha = nowS < g.startedAt ? 0.35 : 1;
+    ctx.fillRect(tw.cur.x * s, yOf(lv), tw.cur.w * s, bh - 2);
+    ctx.globalAlpha = 1;
+  }
+  const hH = document.getElementById('hH');
+  if (hH) hH.textContent = 'Height ' + (lv - 1);
+  const m = document.getElementById('towerMsg');
+  if (g && m && !flashT) {}
+  if (g && nowS < g.startedAt && m) m.innerHTML = `<span class="title" style="font-size:70px">${Math.ceil((g.startedAt - nowS) / 1000)}</span>`;
+  else if (g && m && m.dataset.cd !== 'done' && nowS >= g.startedAt && nowS < g.startedAt + 900) { m.innerHTML = '<span class="title" style="font-size:60px">GO!</span>'; }
+  else if (g && m && nowS >= g.startedAt + 900 && nowS < g.startedAt + 1100 && !tw.dead) m.innerHTML = '';
+  if (g && nowS >= g.endsAt && m) m.innerHTML = `<span class="title">TIME!<br>Height ${lv - 1}</span>`;
+  else if (tw.dead && m && !m.innerHTML) m.innerHTML = `<span class="title">TOWER FELL<br>Height ${lv - 1}</span>`;
+  raf = requestAnimationFrame(loop);
+}
+
+/* ---------------- v2 skill games (live play) ---------------- */
+let skillEngine = null;
+async function renderSkill() {
+  const g = game();
+  const info = g.type === 'finale' ? { name: 'Showdown: Clock Out' } : GAMES[g.type];
+  $main.innerHTML = topBanners(me()) + `
+    <div class="bar"><div class="title" style="font-size:26px">${esc(info.name)}${me().status === 'out' ? ' <span class="chip">GHOST</span>' : ''}</div><div class="timer" data-ends="${g.endsAt}"></div></div>
+    <div id="juryHost"></div><div id="skillRoot" style="position:relative;display:flex;flex-direction:column;flex:1"></div>`;
+  updateJuryHost();
+  const restore = await L.get(`live/${g.key}/${uid}`);
+  const root = document.getElementById('skillRoot');
+  if (!root || lastView !== 'skill:' + g.key) return;
+  const key = g.key;
+  skillEngine = SKILL[g.type === 'finale' ? 'clockout' : g.type].play(root, {
+    game: g, uid, now: L.now, restore, sfx: (k) => S.play(k === 'ok' ? '20.mp3' : '21.mp3', 0.8),
+    push: (obj, better) => L.update(`live/${key}/${uid}`, better ? { ...obj, t: L.TS() } : obj)
+  });
+}
+function updateJuryHost() {
+  const h = document.getElementById('juryHost'); if (!h) return;
+  const g = game();
+  h.innerHTML = juryBox(me(), g);
+  h.querySelectorAll('[data-jury]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}_jury/${uid}`, { pick: el.dataset.jury, at: L.TS() }));
+}
+function stopSkill() { if (skillEngine) { try { skillEngine.stop(); } catch (e) {} } skillEngine = null; }
+
+/* ---------------- allegiance chain ---------------- */
+function allegianceView(p, g) {
+  const chain = g.chain || [];
+  const unsaved = aliveUids().filter((u) => !chain.includes(u));
+  const savedList = `<div class="card"><div class="dim" style="margin-bottom:6px">SAVED SO FAR (${chain.length}/${g.cutTo})</div><div class="list">${chain.map((u, i) => `<div class="row">${avatar(players[u], 30, u)}<b>${i + 1}. ${esc(nameOf(players[u]))}</b></div>`).join('')}</div></div>`;
+  if (g.status === 'picking') {
+    if (g.saver === uid) {
+      const picked = myInput && myInput.pick;
+      if (picked) return `<div class="card center"><div class="big">You saved ${esc(nameOf(players[picked]))}</div></div>` + savedList;
+      return `<div class="card"><div class="big">🛟 You're safe. Who do you save?</div><p class="dim">Tap one player to pull them into the lifeboat. Everyone left at the end goes home. You have 30 seconds or the game picks for you.</p>
+        <div class="pickgrid">${unsaved.map((u) => `<div class="pick" data-save="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>` + savedList;
+    }
+    const st = chain.includes(uid) ? '<div class="banner safe center">You are SAFE.</div>' : '<div class="banner warn center">You are NOT saved yet. Start begging.</div>';
+    return st + `<div class="card center"><div class="big">${esc(nameOf(players[g.saver]))} is choosing who to save…</div></div>` + savedList;
+  }
+  if (g.status === 'results') {
+    const safe = chain.includes(uid);
+    return `<div class="banner ${safe ? 'safe' : 'out'} center big">${safe ? 'SAVED' : 'NOT SAVED'}</div>` + savedList;
+  }
+  return savedList;
+}
+
+/* ---------------- the train ---------------- */
+let trainSel = [];
+function trainView(p, g) {
+  const seats = g.seats || 1;
+  const riders = g.riders || [];
+  const shown = riders.slice(0, g.revealed || 0);
+  const ridersCard = shown.length ? `<div class="card"><div class="dim" style="margin-bottom:6px">ON THE TRAIN</div><div class="list">${shown.map((u) => `<div class="row">${avatar(players[u], 30, u)}<b>${esc(nameOf(players[u]))}</b></div>`).join('')}</div></div>` : '';
+  if (g.status === 'picking') {
+    if (g.captain === uid) {
+      if (myInput && myInput.picks) return `<div class="card center"><div class="big">🚂 Your riders are locked in.</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+      trainSel = trainSel.filter((u) => aliveUids().includes(u) && u !== uid);
+      const opts = aliveUids().filter((u) => u !== uid);
+      return `<div class="card"><div class="big">🚂 You're the captain</div>
+        <p class="dim">Pick exactly <b>${seats}</b> player${seats > 1 ? 's' : ''} to ride the train home. Send it before time runs out to earn <b>50,000,000 coins</b>. If you don't, YOU ride the train.</p>
+        <div class="pickgrid">${opts.map((u) => `<div class="pick ${trainSel.includes(u) ? 'sel' : ''}" data-ride="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
+        <div style="height:10px"></div><button class="btn go" style="width:100%" data-act="sendTrain" ${trainSel.length === seats ? '' : 'disabled'}>Send the train (${trainSel.length}/${seats})</button></div>`;
+    }
+    return `<div class="card center"><div class="big">🚂 ${esc(nameOf(players[g.captain]))} is the captain</div><p class="dim">They're choosing ${seats} player${seats > 1 ? 's' : ''} to send home.</p></div>`;
+  }
+  if (g.status === 'chosen' || g.status === 'reveal') {
+    const me2 = shown.includes(uid);
+    return (me2 ? '<div class="banner out center big">YOU\'RE ON THE TRAIN</div>' : '') + `<div class="card center"><div class="big">The captain has chosen.</div><p class="dim">${shown.length}/${seats} riders revealed.</p></div>` + ridersCard;
+  }
+  return ridersCard;
+}
+
+/* ---------------- jury predictions ---------------- */
+function juryBox(p, g) {
+  if (!p || p.status !== 'out' || !g || g.status === 'done' || g.type === 'finale' || g.type === 'buyout') return '';
+  const pts = (state.jury || {})[uid] || 0;
+  const pick = myJury && myJury.pick;
+  const al = aliveUids();
+  return `<div class="card" style="border-color:#8b3dff"><div class="row" style="justify-content:space-between"><b>⚖️ JURY: who goes home this game?</b><span class="chip">${pts} pts</span></div>
+    <p class="dim" style="margin:6px 0">Right pick = +100 points toward the ${Number(state.juryPrize ?? 100000000).toLocaleString('en-US')} Jury Jackpot. Change it any time before the eliminations.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${al.map((u) => `<button class="btn" style="padding:6px 10px;font-size:13px;${pick === u ? 'background:#3a1a66;border-color:#8b3dff' : ''}" data-jury="${u}">${esc(nameOf(players[u]))}</button>`).join('')}</div></div>`;
+}
+
+/* ---------------- marbles ---------------- */
+let marbHide = 1, marbBet = 1;
+function marblesView(p, g) {
+  const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid);
+  if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`;
+  if (!pr) return `<div class="card center dim">Watching Marbles from the Jury.</div>`;
+  const meA = pr.a === uid, opp = meA ? pr.b : pr.a, mine = meA ? pr.ma : pr.mb, theirs = meA ? pr.mb : pr.ma;
+  const dots = (n, c) => `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${Array.from({ length: Math.min(n, 20) }, () => `<span style="width:16px;height:16px;border-radius:50%;background:${c};display:inline-block"></span>`).join('')}${n > 20 ? ' +' + (n - 20) : ''}</div>`;
+  const score = `<div class="card"><div class="row" style="justify-content:space-between"><b>You: ${mine}</b><b>${esc(nameOf(players[opp]))}: ${theirs}</b></div>${dots(mine, 'var(--cyan)')}${dots(theirs, '#ff9a3c')}</div>`;
+  const L2 = pr.last;
+  const lastTxt = L2 ? `<div class="card dim" style="font-size:14px">Last round: ${esc(nameOf(players[L2.hider]))} hid <b>${L2.hide}</b> (${L2.hide % 2 ? 'odd' : 'even'}). ${esc(nameOf(players[L2.guesser]))} bet ${L2.bet} on ${L2.guess} and ${L2.correct ? 'WON' : 'LOST'} ${L2.amt}.</div>` : '';
+  if (pr.winner) return `<div class="banner ${pr.winner === uid ? 'safe' : 'out'} center big">${pr.winner === uid ? 'YOU WIN THE PAIR' : 'YOU LOST YOUR MARBLES'}</div>` + score + lastTxt;
+  if (g.status === 'intro') return `<div class="card center">You're paired with <b>${esc(nameOf(players[opp]))}</b>. Get ready.</div>` + score;
+  if (g.status !== 'playing') return score + lastTxt;
+  const iHide = (pr.hider === 'a') === meA;
+  const sent = myInput && myInput.round === pr.round;
+  if (sent) return score + `<div class="card center">Locked in. Waiting for ${esc(nameOf(players[opp]))}…</div>` + lastTxt;
+  marbHide = Math.min(Math.max(1, marbHide), mine); marbBet = Math.min(Math.max(1, marbBet), mine);
+  const stepper = (id, v, max) => `<div class="row" style="justify-content:center;gap:16px;margin:10px 0"><button class="btn" data-step="${id}" data-d="-1">−</button><span class="title" style="font-size:44px;min-width:60px;text-align:center">${v}</span><button class="btn" data-step="${id}" data-d="1">+</button></div><div class="dim center">of your ${max}</div>`;
+  if (iHide) return score + `<div class="card"><div class="big">🤲 You HIDE this round</div><p class="dim">Hide some of your marbles. ${esc(nameOf(players[opp]))} will guess odd or even.</p>${stepper('hide', marbHide, mine)}<div style="height:8px"></div><button class="btn go" style="width:100%" data-act="marbHide">Hide ${marbHide}</button></div>` + lastTxt;
+  return score + `<div class="card"><div class="big">🎲 You GUESS this round</div><p class="dim">Bet some marbles and guess if ${esc(nameOf(players[opp]))} is hiding an ODD or EVEN number.</p>${stepper('bet', marbBet, mine)}
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn go" style="flex:1" data-guessoe="odd">Bet ${marbBet} on ODD</button><button class="btn go" style="flex:1" data-guessoe="even">Bet ${marbBet} on EVEN</button></div></div>` + lastTxt;
+}
+
+/* ---------------- elimination vote ---------------- */
+let bribeTo = null, bribeAmt = 0;
+function voteView(p, g) {
+  const nm = (u) => esc(nameOf(players[u]));
+  const noms = g.nominees || [], onBlock = noms.includes(uid);
+  if (g.status === 'reveal') return voteResults(g);
+  if (p.status !== 'alive') return `<div class="card center dim">The players are voting.</div>` + (g.r1 && g.status !== 'voting' ? voteR1(g) : '');
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    const o = aliveUids().filter((u) => u !== uid);
+    return `<div class="card"><div class="big">🗳️ Round 1: who should go on the block?</div><p class="dim">The top vote-getters get nominated. Heads up: after this round everyone sees who voted for whom.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-pick="${u}">${avatar(players[u], 54, u)}<span>${nm(u)}</span></div>`).join('')}</div></div>`;
+  }
+  if (g.status === 'nominated') return (onBlock ? `<div class="banner out center big">YOU'RE ON THE BLOCK</div>` : `<div class="card center">On the block: <b>${noms.map(nm).join(' and ')}</b></div>`) + voteR1(g) + `<div class="card center dim">The bribe round starts soon.</div>`;
+  if (g.status === 'campaign') {
+    if (onBlock) {
+      const mine = (myInput && myInput.bribes) || {}, acc = (priv && priv.accepted) || {}, max = Number(g.bribeMax) || 0;
+      const voters = aliveUids().filter((u) => !noms.includes(u));
+      if (bribeTo && !voters.includes(bribeTo)) bribeTo = null;
+      bribeAmt = Math.max(0, Math.min(max, bribeAmt));
+      const btn = (d, t) => `<button class="btn mini" data-ba="${d}">${t}</button>`;
+      return `<div class="banner out center big">YOU'RE ON THE BLOCK</div><div class="card"><div class="big">💰 Bribe your way out</div>
+        <p class="dim">Pick a player and offer coins. If they accept and then DON'T vote for you, the coins go from you to them. Max ${fmtN(max)} each. Talk them into it on voice!</p>
+        <div class="pickgrid">${voters.map((u) => `<div class="pick ${bribeTo === u ? 'sel' : ''}" data-bto="${u}">${avatar(players[u], 46, u)}<span>${nm(u)}${mine[u] ? `<br><small>${acc[u] ? '✅ ' : ''}${fmtN(mine[u])}</small>` : ''}</span></div>`).join('')}</div>
+        ${bribeTo ? `<div class="center" style="margin-top:10px"><div class="title" style="font-size:34px;color:var(--cyan)">${fmtN(bribeAmt)}</div>
+          <div class="btns" style="justify-content:center">${btn(-1000000, '−1M')}${btn(-100000, '−100K')}${btn(100000, '+100K')}${btn(1000000, '+1M')}${btn('max', 'MAX')}</div>
+          <button class="btn go" style="width:100%;margin-top:8px;padding:14px;font-size:18px" data-act="bribeSend">Offer ${fmtN(bribeAmt)} to ${nm(bribeTo)}</button>
+          ${mine[bribeTo] ? `<button class="btn" style="width:100%;margin-top:6px" data-act="bribeCancel">Take back my offer</button>` : ''}</div>` : '<p class="dim center">Tap a player to make an offer.</p>'}</div>`;
+    }
+    const offers = (priv && priv.bribes) || {}, acc = (myInput && myInput.acc) || {};
+    return `<div class="card center"><div class="big">🤝 Bribe round</div><p class="dim">On the block: <b>${noms.map(nm).join(' and ')}</b>. Voting opens when the timer ends.</p></div>
+      <div class="card"><div class="big">Offers to you</div>${Object.keys(offers).length ? Object.keys(offers).map((b) => `<div class="row" style="margin-top:8px">${avatar(players[b], 34, b)}<span style="flex:1"><b>${nm(b)}</b> offers <b style="color:var(--cyan)">${fmtN(offers[b])}</b> if you don't vote for them</span>${acc[b] ? '<b style="color:var(--green)">ACCEPTED</b>' : `<button class="btn mini go" data-accept="${b}">Accept</button>`}</div>`).join('') : '<p class="dim">No offers yet. Make them work for your vote.</p>'}
+      <p class="dim" style="font-size:13px;margin-bottom:0">Accepting is a deal: you only get paid if you do NOT vote for that player in the final vote.</p></div>`;
+  }
+  if (g.status === 'final') {
+    if (onBlock) return `<div class="banner out center big">YOU'RE ON THE BLOCK</div><div class="card center dim">The others are voting…</div>`;
+    const pick = myInput && myInput.final, acc = (myInput && myInput.acc) || {};
+    return `<div class="card"><div class="big">🗳️ Final vote: who goes home?</div><p class="dim">You can change it until time runs out.</p>
+      <div class="pickgrid">${noms.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-final="${u}">${avatar(players[u], 60, u)}<span>${nm(u)}${acc[u] ? '<br><small style="color:var(--gold)">you took their bribe</small>' : ''}</span></div>`).join('')}</div></div>`;
+  }
+  if (g.status === 'locked') return `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream.</p></div>`;
+  return '';
+}
+function voteR1(g) {
+  const r1 = g.r1 || {}, picks = r1.picks || {}, nm = (u) => esc(nameOf(players[u]));
+  const mine = Object.keys(picks).filter((u) => picks[u] === uid);
+  return `<div class="card"><div class="dim" style="margin-bottom:6px">ROUND 1 VOTES</div>${(g.nominees || []).map((n) => `<div style="margin-bottom:6px"><b>${nm(n)}</b> (${(r1.tally || {})[n] || 0}): <span class="dim">${Object.keys(picks).filter((u) => picks[u] === n).map(nm).join(', ') || 'nobody'}</span></div>`).join('')}
+    ${mine.length ? `<p style="margin:8px 0 0">Voted for you: <b>${mine.map(nm).join(', ')}</b></p>` : ''}</div>`;
+}
+function voteResults(g) {
+  const t = g.tally || {}, out = g.out || [], nm = (u) => esc(nameOf(players[u]));
+  const myDeals = (g.deals || []).filter((d) => d.to === uid || d.from === uid);
+  return (out.includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div>' : '') +
+    `<div class="card"><div class="dim" style="margin-bottom:6px">FINAL VOTE</div><div class="list">${(g.nominees || []).slice().sort((a, b) => (t[b] || 0) - (t[a] || 0)).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}</span><b>${t[u] || 0}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>` +
+    (myDeals.length ? `<div class="card">${myDeals.map((d) => `<div>${d.from === uid ? `Your deal with ${nm(d.to)}` : `${nm(d.from)}'s bribe`} (${fmtN(d.coins)}): <b style="color:${d.kept ? 'var(--green)' : 'var(--red)'}">${d.kept ? (d.from === uid ? 'they kept it, you pay' : 'you kept it, you get paid') : 'deal broken, no payment'}</b></div>`).join('')}</div>` : '');
+}
+
+/* ---------------- buyout ---------------- */
+let buyArm = 0;
+function buyoutView(p, g) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.buyout.rules)}</p></div><div class="center dim">Get ready. Ferb will start it soon.</div>`;
+  if (g.status === 'open') {
+    const grabbed = myInput && myInput.grab;
+    if (grabbed) return `<div class="card center"><div class="big">💰 You grabbed it!</div><p class="dim">Checking you were first…</p></div>`;
+    if (p.status !== 'alive') return `<div class="card center"><div class="dim">THE BUYOUT</div><div class="title" style="font-size:44px;color:var(--gold)" data-buyamt>${fmt(L.buyoutValue(g, L.now()))}</div><p class="dim">Who will grab it?</p></div>`;
+    const armed = Date.now() - buyArm < 2500;
+    return `<div class="card center"><div class="dim">IT'S CLIMBING</div><div class="title" style="font-size:48px;color:var(--gold);margin:6px 0" data-buyamt>${fmt(L.buyoutValue(g, L.now()))}</div>
+      <p class="dim">The first to grab it leaves the game with that much. Only one person can take it.</p>
+      <button class="btn red" style="width:100%;font-size:24px;padding:22px" data-act="grabBuyout">${armed ? 'TAP AGAIN TO GRAB IT' : '💰 GRAB IT'}</button></div>`;
+  }
+  if (g.status === 'results') return g.taker === uid ? `<div class="card center"><div class="big">💰 You took the buyout!</div><p>You leave with <b>${fmt(g.amount)}</b> coins.</p></div>`
+    : g.taker ? `<div class="card center"><b>${esc(nameOf(players[g.taker]))}</b> grabbed it at <b>${fmt(g.amount)}</b> coins.</div>` : `<div class="card center">Nobody grabbed it. Everyone stays in.</div>`;
+  return '';
+}
+
+/* ---------------- finale ---------------- */
+function finaleView(p, g) {
+  const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+  const bt = (x) => x ? `${esc(x.label)}${x.coins ? `<br><small>${fmt(x.coins)} coins</small>` : ''}` : '';
+  const f = g.finalists || [];
+  const nm = (u) => esc(nameOf(players[u]));
+  if (g.status === 'intro') return `<div class="card"><p style="font-size:17px;line-height:1.45">${esc(GAMES.finale.rules)}</p></div><div class="card center"><b>${f.map(nm).join(' vs ')}</b></div>`;
+  if (g.status === 'playing') return `<div class="card center">The showdown is on…</div>`;
+  if (g.status === 'talk') {
+    if (g.holder === uid) {
+      const mine = priv && priv.finKey === g.key ? priv.finBox : null;
+      return `<div class="card center"><div class="big">You won the showdown. You hold the box.</div>
+        <div class="dim" style="margin-top:8px">ONLY YOU CAN SEE THIS. INSIDE YOUR BOX:</div>
+        <div class="title" style="font-size:32px;color:var(--cyan);margin:8px 0">📦 ${mine ? bt(mine) : '…'}</div>
+        <p class="dim">${nm(g.decider)} can steal your box or take the other one.</p></div>
+        <div class="card"><div class="big">📢 Tell ${nm(g.decider)} how many coins are in your box</div><p class="dim">They can't decide until you do. Say it on voice too. The truth is optional. Nobody knows what the top prize is, not even you.</p>
+        <input data-keep="claim" id="claimIn" inputmode="numeric" maxlength="15" style="width:100%;font-size:22px;text-align:center" placeholder="e.g. 25000000" value="${esc(claimDraft || (myInput && myInput.claimAmt) || '')}">
+        <button class="btn go" style="width:100%;margin-top:8px;padding:14px;font-size:18px" data-act="claimSend">${myInput && myInput.claim ? 'Change what I said' : 'Tell them'}</button>
+        ${myInput && myInput.claim ? `<p class="dim" style="margin-bottom:0">You said: “${esc(myInput.claim)}”</p>` : ''}</div>`;
+    }
+    if (g.decider === uid) {
+      const c = myInput && myInput.choice;
+      if (!g.claim) return `<div class="card center"><div class="big">Waiting for ${nm(g.holder)}…</div><p class="dim">${nm(g.holder)} has to tell you what's in their box first. Grill them on voice.</p></div>`;
+      return `<div class="card center" style="border:2px solid var(--gold)"><div class="dim">${nm(g.holder).toUpperCase()} SAYS THEIR BOX HAS</div><div style="font-size:22px;margin-top:6px">“${esc(g.claim)}”</div><div class="dim" style="margin-top:4px">Could be a lie.</div></div>
+        <div class="card center"><div class="big">Steal it, or take the other box?</div>
+        <button class="btn ${c === 'steal' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="steal">🫳 STEAL ${nm(g.holder).toUpperCase()}'S BOX</button>
+        <button class="btn ${c === 'other' ? 'go' : ''}" style="width:100%;padding:20px;font-size:20px;margin-top:8px" data-choice="other">📦 TAKE THE OTHER BOX</button>
+        <p class="dim">${c ? 'Locked in: ' + (c === 'steal' ? 'STEAL' : 'THE OTHER BOX') + '. You can change it until Ferb reveals.' : 'Whatever you leave goes to ' + nm(g.holder) + '.'}</p></div>`;
+    }
+    return `<div class="card center"><div class="big">${nm(g.decider)} is deciding…</div><p class="dim">Steal ${nm(g.holder)}'s box, or take the other one?</p></div>`;
+  }
+  if (g.status === 'drumroll' && g.step !== 2) return `<div class="card center"><div class="title" style="font-size:40px">📦 WHAT'S IN THE BOX?!</div></div>`;
+  if (g.status === 'opened' || g.status === 'drumroll') {
+    const r = g.result || {};
+    return `<div class="card center"><div class="big">${nm(g.decider)} ${g.pick === 'steal' ? 'STOLE the box!' : 'took the other box.'}</div></div>
+      <div class="card center"><div class="dim">${nm(g.holder)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${bt(r.holderGets)}</div></div>
+      <div class="card center"><div class="dim">${nm(g.decider)} GETS</div><div class="title" style="font-size:28px;color:var(--cyan)">${r.deciderGets ? bt(r.deciderGets) : '📦 ???'}</div></div>`;
+  }
+  return '';
+}
+
+
+/* ---------------- intro extras ---------------- */
+const hasTicket = (g) => !!(priv && priv.role === 'ticket' && priv.key === g.key);
+function introExtra(p, g) {
+  const nm = (u) => esc(nameOf(players[u]));
+  if (g.type === 'lifeboat') { const b = (g.boats || []).findIndex((x) => x.includes(uid)); if (b >= 0) return `<div class="card center">🛟 You're in <b>Boat ${b + 1}</b> with ${g.boats[b].filter((u) => u !== uid).map(nm).join(', ')}.</div>`; }
+  if (g.type === 'poison') { if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`; const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (pr) return `<div class="card center">🍷 You're paired with <b>${nm(pr.a === uid ? pr.b : pr.a)}</b>.</div>`; }
+  if (g.type === 'ticket' && hasTicket(g)) return ticketBanner();
+  return '';
+}
+
+/* ---------------- lifeboat ---------------- */
+let lifeBid = 0;
+const fmtN = (n) => Number(n || 0).toLocaleString('en-US');
+function lifeboatView(p, g) {
+  const bi = (g.boats || []).findIndex((x) => x.includes(uid));
+  if (bi < 0) return `<div class="card center dim">Watching Lifeboat from the Jury.</div>`;
+  const boat = g.boats[bi], nm = (u) => esc(nameOf(players[u]));
+  const crew = `<div class="card"><div class="dim" style="margin-bottom:6px">🛟 BOAT ${bi + 1} · ${boat.length} players, ${boat.length - 1} seats</div><div class="list">${boat.map((u) => `<div class="row">${avatar(players[u], 30, u)}<b>${nm(u)}${u === uid ? ' (you)' : ''}</b></div>`).join('')}</div></div>`;
+  if (g.status === 'bidding') {
+    const max = Number(g.maxBid) || 0, mine = myInput && myInput.bid != null ? Number(myInput.bid) : null;
+    lifeBid = Math.max(0, Math.min(max, lifeBid));
+    const btn = (d, t) => `<button class="btn mini" data-lb="${d}">${t}</button>`;
+    return crew + `<div class="card center"><div class="big">💰 Bid for your seat</div>
+      <p class="dim">Lowest bid in your boat goes home. If you survive, your bid really comes out of your cult coins. Max ${fmtN(max)}.</p>
+      <div class="title" style="font-size:40px;color:var(--cyan);margin:8px 0">${fmtN(lifeBid)}</div>
+      <div class="btns" style="justify-content:center">${btn(-1000000, '−1M')}${btn(-100000, '−100K')}${btn(100000, '+100K')}${btn(1000000, '+1M')}${btn('max', 'MAX')}${btn('zero', '0')}</div>
+      <button class="btn go" style="width:100%;margin-top:10px;font-size:20px;padding:16px" data-act="lifeBid">Lock in ${fmtN(lifeBid)}</button>
+      <p class="dim" style="margin-bottom:0">${mine != null ? 'Your bid: <b>' + fmtN(mine) + '</b>. You can change it until time runs out.' : 'No bid yet. No bid counts as 0.'}</p></div>`;
+  }
+  if (g.status === 'locked') return crew + `<div class="card center"><div class="big">Bids are locked 🔒</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+  const r = (g.results || [])[bi];
+  if (g.status === 'reveal' && r) {
+    const me2 = r.out === uid;
+    return `<div class="banner ${me2 ? 'out' : 'safe'} center big">${me2 ? 'NO SEAT FOR YOU' : 'YOU GOT A SEAT'}</div><div class="card"><div class="list">${boat.slice().sort((a, b) => (r.bids[b] || 0) - (r.bids[a] || 0)).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}</span><b>${fmtN(r.bids[u])}</b>${u === r.out ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+  }
+  return crew + (g.status === 'reveal' ? `<div class="card center dim">Your boat hasn't been revealed yet…</div>` : '');
+}
+
+/* ---------------- poison cup ---------------- */
+function poisonView(p, g) {
+  if (g.bye === uid) return `<div class="banner safe center big">BYE: you're safe this game</div>`;
+  const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid);
+  if (!pr) return `<div class="card center dim">Watching Poison Cup from the Jury.</div>`;
+  const nm = (u) => esc(nameOf(players[u])), opp = pr.a === uid ? pr.b : pr.a;
+  const lt = pr.last;
+  const lastTxt = lt ? `<div class="card dim" style="font-size:14px">Last round: ${nm(lt.poisoner)} poisoned cup ${lt.cup}. ${nm(lt.drinker)} drank cup ${lt.drink}: <b style="color:${lt.sick ? 'var(--red)' : 'var(--green)'}">${lt.sick ? 'POISONED' : 'SAFE'}</b>.</div>` : '';
+  if (pr.winner) return `<div class="banner ${pr.winner === uid ? 'safe' : 'out'} center big">${pr.winner === uid ? 'YOU SURVIVED' : 'YOU WERE POISONED'}</div>` + lastTxt;
+  if (g.status !== 'playing') return `<div class="card center">🍷 You're paired with <b>${nm(opp)}</b>.</div>` + lastTxt;
+  const odd = pr.round % 2 === 1, poisoner = odd ? pr.a : pr.b;
+  const iPoison = poisoner === uid;
+  const status = pr.half === true ? `<div class="card center dim" style="font-size:14px">${nm(pr.b)} drank poison last round. ${pr.a === uid ? 'Survive this cup and you win!' : `If ${nm(pr.a)} stays safe, you lose.`}</div>` : pr.half === false ? `<div class="card center dim" style="font-size:14px">${nm(pr.b)} stayed safe last round. ${pr.a === uid ? 'You need to stay safe too.' : `If ${nm(pr.a)} drinks poison, you win.`}</div>` : '';
+  if (myInput && myInput.round === pr.round) return status + `<div class="card center">Locked in. Waiting for ${nm(opp)}…</div>` + lastTxt;
+  const cups = (attr) => `<div class="row" style="justify-content:center;gap:12px;margin-top:10px">${[1, 2, 3].map((c) => `<button class="btn" style="font-size:44px;padding:14px 18px" data-${attr}="${c}">🍷<br><span style="font-size:16px">Cup ${c}</span></button>`).join('')}</div>`;
+  if (iPoison) return status + `<div class="card center"><div class="big">☠️ You POISON a cup</div><p class="dim">${nm(opp)} will pick one of these three to drink. Pick the one to poison.</p>${cups('cup')}</div>` + lastTxt;
+  return status + `<div class="card center"><div class="big">🍷 You DRINK this round</div><p class="dim">${nm(opp)} poisoned one of these cups. Pick one to drink.</p>${cups('drink')}</div>` + lastTxt;
+}
+
+/* ---------------- golden ticket ---------------- */
+function ticketBanner() {
+  return `<div class="card center" style="border:2px solid var(--gold)"><div class="title" style="font-size:30px;color:var(--gold)">🎫 YOU HAVE THE GOLDEN TICKET</div>
+    <p class="dim" style="margin-bottom:0">Only you can see this. You can't be voted out this game. Keep it secret. Or don't.</p></div>`;
+}
+function ticketView(p, g) {
+  if (g.status === 'reveal') return ticketResults(g);
+  if (p.status !== 'alive') return `<div class="card center dim">The players are voting. Someone has the Golden Ticket…</div>`;
+  const tk = hasTicket(g) ? ticketBanner() : '';
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    const o = aliveUids().filter((u) => u !== uid);
+    return tk + `<div class="card"><div class="big">🗳️ Who should go home?</div><p class="dim">Your vote is secret. You can change it until time runs out. Careful: if you vote for the ticket holder, the next most-voted player goes instead.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-pick="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>`;
+  }
+  if (g.status === 'locked') return tk + `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream.</p></div>`;
+  return tk;
+}
+function ticketResults(g) {
+  const t = g.tally || {}, out = g.out || [], nm = (u) => esc(nameOf(players[u]));
+  return (out.includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div>' : '') +
+    `<div class="card center">🎫 The Golden Ticket was held by <b style="color:var(--gold)">${nm(g.holder)}</b>${g.saved ? '. It saved them!' : '.'}</div>` +
+    `<div class="card"><div class="list">${Object.keys(t).sort((a, b) => t[b] - t[a]).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}${u === g.holder ? ' 🎫' : ''}</span><b>${t[u]}</b>${out.includes(u) ? ' 🚪' : ''}</div>`).join('')}</div></div>`;
+}
+
+/* ---------------- rigged ---------------- */
+function riggedView(p, g) {
+  const nm = (u) => esc(nameOf(players[u])), hs = g.holders || [];
+  const mine = priv && priv.rigged && priv.rigged.key === g.key && g.status !== 'results' ? RIGGED[priv.rigged.rule] : null;
+  const myCard = mine ? `<div class="card center" style="border:2px solid var(--gold)"><div class="dim">🤫 ONLY YOU CAN SEE THIS · YOUR RULE</div>
+    <div class="big" style="margin:6px 0;color:var(--gold)">${esc(mine.name)}</div><div style="font-size:17px">${esc(mine.text)}</div>
+    <p class="dim" style="margin-bottom:0">It might be the real rule. It might be the fake. Share it, lie about it, or keep it to yourself.</p></div>` : '';
+  const who = hs.length ? `<div class="card center"><div class="dim">THE RULE HOLDERS · ONE IS REAL, ONE IS FAKE</div><div class="row" style="justify-content:center;gap:18px;margin-top:6px">${hs.map((u) => `<span>${avatar(players[u], 40, u)} <b>${nm(u)}</b>${u === uid ? ' (you)' : ''}</span>`).join('')}</div></div>` : '';
+  if (g.status === 'talk') return myCard + who + `<div class="card center"><div class="big">🗣️ Talk it out</div><p class="dim">Grill the rule holders. Voting opens when the timer ends.</p></div>`;
+  if (g.status === 'voting') {
+    if (p.status !== 'alive') return who + `<div class="card center dim">The players are voting…</div>`;
+    const pick = myInput && myInput.pick, o = aliveUids().filter((u) => u !== uid);
+    return myCard + `<div class="card"><div class="big">🗳️ Cast your vote</div><p class="dim">What your vote does depends on the real rule. You can change it until time runs out.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-rpick="${u}">${avatar(players[u], 54, u)}<span>${nm(u)}</span></div>`).join('')}</div></div>` + who;
+  }
+  const t = g.tally || {}, picks = g.picks || {};
+  const list = `<div class="card"><div class="list">${aliveUids().concat(g.out && !aliveUids().includes(g.out) ? [g.out] : []).sort((a, b) => (t[b] || 0) - (t[a] || 0)).map((u) => `<div class="row">${avatar(players[u], 26, u)}<span style="flex:1">${nm(u)}${u === g.out ? ' 🚪' : ''}</span><span class="dim" style="font-size:12px;margin-right:6px">${Object.keys(picks).filter((v) => picks[v] === u).map(nm).join(', ')}</span><b>${t[u] || 0}</b></div>`).join('')}</div></div>`;
+  if (g.status === 'tally') return myCard + `<div class="card center"><div class="big">The votes are in</div><p class="dim">Now for the real rule…</p></div>` + list;
+  if (g.status === 'results') return (g.out === uid ? '<div class="banner out center big">YOU ARE GOING HOME</div>' : '') + `<div class="card center"><div class="dim">✅ THE REAL RULE (held by ${nm(g.realHolder)})</div><div class="big" style="color:var(--gold)">${esc(RIGGED[g.real].name)}</div><div>${esc(RIGGED[g.real].text)}</div>
+    <div class="dim" style="margin-top:8px">❌ The fake (held by ${nm(g.fakeHolder)}): ${esc(RIGGED[g.fake].name)}</div>${g.chosen ? `<div style="margin-top:6px">The picked voter was <b>${nm(g.chosen)}</b></div>` : ''}</div>` + list;
+  return myCard;
+}
+
+/* ---------------- heartbreakers ---------------- */
+let hAim = { turn: -1, a: 0, t0: 0, fired: -1, sent: 0 }, hLayC = null, hRaf = 0;
+const hLayout = (g) => { if (!hLayC || hLayC.k !== g.key) hLayC = { k: g.key, lay: HEARTS.layout(g.seed, g.seats) }; return hLayC.lay; };
+function heartsView(p, g) {
+  if (!g.seats) return '';
+  const lives = g.lives || {}, nm = (u) => esc(nameOf(players[u]));
+  const mine = g.status === 'aiming' && g.shooter === uid && hAim.fired !== g.turnNo;
+  let title = '';
+  if (g.status === 'aiming') title = g.shooter === uid ? (mine ? '🎯 YOUR SHOT' : 'Fired!') : `${nm(g.shooter)} is aiming…`;
+  else if (g.status === 'flying') title = '💥 Incoming…';
+  else if (g.status === 'results') title = (g.out || []).includes(uid) ? 'You are out of lives' : 'Game over';
+  const myLives = lives[uid];
+  return `<div class="card" style="padding:8px">
+    <div class="big center" style="margin-bottom:6px">${title}</div>
+    <div style="position:relative;height:46vh;max-width:100%;margin:0 auto;aspect-ratio:${HEARTS.W}/${HEARTS.H}"><canvas id="hcv" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;border-radius:8px"></canvas></div>
+    ${mine ? `<p class="dim center" style="margin:6px 0">Drag on the board to aim the cannon at a heart. The aim sways, so time it. Then hit FIRE: more power means a wilder ricochet if you miss.</p>
+      <div style="height:22px;border-radius:11px;background:#222;overflow:hidden;border:2px solid #555"><div id="hpow" style="height:100%;width:0;background:linear-gradient(90deg,#38e1ff,#ffd23f,#ff3d8b)"></div></div>
+      <button class="btn go" style="width:100%;margin-top:10px;padding:18px;font-size:24px" data-act="heartsFire">🔫 FIRE</button>` : ''}
+    ${myLives != null ? `<div class="center" style="margin-top:6px">Your lives: <b style="font-size:20px">${myLives > 0 ? '❤️ ' + myLives : '💀 out'}</b></div>` : ''}
+    ${g.msg ? `<div class="dim center" style="margin-top:4px">${esc(g.msg)}</div>` : ''}</div>`;
+}
+function heartsLoop() {
+  cancelAnimationFrame(hRaf);
+  const g = game(); const cv = document.getElementById('hcv');
+  if (!g || g.type !== 'hearts' || !cv || !g.seats) return;
+  const W = HEARTS.W, dpr = window.devicePixelRatio || 1, cw = Math.round(cv.clientWidth * dpr);
+  if (cv.width !== cw) { cv.width = cw; cv.height = Math.round(cw * HEARTS.H / W); }
+  const k = cv.width / W, ctx = cv.getContext('2d'), lay = hLayout(g), lives = g.lives || {}, t = performance.now();
+  if (g.status === 'aiming' && g.shooter === uid && hAim.turn !== g.turnNo) {
+    hAim = { turn: g.turnNo, a: -Math.PI / 2, t0: t, fired: -1, sent: 0 };
+  }
+  const o = {};
+  if (g.status === 'aiming' && g.shooter === uid && hAim.fired !== g.turnNo) {
+    const me = lay.S; o.aim = { x: me.x, y: me.y, a: hAim.a + HEARTS.wobble(t, lay), len: 300 };
+    const pw = document.getElementById('hpow'); if (pw) pw.style.width = (HEARTS.power(t - hAim.t0) * 100).toFixed(1) + '%';
+  }
+  let hitNow = null;
+  if (g.status === 'flying' && g.shot && g.shot.pts) {
+    const pts = g.shot.pts; let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const f = Math.min(1, (L.now() - g.shot.at) / g.shot.dur); o.shot = { pts, d: f * len }; if (f >= 1) hitNow = g.shot.hit;
+  }
+  HEARTS.draw(ctx, lay, k, o);
+  ctx.save(); ctx.scale(k, k); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  g.seats.forEach((u) => {
+    const h = lay.hearts[u], l = lives[u] || 0;
+    if (u === uid) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(h.x, h.y, lay.HR + 8, 0, Math.PI * 2); ctx.stroke(); }
+    if (u === g.shooter && g.status === 'aiming') { ctx.strokeStyle = 'rgba(255,255,255,' + (0.4 + 0.4 * Math.sin(t / 150)) + ')'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(h.x, h.y, lay.HR + 14, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.font = `${lay.HR * 2.2}px sans-serif`; ctx.globalAlpha = l > 0 ? 1 : 0.45; ctx.fillText(l > 0 ? (hitNow === u ? '💔' : '❤️') : '💀', h.x, h.y + 2); ctx.globalAlpha = 1;
+    if (l > 0) { ctx.font = `bold ${lay.HR * 1.1}px sans-serif`; ctx.lineWidth = 6; ctx.strokeStyle = '#000'; ctx.strokeText(String(l), h.x, h.y + 2); ctx.fillStyle = '#fff'; ctx.fillText(String(l), h.x, h.y + 2); }
+  });
+  ctx.restore();
+  hRaf = requestAnimationFrame(heartsLoop);
+}
+function heartsPoint(e, cv) {
+  const g = game(); if (!g || g.status !== 'aiming' || g.shooter !== uid || hAim.fired === g.turnNo) return;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * HEARTS.W, y = (e.clientY - r.top) / r.height * HEARTS.H, me = hLayout(g).S;
+  if (Math.hypot(x - me.x, y - me.y) < 8) return;
+  hAim.a = Math.atan2(y - me.y, x - me.x);
+  const now = Date.now(); if (now - hAim.sent > 250) { hAim.sent = now; L.set(`live/${g.key}/${uid}`, { a: Math.round(hAim.a * 1000) / 1000, n: g.turnNo }); }
+}
+
+/* ---------------- the vault ---------------- */
+let vaultDraft = '';
+function vaultList(g, full) {
+  const rev = g.reveal || [], nm = (u) => esc(nameOf(players[u])), f = (n) => Number(n || 0).toLocaleString('en-US');
+  const rest = Math.max(0, (g.turns || 0) - rev.length);
+  return `<div class="card"><div class="dim" style="margin-bottom:6px">THE ORDER · POOL ${f(g.pool)}</div><div class="list">${rev.map((r, i) => `<div class="row">${i + 1}. ${avatar(players[r.uid], 26, r.uid)}<span style="flex:1">${nm(r.uid)}${r.uid === uid ? ' (you)' : ''}</span><b>${f(r.take)}</b>${(g.out || []).includes(r.uid) ? ' 🚪' : ''}${full && g.tally ? `<span class="dim" style="margin-left:6px">${g.tally[r.uid] || 0} votes</span>` : ''}</div>`).join('')}${rest ? `<div class="dim">${rest} more still hidden…</div>` : `<div class="dim" style="margin-top:4px">Left in the vault: ${f(g.left)}</div>`}</div></div>`;
+}
+function vaultView(p, g) {
+  const f = (n) => Number(n || 0).toLocaleString('en-US');
+  const mine = myInput && myInput.take != null ? `<div class="card center dim">You took <b style="color:var(--gold)">${f(myInput.take)}</b> coins. Only you know that… for now.</div>` : '';
+  if (g.status === 'grabbing') {
+    const v = priv && priv.vault;
+    if (p.status === 'alive' && v && v.key === g.key && v.turn === g.turn && !(myInput && myInput.turn === g.turn && myInput.take != null)) {
+      return `<div class="card center" style="border:2px solid var(--gold)"><div class="title" style="font-size:30px;color:var(--gold)">🏦 YOU'RE IN THE VAULT</div>
+        <p class="dim">Only you can see this. Nobody knows it's your turn.</p>
+        <div class="dim">LEFT IN THE VAULT</div><div class="title" style="font-size:34px;margin:4px 0 10px">${f(v.left)}</div>
+        <div class="timer" data-ends="${v.endsAt}" style="margin-bottom:8px"></div>
+        <input data-keep="vault" id="vaultIn" inputmode="numeric" maxlength="15" style="width:100%;font-size:24px;text-align:center" placeholder="How many coins?" value="${esc(vaultDraft)}">
+        <div class="btns" style="justify-content:center;margin-top:8px"><button class="btn mini" data-vq="0">Nothing</button><button class="btn mini" data-vq="0.1">10%</button><button class="btn mini" data-vq="0.25">25%</button><button class="btn mini" data-vq="0.5">Half</button><button class="btn mini" data-vq="1">All of it</button></div>
+        <button class="btn go" style="width:100%;margin-top:10px;padding:16px;font-size:20px" data-act="vaultTake">Take it and leave</button>
+        <p class="dim" style="margin-bottom:0">Run out of time and you leave with nothing.</p></div>`;
+    }
+    return mine + `<div class="card center"><div class="title" style="font-size:44px">🏦</div><div class="big">Someone is in the vault…</div><p class="dim">Turn ${g.turn + 1} of ${g.turns}. ${mine ? 'Watch everyone else. Who is quiet?' : 'Your turn could come at any time. Keep this screen open.'}</p></div>`;
+  }
+  if (g.status === 'grabbed') return mine + `<div class="card center"><div class="big">Everyone has been in the vault.</div><p class="dim">The reveal is next.</p></div>`;
+  if (g.status === 'reveal') return vaultList(g);
+  if (g.status === 'talk') return `<div class="card center"><div class="big">🗣️ Talk it out</div><p class="dim">Voting opens when the timer ends. Make your case on voice.</p></div>` + vaultList(g);
+  if (g.status === 'voting') {
+    if (p.status !== 'alive') return `<div class="card center dim">The players are voting…</div>` + vaultList(g);
+    const pick = myInput && myInput.pick, o = aliveUids().filter((u) => u !== uid);
+    return `<div class="card"><div class="big">🗳️ Who goes home?</div><p class="dim">Your vote is secret. You can change it until time runs out.</p>
+      <div class="pickgrid">${o.map((u) => `<div class="pick ${pick === u ? 'sel' : ''}" data-vpick="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div></div>` + vaultList(g);
+  }
+  if (g.status === 'results') return ((g.out || []).includes(uid) ? '<div class="banner out center big">YOU WERE VOTED OUT</div><div class="card center dim">You still keep the coins you took.</div>' : '') + vaultList(g, true);
+  return mine;
+}
+
+/* ---------------- group sacrifice ---------------- */
+function myGroup(g) { return (g.groups || []).findIndex((gr) => gr.includes(uid)); }
+function sacrificeView(p, g) {
+  const gi = myGroup(g);
+  if (gi < 0) return `<div class="card center dim">You're watching this one from the Jury.</div>` + sacResultsAll(g);
+  const grp = g.groups[gi];
+  if (g.status === 'voting') {
+    const pick = myInput && myInput.pick;
+    return `<div class="card"><div class="big">Group ${gi + 1}</div>
+      <p class="dim">Your group must send one player home. Tap someone to vote for them, or tap yourself to volunteer. You can change your pick until time runs out.</p>
+      <div class="pickgrid">${grp.map((u) => `<div class="pick ${pick === u ? 'sel' : ''} ${u === uid ? 'self' : ''}" data-pick="${u}">
+        ${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span>${u === uid ? '<span class="dim" style="font-size:12px">VOLUNTEER</span>' : ''}</div>`).join('')}</div>
+      <p class="center" style="margin-bottom:0">${pick ? (pick === uid ? '✋ You volunteered.' : 'Your vote: <b>' + esc(nameOf(players[pick])) + '</b>') : '<span class="dim">No pick yet</span>'}</p></div>`;
+  }
+  if (g.status === 'locked') return `<div class="card center"><div class="big">Votes are locked 🔒</div><p class="dim">Watch the stream for the reveal.</p></div>`;
+  return sacResultsAll(g);
+}
+function sacResultsAll(g) {
+  const res = g.results || [];
+  const shown = g.revealed || 0;
+  if (!shown) return `<div class="card center dim">Results are coming…</div>`;
+  return `<div class="list">${res.slice(0, shown).map((r, i) => `<div class="card row">${avatar(players[r.out], 40, r.out)}<div><b>Group ${i + 1}:</b> ${esc(nameOf(players[r.out]))} goes home<div class="dim" style="font-size:13px">${esc(r.reason)}</div></div></div>`).join('')}</div>`;
+}
+
+/* ---------------- circle of trust ---------------- */
+let circleTo = null, circleDraft = '', claimDraft = '';
+function circleView(p, g) {
+  const others = aliveUids().filter((u) => u !== uid);
+  const isGiver = priv && priv.role === 'giver' && priv.round === g.roundKey;
+  const rcv = g.receiver;
+  const roundTag = `<div class="dim center">Round ${g.round || 1}</div>`;
+  if (g.status === 'giving') {
+    if (isGiver) {
+      const gave = myInput && myInput.give;
+      if (gave) return roundTag + `<div class="card center"><div class="big">📦 Box sent to ${esc(nameOf(players[gave]))}</div><p class="dim">Your message: “${esc(myInput.msg || '')}”</p><p class="dim">Act natural. Nobody knows it was you.</p></div>`;
+      if (circleTo && !others.includes(circleTo)) circleTo = null;
+      return roundTag + `<div class="card"><div class="big">🤫 You are the giver</div><p class="dim">Pick who gets the box, then write the message that goes with it. Anything you want: a clue, a lie, a threat. If they guess it was you, YOU go home. If they guess wrong, THEY go home.</p>
+        <div class="pickgrid">${others.map((u) => `<div class="pick ${circleTo === u ? 'sel' : ''}" data-cto="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
+        ${circleTo ? `<div style="margin-top:10px"><div class="dim" style="margin-bottom:4px">💌 Your message to ${esc(nameOf(players[circleTo]))} (required)</div>
+          <textarea data-keep="cmsg" id="cmsg" maxlength="120" rows="3" style="width:100%;font-size:17px" placeholder="Write anything…">${esc(circleDraft)}</textarea>
+          <button class="btn go" style="width:100%;margin-top:8px;padding:14px;font-size:18px" data-act="circleSend" ${circleDraft.trim().length < 2 ? 'disabled' : ''}>Send the box + message</button></div>` : ''}</div>`;
+    }
+    return roundTag + `<div class="card center"><div class="big">🤫 Someone is choosing…</div><p class="dim">A secret giver is picking who gets the box.</p></div>`;
+  }
+  if (g.status === 'discuss' || g.status === 'guessing') {
+    if (rcv === uid) {
+      const guess = myInput && myInput.guess;
+      const tip = g.status === 'guessing' ? 'Time is running! Wrong guess and you go home. Right guess and they go home.' : 'Talk it out first. You can tap a guess now and change it any time until Ferb reveals. Wrong guess and you go home. Right guess and they go home.';
+      return roundTag + (g.msg ? `<div class="card center" style="border:2px solid var(--gold)"><div class="dim">💌 THE GIVER'S MESSAGE</div><div style="font-size:20px;margin-top:6px">“${esc(g.msg)}”</div></div>` : '') + `<div class="card"><div class="big">📦 You got the box! Who gave it to you?</div><p class="dim">${tip}</p>
+        <div class="pickgrid">${others.map((u) => `<div class="pick ${guess === u ? 'sel' : ''}" data-guess="${u}">${avatar(players[u], 54, u)}<span>${esc(nameOf(players[u]))}</span></div>`).join('')}</div>
+        <p class="center" style="margin-bottom:0">${guess ? 'Your guess: <b>' + esc(nameOf(players[guess])) + '</b> (you can change it until Ferb reveals)' : '<span class="dim">No guess yet</span>'}</p></div>`;
+    }
+    const giverNote = isGiver ? '<p class="dim">(You gave it. Keep a straight face.)</p>' : '';
+    return roundTag + (g.msg && (g.msgShown || isGiver) ? `<div class="card center"><div class="dim">💌 THE MESSAGE</div><div style="font-size:18px;margin-top:6px">“${esc(g.msg)}”</div></div>` : '') + `<div class="card center">${avatar(players[rcv], 70, rcv)}<div class="big" style="margin-top:8px">${esc(nameOf(players[rcv]))} got the box</div>
+      <p class="dim">${g.status === 'guessing' ? 'They are making their guess…' : 'Discussion time.'}</p>${giverNote}</div>`;
+  }
+  if (g.status === 'reveal' && g.result) {
+    const r = g.result;
+    return roundTag + `<div class="card center"><div class="dim">The giver was</div><div class="row" style="justify-content:center;margin:8px 0">${avatar(players[r.giver], 54, r.giver)}<span class="big">${esc(nameOf(players[r.giver]))}</span></div>
+      <div class="dim">${esc(nameOf(players[r.receiver]))} guessed ${r.guess ? esc(nameOf(players[r.guess])) : 'nobody'}</div>
+      <div class="banner out" style="margin-top:12px">${esc(nameOf(players[r.out]))} goes home</div></div>`;
+  }
+  return roundTag + `<div class="card center dim">Next round coming up…</div>`;
+}
+
+/* ---------------- events + timers ---------------- */
+function bind() {
+  const g = game();
+  $main.querySelectorAll('[data-pick]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.pick, at: L.TS() }));
+  $main.querySelectorAll('[data-give]').forEach((el) => el.onclick = () => { if (confirm('Send the box to ' + el.textContent.trim() + '?')) L.set(`inputs/${g.roundKey}/${uid}`, { give: el.dataset.give, at: L.TS() }); });
+  $main.querySelectorAll('[data-jury]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}_jury/${uid}`, { pick: el.dataset.jury, at: L.TS() }));
+  $main.querySelectorAll('[data-step]').forEach((el) => el.onclick = () => { const d = Number(el.dataset.d); if (el.dataset.step === 'hide') marbHide += d; else marbBet += d; render(); });
+  $main.querySelectorAll('[data-act=marbHide]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, hide: marbHide }); });
+  $main.querySelectorAll('[data-guessoe]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, bet: marbBet, guess: el.dataset.guessoe }); });
+  $main.querySelectorAll('[data-act=grabBuyout]').forEach((el) => el.onclick = () => {
+    if (L.now() < g.startedAt) return;
+    if (Date.now() - buyArm < 2500) { buyArm = 0; L.set(`inputs/${g.key}/${uid}`, { grab: true, at: L.TS() }); S.play('14.mp3'); return; }
+    buyArm = Date.now(); render(); setTimeout(() => { if (buyArm && Date.now() - buyArm >= 2500) render(); }, 2600);
+  });
+  $main.querySelectorAll('[data-choice]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { choice: el.dataset.choice, at: L.TS() }));
+  $main.querySelectorAll('[data-save]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { pick: el.dataset.save, at: L.TS() }));
+  $main.querySelectorAll('[data-ride]').forEach((el) => el.onclick = () => {
+    const u = el.dataset.ride; const seats = g.seats || 1;
+    if (trainSel.includes(u)) trainSel = trainSel.filter((x) => x !== u); else if (trainSel.length < seats) trainSel.push(u);
+    render();
+  });
+  $main.querySelectorAll('[data-act=sendTrain]').forEach((el) => el.onclick = () => { if (trainSel.length === (g.seats || 1)) L.set(`inputs/${g.key}/${uid}`, { picks: trainSel.slice(), at: L.TS() }); });
+  $main.querySelectorAll('[data-guess]').forEach((el) => el.onclick = () => L.set(`inputs/${g.roundKey}/${uid}`, { guess: el.dataset.guess, at: L.TS() }));
+  $main.querySelectorAll('[data-cto]').forEach((el) => el.onclick = () => { circleTo = el.dataset.cto; render(); });
+  $main.querySelectorAll('#cmsg').forEach((el) => el.oninput = () => { circleDraft = el.value; const b = $main.querySelector('[data-act=circleSend]'); if (b) b.disabled = circleDraft.trim().length < 2; });
+  $main.querySelectorAll('[data-act=circleSend]').forEach((el) => el.onclick = () => { const m = circleDraft.trim().slice(0, 120); if (!circleTo || m.length < 2) return; if (confirm('Send the box to ' + nameOf(players[circleTo]) + '?')) { L.set(`inputs/${g.roundKey}/${uid}`, { give: circleTo, msg: m, at: L.TS() }); circleDraft = ''; circleTo = null; } });
+  $main.querySelectorAll('#claimIn').forEach((el) => el.oninput = () => { claimDraft = el.value; });
+  $main.querySelectorAll('[data-act=claimSend]').forEach((el) => el.onclick = () => { const d = ($main.querySelector('#claimIn').value || '').replace(/[^0-9]/g, '').slice(0, 13); if (!d) return; const n = Number(d); L.update(`inputs/${g.key}/${uid}`, { claim: n.toLocaleString('en-US') + ' coins', claimAmt: n }); claimDraft = ''; });
+  $main.querySelectorAll('[data-final]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { final: el.dataset.final }));
+  $main.querySelectorAll('[data-bto]').forEach((el) => el.onclick = () => { bribeTo = el.dataset.bto; const m = (myInput && myInput.bribes) || {}; bribeAmt = m[bribeTo] || bribeAmt || 1000000; render(); });
+  $main.querySelectorAll('[data-ba]').forEach((el) => el.onclick = () => { const v = el.dataset.ba, max = Number(g.maxBid || g.bribeMax) || 0; bribeAmt = v === 'max' ? max : Math.max(0, Math.min(max, bribeAmt + Number(v))); render(); });
+  $main.querySelectorAll('[data-act=bribeSend]').forEach((el) => el.onclick = () => { if (bribeTo && bribeAmt > 0) L.set(`inputs/${g.key}/${uid}/bribes/${bribeTo}`, bribeAmt); });
+  $main.querySelectorAll('[data-act=bribeCancel]').forEach((el) => el.onclick = () => { if (bribeTo) L.remove(`inputs/${g.key}/${uid}/bribes/${bribeTo}`); });
+  $main.querySelectorAll('[data-accept]').forEach((el) => el.onclick = () => { if (confirm('Accept this bribe? You only get paid if you do NOT vote for them.')) L.set(`inputs/${g.key}/${uid}/acc/${el.dataset.accept}`, true); });
+  $main.querySelectorAll('[data-lb]').forEach((el) => el.onclick = () => { const v = el.dataset.lb, max = Number(g.maxBid) || 0; lifeBid = v === 'max' ? max : v === 'zero' ? 0 : Math.max(0, Math.min(max, lifeBid + Number(v))); render(); });
+  $main.querySelectorAll('[data-act=lifeBid]').forEach((el) => el.onclick = () => L.set(`inputs/${g.key}/${uid}`, { bid: lifeBid, at: L.TS() }));
+  $main.querySelectorAll('[data-rpick]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { pick: el.dataset.rpick, at: L.TS() }));
+  $main.querySelectorAll('#hcv').forEach((cv) => {
+    let down = false;
+    cv.onpointerdown = (e) => { down = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {} heartsPoint(e, cv); };
+    cv.onpointermove = (e) => { if (down) heartsPoint(e, cv); };
+    cv.onpointerup = cv.onpointercancel = () => { down = false; };
+    heartsLoop();
+  });
+  $main.querySelectorAll('[data-act=heartsFire]').forEach((el) => el.onclick = () => {
+    if (hAim.fired === g.turnNo || g.shooter !== uid) return;
+    const t = performance.now(), a = hAim.a + HEARTS.wobble(t, hLayout(g)), pw = HEARTS.power(t - hAim.t0);
+    hAim.fired = g.turnNo; if (navigator.vibrate) navigator.vibrate(60);
+    L.set(`inputs/${g.key}/${uid}`, { turnNo: g.turnNo, fire: { a, p: pw }, at: L.TS() }); render();
+  });
+  $main.querySelectorAll('#vaultIn').forEach((el) => el.oninput = () => { vaultDraft = el.value; });
+  $main.querySelectorAll('[data-vq]').forEach((el) => el.onclick = () => { const left = (priv && priv.vault && priv.vault.left) || 0; vaultDraft = String(Math.floor(left * Number(el.dataset.vq))); render(); });
+  $main.querySelectorAll('[data-act=vaultTake]').forEach((el) => el.onclick = () => {
+    const v = priv && priv.vault; if (!v) return;
+    const d = (vaultDraft || '').replace(/[^0-9]/g, '').slice(0, 13); const n = Math.min(v.left || 0, Number(d || 0));
+    if (!confirm('Take ' + n.toLocaleString('en-US') + ' coins and leave the vault?')) return;
+    if (n > 0) S.play('14.mp3');
+    L.set(`inputs/${g.key}/${uid}`, { turn: v.turn, take: n, at: L.TS() }); vaultDraft = '';
+  });
+  $main.querySelectorAll('[data-vpick]').forEach((el) => el.onclick = () => L.update(`inputs/${g.key}/${uid}`, { pick: el.dataset.vpick }));
+  $main.querySelectorAll('[data-cup]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); L.set(`inputs/${g.key}/${uid}`, { round: pr.round, cup: Number(el.dataset.cup) }); });
+  $main.querySelectorAll('[data-drink]').forEach((el) => el.onclick = () => { const pr = (g.pairs || []).find((x) => x.a === uid || x.b === uid); if (confirm('Drink cup ' + el.dataset.drink + '?')) L.set(`inputs/${g.key}/${uid}`, { round: pr.round, drink: Number(el.dataset.drink) }); });
+}
+setInterval(() => { const bg = game(); if (bg && bg.type === 'buyout') document.querySelectorAll('[data-buyamt]').forEach((el) => { el.textContent = L.buyoutValue(bg, L.now()).toLocaleString('en-US'); }); }, 100);
+setInterval(() => {
+  document.querySelectorAll('[data-ends]').forEach((el) => {
+    const e = Number(el.dataset.ends);
+    el.textContent = e ? '⏱ ' + fmtClock(e - L.now()) : '';
+  });
+}, 250);
+render();
+</script>
+</body>
+</html>

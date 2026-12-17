@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Screwvivor host</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="sv-style.css?v=1">
+<script src="../config.js"></script>
+<style>
+body{font-size:15px}
+.wrap{max-width:1400px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;background:var(--deep);border-bottom:3px solid var(--line);padding:10px 14px;position:sticky;top:0;z-index:5}
+header img{height:54px}
+.ph{font:700 24px "Pixelify Sans",sans-serif;color:var(--sand)}
+.clk{font:700 24px "Pixelify Sans",sans-serif;font-variant-numeric:tabular-nums}
+.mode{font:600 13px "Pixelify Sans",sans-serif;padding:3px 10px;border-radius:999px;background:#123f46}
+.mode.auto{background:#4a3a10;color:#ffd77a}
+header .sp{flex:1}
+#bNext{background:var(--sand);color:#2a1d0c;border-color:var(--sand);font-size:18px;min-width:180px}
+.cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;margin-top:12px}
+@media (max-width:980px){.cols{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:14px}
+.box h2{font:700 18px "Pixelify Sans",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.box h2 small{font:400 13px system-ui;color:var(--soft);margin-left:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:4px 6px;border-bottom:1px solid #123f46;text-align:left;vertical-align:middle}
+th{font:600 13px "Pixelify Sans",sans-serif;color:var(--soft)}
+td canvas{width:30px;height:30px;vertical-align:middle}
+.st-out td{opacity:.45}
+.tag{display:inline-block;font:600 12px "Pixelify Sans",sans-serif;padding:1px 7px;border-radius:999px;background:#123f46;margin:1px}
+.tag.gold{background:#4a3a10;color:#ffd77a}.tag.red{background:#5a1414;color:#ffb0a8}.tag.grn{background:#1f4a1c;color:#a8f0a0}
+button.s{min-height:32px;padding:2px 8px;font-size:14px}
+#hostMap{width:100%;aspect-ratio:16/9;display:block;border-radius:10px;background:#176aa0}
+.zg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:6px}
+.zg button{font-size:14px;min-height:36px;padding:2px 6px}
+.feed{max-height:340px;overflow:auto;font-size:14px}
+.feed div{padding:3px 0;border-bottom:1px solid #123f46}
+.feed b{color:#ffd77a}
+.secret{position:relative}
+body.blind .secret>*:not(h2){display:none}
+body.blind .secret::after{content:"Hidden while the game runs itself";display:block;color:var(--soft);font-style:italic;padding:6px 0}
+.form{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:6px 10px;align-items:center}
+.form input,.form select,.inp{font:15px system-ui;min-height:36px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:3px 8px;width:100%}
+.form label{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.big{font-size:17px}
+.note{color:var(--soft);font-size:13px}
+.login{max-width:420px;margin:40px auto;display:flex;flex-direction:column;gap:10px}
+.login input{font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 12px}
+.bar{height:10px;background:#123f46;border-radius:5px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--acc)}
+#say{color:#ff8a8a;min-height:20px}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <img src="sv-logo.webp" alt="Screwvivor" style="width:300px;margin:0 auto">
+  <p>Host sign-in (same account as the Least Games host).</p>
+  <input id="em" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="go">Sign in</button><p id="lerr" style="color:#ff8a8a"></p>
+</div>
+<div id="main" hidden>
+<header>
+  <img src="sv-logo.webp" alt="Screwvivor">
+  <div><div class="ph" id="ph">Lobby</div><span class="mode" id="mode">You moderate</span></div>
+  <div class="clk" id="clk"></div>
+  <div class="sp"></div>
+  <button class="s" id="bAdd">+30s</button>
+  <button class="s" id="bEnd">End timer</button>
+  <button id="bNext">Start game</button>
+</header>
+<div class="wrap">
+  <p id="say"></p>
+  <div class="cols">
+    <div>
+      <section class="box"><h2>Players <small id="pc"></small></h2><table><thead><tr><th></th><th>Name</th><th>Status</th><th>Credits / favors</th><th class="sx">Bag (secret)</th><th class="sx">Working</th><th></th></tr></thead><tbody id="ptab"></tbody></table>
+        <div class="row"><span class="note">Join link for Discord:</span><input class="inp" id="joinLink" readonly style="flex:1;min-width:220px"><button class="s" id="copyLink">Copy</button></div>
+        <div class="row"><span class="note">Test bots:</span><input class="inp" id="botN" type="number" min="1" max="14" value="6" style="width:70px"><button class="s" id="botAdd">Add bots</button><button class="s" id="botDel">Remove all bots</button><span class="note">Bots play everything; add them in the lobby.</span></div>
+        <div class="row"><span class="note">Join code:</span><input class="inp" id="passIn" style="width:160px"><button class="s" id="setPass">Set code</button></div>
+      </section>
+      <section class="box" id="trBox"><h2>Tribal council <small id="trStage"></small></h2><div id="trBody" class="note">Not at tribal yet.</div></section>
+      <section class="box" id="chBox"><h2>Challenge</h2>
+        <div class="row"><select class="inp" id="gSel" style="flex:1"></select></div>
+        <div class="form" id="gForm"></div>
+        <div class="row" id="sellRow"><label class="note"><input type="checkbox" id="sellOwn" checked> Sell this game's advantage</label><label class="note"><input type="checkbox" id="sellHead"> Sell a 3-second head start</label><label class="note"><input type="checkbox" id="sellLate" checked> Screw: late start</label><label class="note"><input type="checkbox" id="sellFog" checked> Screw: fogged screen</label></div>
+        <div class="row"><button id="gUse">Use for the next challenge</button><span class="note" id="gNext"></span></div>
+        <div id="chLive"></div>
+      </section>
+      <section class="box secret" id="secBox"><h2>Name count (50% alert)</h2><div id="claims" class="note"></div><div class="row"><button class="s" id="clrAlert">Clear alert on screen</button></div></section>
+    </div>
+    <div>
+      <section class="box"><h2>Stream shows</h2>
+        <div class="zg" id="zg"></div>
+        <div class="row"><button class="s" id="vAll">Whole island</button><button class="s" id="vTitle">Title screen</button><span class="note">Challenges and tribal show on stream automatically.</span></div>
+        <canvas id="hostMap"></canvas>
+        <label class="row note secret-tog"><input type="checkbox" id="showSpots"> Show where the advantages are hidden (on this screen only)</label>
+      </section>
+      <section class="box secret"><h2>Private chats <small>only you see these</small></h2><div class="feed" id="dmFeed"></div></section>
+      <section class="box secret"><h2>Game log <small>secret</small></h2><div class="feed" id="logFeed"></div><div class="row"><button class="s" id="dlLog">Download the full game log</button><span class="note">Every finished game is also saved in Firebase under sv/hostonly/archive.</span></div></section>
+      <section class="box"><h2>Settings</h2><div class="form" id="setForm"></div>
+        <div class="row"><button id="modeBtn">Switch to self-moderated</button></div>
+        <p class="note">Self-moderated runs every phase on timers, picks challenges at random, reads votes itself, and hides all secrets on this page so you can play. Your stream view still works.</p>
+        <div class="row" style="margin-top:14px"><button class="s" id="reset" style="border-color:#ff6b5b;color:#ff8a8a">Reset everything</button><span class="note">Removes all players and starts a new lobby.</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+</div>
+<script type="module">
+import * as S from './sv-core.js';
+import {SPR} from './sv-sprites.js';
+import {createIsland} from './sv-world.js';
+import * as G from './sv-games.js';
+import {createEngine,DEFAULTS,ADV,SCREWS,TRIBAL_QS,FINAL_QS} from './sv-engine.js';
+import {createBots} from './sv-bots.js';
+const {esc,fmt}=S;const $=id=>document.getElementById(id);
+await S.init('host');
+const island=createIsland(SPR);
+const say=m=>{$('say').textContent=m||'';if(m)setTimeout(()=>{if($('say').textContent===m)$('say').textContent=''},6000)};
+let E=null;
+const pic=(k,size=30)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=island.CH[k];if(!ch)return c;const d=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d);return c};
+
+/* ---------- sign in ---------- */
+if(!S.SV.uid){$('login').hidden=false;$('go').onclick=async()=>{try{await S.hostLogin($('em').value,$('pw').value);location.reload()}catch(e){$('lerr').textContent='Sign-in failed.'}};}
+else start();
+
+async function start(){
+  $('main').hidden=false;
+  let refreshQ=false;
+  E=createEngine({island,say,refresh:()=>{if(!refreshQ){refreshQ=true;requestAnimationFrame(()=>{refreshQ=false;render()})}},refreshDM:()=>renderDM()});
+  await E.boot();
+  if(S.SV.mode==='demo')window.__E=E;
+  const B=createBots(E,island);B.start();
+  $('botAdd').onclick=async()=>{if(E.eng.phase!=='lobby'){say('Add bots in the lobby, before the game starts.');return}await B.add(Math.max(1,Math.min(14,Number($('botN').value)||6)));say('Bots added.')};
+  $('botDel').onclick=async()=>{if(confirm('Remove every bot?')){await B.removeAll();say('Bots removed.')}};
+  const pass=await S.get('hostonly/joinPass');$('passIn').value=pass||'';
+  if(!pass){const p=Math.random().toString(36).slice(2,7);await S.set('hostonly/joinPass',p);$('passIn').value=p}
+  $('setPass').onclick=async()=>{const v=$('passIn').value.trim();if(!v)return;await S.set('hostonly/joinPass',v);updLink();say('Join code saved.')};
+  const updLink=()=>{const base=(window.LG_CONFIG||{}).siteUrl||location.href.replace(/screwvivor\/.*/,'');$('joinLink').value=base+'screwvivor/play.html?k='+encodeURIComponent($('passIn').value.trim())+(S.SV.mode==='demo'?'&demo':'')};updLink();
+  $('copyLink').onclick=()=>{navigator.clipboard?.writeText($('joinLink').value);say('Link copied.')};
+  /* controls */
+  $('bNext').onclick=()=>E.next();
+  $('bEnd').onclick=()=>E.endNow();
+  $('bAdd').onclick=()=>E.extendTimer(30);
+  $('clrAlert').onclick=()=>E.clearAlert();
+  $('reset').onclick=async()=>{if(confirm('Reset Screwvivor? Every player, chat and credit is removed.')){await E.reset();say('Reset. New lobby.')}};
+  $('modeBtn').onclick=()=>E.setSetting('mode',E.eng.settings.mode==='auto'?'host':'auto');
+  /* stream view */
+  island.zones.forEach((z,i)=>{const b=document.createElement('button');b.textContent=z.name;b.id='zb'+i;b.onclick=()=>E.setView({mode:'zone',z:i});$('zg').append(b)});
+  $('vAll').onclick=()=>E.setView({mode:'all'});
+  $('vTitle').onclick=()=>E.setView({mode:'title'});
+  $('dlLog').onclick=downloadLog;
+  /* challenge picker */
+  G.GAMES.forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name+(G.SHARED.has(g.id)?' (everyone on one board)':'');$('gSel').append(o)});
+  let gOpts={};
+  const HIDE_SET=(gm,s)=>s.id==='adv'||s.id==='bots'||(gm.id==='plinko'&&s.id==='mode');
+  const buildG=()=>{const gm=G.gameById($('gSel').value);gOpts=G.defaults(gm);delete gOpts.adv;
+    $('gForm').innerHTML=gm.settings.filter(s=>!HIDE_SET(gm,s)).map(s=>{const id='go-'+s.id,v=gOpts[s.id];
+      if(s.type==='check')return `<label for="${id}">${esc(s.label)}</label><input type="checkbox" id="${id}" ${v?'checked':''} style="width:22px;height:22px">`;
+      if(s.type==='select')return `<label for="${id}">${esc(s.label)}</label><select id="${id}">${s.opts.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
+      if(s.type==='area')return `<label for="${id}">${esc(s.label)}</label><textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`;
+      return `<label for="${id}">${esc(s.label)}</label><input id="${id}" type="${s.type==='number'?'number':'text'}" value="${esc(v)}">`}).join('')+
+      (gm.settings.some(s=>s.id==='adv')?`<label>Advantage players can buy</label><span class="note">${esc(gm.settings.find(s=>s.id==='adv').label.replace(/^Advantage:\s*/,''))}</span>`:'');
+    gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value}})};
+  const updSell=()=>{const gm=G.gameById($('gSel').value);const hasOwn=gm.settings.some(s=>s.id==='adv');$('sellOwn').disabled=!hasOwn;const ha=G.headAllowed(gm,gOpts);$('sellHead').disabled=!ha;if(!ha)$('sellHead').checked=false;$('sellLate').disabled=!ha};
+  $('gSel').onchange=()=>{buildG();updSell()};buildG();updSell();$('gForm').addEventListener('change',updSell);
+  $('gUse').onclick=()=>{const gm=G.gameById($('gSel').value);const err=gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}E.setNextGame({id:gm.id,opts:Object.assign({},gOpts),sell:{own:$('sellOwn').checked,head:$('sellHead').checked&&!$('sellHead').disabled,late:$('sellLate').checked&&!$('sellLate').disabled,fog:$('sellFog').checked}});say(gm.name+' is next.')};
+  /* settings */
+  const SET=[['campLen','Camp phase (seconds)'],['workPerCredit','Seconds of work per credit (0 = half of camp)'],['cap','Most credits a player can hold'],['hideCost','Credits to keep a name out of the count'],['advCost','Credits to buy a challenge advantage'],['headCost','Credits for a 3-second head start'],['screwCost','Credits to screw someone in a challenge'],['juryPlays','Jury plays challenges (1 = yes, 0 = no)'],['juryFavor1','Favors for the best juror'],['juryFavor2','Favors for the second-best juror'],['giftCreditCost','Favors for a juror to give 1 credit'],['hintCost','Favors for a juror to whisper a hint'],['tribalMode','Tribal council mode'],['answerLen','Text mode: seconds to answer'],['autoQs','Text mode, self-moderated: questions per tribal'],['buybackCost','Favors to buy back in (once per game, 0 = off)'],['buybackClose','No buybacks once this many players are left'],['campScrewCost','Credits to screw someone at camp'],['campScrewLen','Seconds a camp screw lasts'],['findR','Search distance for hidden items'],['buyLen','Seconds to buy advantages'],['voteLen','Seconds to vote'],['idolLen','Seconds to play idols'],['talkLen','Self-moderated: tribal talk (seconds)'],['readGap','Self-moderated: seconds between votes read'],['jury','Jury size (0 = automatic, always odd)'],['seq','Each day runs'],['games','Self-moderated: challenge ids (blank = all)']];
+  $('setForm').innerHTML=SET.map(([k,l])=>`<label for="s-${k}">${l}</label><input id="s-${k}" ${typeof DEFAULTS[k]==='number'?'type="number" min="0"':''}>`).join('');
+  {const el=$('s-tribalMode');const sel=document.createElement('select');sel.id='s-tribalMode';sel.innerHTML='<option value="voice">Voice (Discord)</option><option value="text">Text: questions and answers on screen</option>';el.replaceWith(sel)}
+  SET.forEach(([k])=>{const el=$('s-'+k);el.value=E.eng.settings[k];el.onchange=()=>E.setSetting(k,typeof DEFAULTS[k]==='number'?Number(el.value):el.value.trim())});
+  $('hostMap').addEventListener('click',()=>{});
+  requestAnimationFrame(drawMap);setInterval(()=>{render.clockOnly=true;renderClock()},250);
+  render();
+}
+
+/* ---------- render ---------- */
+const PH={lobby:'Lobby',camp:'Camp',prechallenge:'Challenge (buying advantages)',challenge:'Challenge',results:'Challenge results',tribal:'Tribal Council',final:'Final Tribal Council',over:'Game over'};
+const renderClock=()=>{if(!E||!E.eng)return;const e=E.eng,l=e.endsAt?(e.endsAt-S.now())/1000:null;$('clk').textContent=l!=null&&l>0?fmt(l):''};
+function nextLabel(){const e=E.eng,tr=e.tribal;
+  switch(e.phase){case'lobby':return'Start game';case'camp':return'End camp now';case'prechallenge':return'Start challenge';case'challenge':return'End challenge';case'results':return'Continue';case'over':return'Game over';}
+  if(!tr)return'Next';return{talk:'Open voting',vote:'Close voting',revote:'Close revote',jury:'Close jury vote',idols:'Read the votes',read:tr.readI<tr.reads.length?'Read next vote':'Show result',tie:'Start revote',deadlock:'Draw rocks',result:tr.final||e.winner?'Finish game':'Back to camp'}[tr.stage]||'Next'}
+function render(){
+  const e=E.eng,P=E.players;if(!e)return;
+  document.body.classList.toggle('blind',e.settings.mode==='auto'&&e.phase!=='over');
+  $('ph').textContent=(PH[e.phase]||e.phase)+(e.round?' · Day '+e.round:'');
+  $('mode').textContent=e.settings.mode==='auto'?'Self-moderated':'You moderate';$('mode').classList.toggle('auto',e.settings.mode==='auto');
+  $('modeBtn').textContent=e.settings.mode==='auto'?'Switch to you moderating':'Switch to self-moderated';
+  $('bNext').textContent=nextLabel();$('bNext').disabled=e.phase==='over';
+  renderClock();
+  /* players */
+  const us=Object.keys(P).sort((a,b)=>(P[a].status==='alive'?0:1)-(P[b].status==='alive'?0:1)||(P[a].joinedAt||0)-(P[b].joinedAt||0));
+  $('pc').textContent=E.alive().length+' still in · '+us.length+' joined';
+  const tb=$('ptab');tb.innerHTML='';
+  us.forEach(u=>{const p=P[u],tr=document.createElement('tr');if(p.status!=='alive')tr.className='st-out';
+    const inv=e.inv[u]||{},w=(E.pos[u]||{}).w,wk=(e.work[u]||{});
+    const td=h=>{const c=document.createElement('td');if(typeof h==='string')c.innerHTML=h;else c.append(h);tr.append(c);return c};
+    td(pic(p.ch,15));td(`<b>${esc(p.name)}</b>${p.bot?' <span class="tag">bot</span>':''}`);
+    td(((E.pos[u]||{}).off?'<span class="tag red">Offline</span> ':'')+(p.status==='alive'?'<span class="tag grn">In</span>':p.status==='jury'?'<span class="tag gold">Jury</span>':'<span class="tag red">Out</span>')+(e.immune[u]?' <span class="tag gold">Immune</span>':'')+(e.winner===u?' <span class="tag gold">WINNER</span>':''));
+    const cr=td(p.status==='jury'?`<span class="tag gold">${(e.favors||{})[u]||0} favors</span> `:`${e.credits[u]||0} `);if(p.status==='jury'){tr.append(cr)}else{const m=document.createElement('button');m.className='s';m.textContent='−';m.onclick=()=>E.giveCredit(u,-1);const pl=document.createElement('button');pl.className='s';pl.textContent='+';pl.onclick=()=>E.giveCredit(u,1);cr.append(m,pl);}
+    const bag=td(Object.keys(ADV).filter(k=>inv[k]).map(k=>`<span class="tag gold">${ADV[k]}${inv[k]>1?' ×'+inv[k]:''}</span>`).join('')||'<span class="note">—</span>');bag.className='sx secret';
+    if(p.status==='alive'&&e.phase!=='lobby'){const gs=document.createElement('select');gs.className='inp';gs.style.cssText='width:auto;min-height:28px;font-size:12px;margin-left:4px';gs.innerHTML='<option value="">Give…</option>'+Object.keys(ADV).map(k=>`<option value="${k}">${ADV[k]}</option>`).join('');gs.onchange=()=>{if(gs.value&&confirm('Give '+p.name+' a '+ADV[gs.value]+'? Only they will see it.'))E.give(u,gs.value);gs.value=''};bag.append(gs)}
+    const wkc=td(w?`<span class="tag">${esc((island.stations.find(s=>s.id===w)||{}).label||w)}</span> ${fmt(wk[w]||0)}`:'');wkc.className='sx secret';
+    const k=td('');if(e.phase==='lobby'){const b=document.createElement('button');b.className='s';b.textContent='Remove';b.onclick=()=>E.kick(u);k.append(b)}
+    tb.append(tr)});
+  document.querySelectorAll('.sx').forEach(x=>x.style.display=e.settings.mode==='auto'&&e.phase!=='over'?'none':'');
+  /* stream view buttons */
+  island.zones.forEach((z,i)=>$('zb'+i).setAttribute('aria-pressed',e.view.mode==='zone'&&e.view.z===i));$('vAll').setAttribute('aria-pressed',e.view.mode==='all');$('vTitle').setAttribute('aria-pressed',e.view.mode==='title');
+  /* challenge */
+  $('gNext').textContent=e.nextGame?'Next: '+G.gameById(e.nextGame.id).name:'Next: random';
+  const cl=$('chLive');
+  if(e.challenge&&(e.phase==='prechallenge'||e.phase==='challenge'||e.phase==='results')){const gm=G.gameById(e.challenge.id),rk=E.rankChallenge();
+    cl.innerHTML=`<h3 style="margin:10px 0 4px;color:var(--sand)">${esc(gm.name)} ${e.phase==='results'?'· final order':''}</h3>`+rk.map((r,i)=>`<div class="row" style="margin:2px 0"><b style="width:22px">${i+1}</b><span style="width:130px">${esc(E.name(r.u))}${e.challenge.adv[r.u]?' <span class="tag gold">adv</span>':''}${(e.challenge.head||{})[r.u]?' <span class="tag gold">+3s</span>':''}${(e.challenge.screw||{})[r.u]?` <span class="tag red">screwed${e.settings.mode==='auto'&&e.phase!=='over'?'':' by '+esc(E.name(e.challenge.screw[r.u].by))}</span>`:''}</span><div class="bar" style="flex:1"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="note" style="width:150px">${esc(r.lab||(r.s?G.labelOf(gm,e.challenge.opts,r.s):'not started'))}</span></div>`).join('')+(e.phase==='results'&&e.results?`<p>Immunity: <b>${esc(E.name(Object.keys(e.immune)[0]))}</b></p>`:'')+((e.challenge.jury||[]).length?`<h3 style="margin:10px 0 4px;color:var(--sand)">Jury (playing for favors)</h3>`+E.rankJury().map((r,i)=>`<div class="row" style="margin:2px 0"><b style="width:22px">${i+1}</b><span style="width:130px">${esc(E.name(r.u))}</span><div class="bar" style="flex:1"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="note" style="width:150px">${esc(r.s?G.labelOf(gm,e.challenge.opts,r.s):'not started')}</span></div>`).join(''):'')}
+  else cl.innerHTML='';
+  /* tribal */
+  const tr=e.tribal,trB=$('trBody');
+  if(tr){$('trStage').textContent=tr.stage;
+    const blind=e.settings.mode==='auto'&&e.phase!=='over';
+    let h=`<p>${tr.final?'Finalists':'Can be voted for'}: ${tr.cands.map(u=>esc(E.name(u))).join(', ')||'—'}</p><p>${tr.final?'Jury':'Voting'}: ${tr.voters.map(u=>esc(E.name(u))+((tr.votes[u]||[]).length?' ✓':'')+(tr.stolen[u]?' (stolen)':'')).join(', ')}</p>`;
+    if(!blind){h+=`<div class="secret"><p><b>Votes so far:</b> ${Object.keys(tr.votes).map(u=>esc(E.name(u))+' → '+tr.votes[u].map(x=>esc(E.name(x))).join(' + ')).join(' · ')||'none'}</p>${Object.keys(tr.idols).length?`<p><b>Idols played for:</b> ${Object.keys(tr.idols).map(u=>esc(E.name(u))+' (by '+esc(E.name(tr.idols[u]))+')').join(', ')}</p>`:''}</div>`}
+    if(tr.stage==='read'||tr.stage==='result')h+=`<p>Read so far: ${tr.reads.slice(0,tr.readI).map(u=>u==='x'?'<i>void</i>':esc(E.name(u))).join(', ')||'—'}</p>`;
+    if(tr.tie)h+=`<p><b>Tie between:</b> ${tr.tie.map(u=>esc(E.name(u))).join(' and ')}${tr.stage==='tie'?'. Next: revote, the tied players do not vote.':''}</p>`;
+    if(tr.stage==='deadlock'){h+=`<p><b>Deadlock.</b> If the tribe agrees on one person, pick them. Otherwise draw rocks: ${tr.final?'a random finalist wins':'one of the players not in the tie (and not immune) goes home at random'}.</p><div class="row">${(tr.final?tr.tie:tr.tie).map(u=>`<button class="s" data-agree="${u}">They agreed: ${esc(E.name(u))}</button>`).join('')}<button class="s" id="rocks">Draw rocks</button></div>`}
+    if(tr.out)h+=`<p style="font-size:18px"><b>${esc(E.name(tr.out))}</b> is out${tr.outJury?' and joins the jury':''}.${tr.rocks?' (rocks)':''}</p>`;
+    if(tr.winner)h+=`<p style="font-size:20px;color:#ffd77a"><b>${esc(E.name(tr.winner))} wins Screwvivor!</b></p>`;
+    if(tr.stage==='talk'&&e.settings.tribalMode==='text'){const bank=tr.final?FINAL_QS:TRIBAL_QS,pool=tr.final?(tr.finalists||[]):tr.allAlive;
+      h+=`<div style="border:2px solid var(--line);border-radius:10px;padding:8px;margin:6px 0"><b>Ask on screen</b>${e.settings.mode==='auto'?' <span class="note">(self-moderated: Peff asks on his own)</span>':''}
+        <div class="row"><select class="inp" id="qBank" style="flex:1"><option value="">Pick a question…</option>${bank.map(q=>`<option>${esc(q)}</option>`).join('')}</select></div>
+        <div class="row"><input class="inp" id="qTxt" maxlength="160" placeholder="…or type your own" style="flex:1"></div>
+        <div class="row"><select class="inp" id="qTo" style="flex:1">${pool.map(u=>`<option value="${u}">${esc(E.name(u))}</option>`).join('')}</select><button id="qAsk">Ask</button></div>
+        ${(tr.qa||[]).map((x,i)=>`<div class="row" style="margin:3px 0"><span style="flex:1"><span class="note">${x.by?esc(E.name(x.by))+' (jury)':'Peff'} → ${esc(E.name(x.to))}:</span> ${esc(x.q)}<br><b>${x.hid?'<i>hidden</i>':x.a!=null?esc(x.a):'<i class="note">waiting…</i>'}</b></span>${x.a!=null&&!x.hid?`<button class="s" data-hide="${i}">Hide</button>`:''}</div>`).join('')}</div>`}
+    if(tr.stage==='talk')h+=`<div class="row"><span class="note">Talk timer:</span>${[60,120,180].map(s=>`<button class="s" data-talk="${s}">${s/60}:00</button>`).join('')}</div>`;
+    const keepQ=[$('qBank')?.value,$('qTxt')?.value,$('qTo')?.value],qFocus=document.activeElement&&document.activeElement.id==='qTxt';
+    if(trB.dataset.h!==h){trB.dataset.h=h;
+    trB.innerHTML=h;if($('qAsk')){if(keepQ[0])$('qBank').value=keepQ[0];if(keepQ[1])$('qTxt').value=keepQ[1];if(keepQ[2])$('qTo').value=keepQ[2];if(qFocus)$('qTxt').focus();$('qAsk').onclick=()=>{const q=$('qTxt').value.trim()||$('qBank').value;if(!q){say('Pick or type a question.');return}E.askQ($('qTo').value,q);$('qTxt').value='';$('qBank').value=''}}
+    trB.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>E.hideAnswer(Number(b.dataset.hide)));trB.querySelectorAll('[data-talk]').forEach(b=>b.onclick=()=>E.talkTimer(Number(b.dataset.talk)));trB.querySelectorAll('[data-agree]').forEach(b=>b.onclick=()=>E.agree(b.dataset.agree));if($('rocks'))$('rocks').onclick=()=>E.drawRocks();}
+  }else{$('trStage').textContent='';trB.dataset.h='';trB.innerHTML=`<p class="note">Not at tribal yet. Jury: ${e.jury.map(u=>esc(E.name(u))).join(', ')||'none yet'}${e.startCount?` · jury size ${E.jurySize(e.startCount)}`:''}</p>`}
+  if(e.phase==='over'&&e.winner){trB.dataset.h='';trB.innerHTML+=`<p style="font-size:20px;color:#ffd77a"><b>${esc(E.name(e.winner))} is the Sole Screwvivor!</b></p>`;}
+  /* name count */
+  const c=E.counts(),thr=Math.max(2,Math.ceil(E.alive().length*.5));
+  $('claims').innerHTML=`Alert at <b>${thr}</b> people saying the same name.<br>`+(Object.keys(c).sort((a,b)=>c[b]-c[a]).map(n=>`${esc(E.name(n))}: <b>${c[n]}</b>`).join(' · ')||'No names said yet this day.')+
+    '<br>'+Object.keys(e.claims||{}).map(f=>`<span class="tag">${esc(E.name(f))} said ${esc(E.name(e.claims[f].n))}${e.claims[f].h?' (hidden)':''}</span>`).join(' ');
+  renderLog();
+}
+function renderDM(){if(!E||!E.eng)return;const D=E.dm,all=[];Object.keys(D).forEach(p=>{const [a,b]=p.split('__');Object.values(D[p]||{}).forEach(m=>all.push(Object.assign({a,b},m)))});
+  all.sort((x,y)=>(y.t||0)-(x.t||0));
+  $('dmFeed').innerHTML=all.slice(0,120).map(m=>{const to=m.f===m.a?m.b:m.a,who=`<b>${esc(E.name(m.f))}</b> → ${esc(E.name(to))}: `;
+    const body=m.k==='ask'?'<i>who are you voting for?</i>':m.k==='tell'?`says voting for <b>${esc(E.name(m.n))}</b>${m.h?' (hidden)':''}`:m.k==='ans'?`answers <b>${esc(E.name(m.n))}</b>${m.h?' (hidden)':''}`:esc(m.x);
+    return `<div>${who}${body}</div>`}).join('')||'<p class="note">No chats yet.</p>'}
+function renderLog(){const e=E.eng;const L=e.log.slice(-80).reverse();
+  const T={phase:l=>'Phase: '+l.p,start:l=>`Game started with ${l.n} players, jury of ${l.jury}`,spot:l=>`${ADV[l.type]} hidden at ${l.x},${l.y}`,earn:l=>`<b>${esc(E.name(l.u))}</b> earned ${l.got} credit (${l.job})`,find:l=>`<b>${esc(E.name(l.u))}</b> found the ${ADV[l.type]}`,look:l=>`${esc(E.name(l.u))} searched (nothing)`,buy:l=>`<b>${esc(E.name(l.u))}</b> bought the challenge advantage`,immunity:l=>`<b>${esc(E.name(l.u))}</b> won immunity`,vote:l=>`${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,jvote:l=>`Juror ${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,use:l=>`<b>${esc(E.name(l.u))}</b> played ${ADV[l.type]}${l.for?' for '+esc(E.name(l.for)):''}${l.from?' on '+esc(E.name(l.from)):''}`,claim:l=>`${esc(E.name(l.u))} told ${esc(E.name(l.to))}: ${esc(E.name(l.n))}${l.hid?' (hidden)':''}`,alert:l=>`<b>ALERT</b>: ${esc(E.name(l.n))} (${l.count} people)`,out:l=>`<b>${esc(E.name(l.u))}</b> voted out${l.juror?' (jury)':''}`,rocks:l=>l.loser?`Rocks: <b>${esc(E.name(l.loser))}</b> drew the bad rock`:`Rocks: ${esc(E.name(l.winner))} wins`,winner:l=>`<b>${esc(E.name(l.u))}</b> WINS`,lost:l=>`${esc(E.name(l.u))} left with the ${ADV[l.type]}; it went back to the island`,voteopen:l=>l.revote?'Revote opened':'Voting opened',over:()=>'Game over',answer:l=>`${esc(E.name(l.u))} answered "${esc(l.q)}": ${esc(l.a)}`,ask:l=>`Juror ${esc(E.name(l.u))} asked ${esc(E.name(l.to))}: ${esc(l.q)}`,favor:l=>`Juror <b>${esc(E.name(l.u))}</b> earned ${l.n} favor${l.n>1?'s':''}`,gift:l=>`Juror <b>${esc(E.name(l.u))}</b> gave ${esc(E.name(l.to))} ${l.what==='credit'?'a credit':'a hint: '+ADV[l.type]+' is in '+esc(l.zone)}${l.anon?' (anonymously)':''}`,buyback:l=>`<b>${esc(E.name(l.u))} BOUGHT BACK IN</b>`,screw:l=>`<b>${esc(E.name(l.u))}</b> screwed <b>${esc(E.name(l.v))}</b>: ${SCREWS[l.type]} (${l.game==='camp'?'camp':l.game})`,resume:l=>'Host page reloaded; '+l.game+' picked back up',given:l=>`You gave ${esc(E.name(l.u))} a ${ADV[l.type]}`};
+  $('logFeed').innerHTML=L.map(l=>`<div><span class="note">D${l.round}</span> ${(T[l.k]||(()=>l.k))(l)}</div>`).join('')}
+
+/* ---------- game log download ---------- */
+function downloadLog(){const e=E.eng,N=u=>E.name(u),A={idol:'Hidden Immunity Idol',steal:'Steal a Vote',extra:'Extra Vote'};
+  const L=[`SCREWVIVOR GAME LOG  ${new Date().toLocaleString()}`,e.winner?`Winner: ${N(e.winner)}`:'Game in progress','',`Voted out, in order: ${e.outOrder.map(N).join(', ')||'nobody yet'}`,`Jury: ${e.jury.map(N).join(', ')||'none'}`,'','TRIBAL COUNCILS'];
+  e.history.forEach(h=>{if(h.challenge){L.push(`Day ${h.round} challenge (${h.challenge}): ${(h.order||[]).map(N).join(' > ')}`);return}
+    L.push(`Day ${h.round}${h.final?' FINAL':''}${h.revote?' revote':''}: ${(h.votes||[]).map(v=>`${N(v.by)} -> ${N(v.to)}${v.void?' (idol)':''}`).join('; ')||'no votes'}${h.out?` | OUT: ${N(h.out)}`:''}${h.rocks?` | rocks: ${N(h.rocks.loser)}`:''}${h.winner?` | WINNER: ${N(h.winner)}`:''}`)});
+  L.push('','ADVANTAGES');e.finds.forEach(f=>L.push(`Day ${f.round}: ${N(f.u)} found the ${A[f.type]}`));e.uses.forEach(f=>L.push(`Day ${f.round}: ${N(f.u)} played the ${A[f.type]}${f.for?' for '+N(f.for):''}${f.from?' on '+N(f.from):''}`));
+  L.push('','SCREWS');(e.screws||[]).forEach(x=>L.push(`Day ${x.round}: ${N(x.by)} screwed ${N(x.v)} (${SCREWS[x.type]}, ${x.where})`));
+  L.push('','JURY GIFTS');(e.gifts||[]).forEach(x=>L.push(`Day ${x.round}: ${N(x.by)} gave ${N(x.to)} ${x.what==='credit'?'a credit':'a hint ('+A[x.type]+' in '+x.zone+')'}`));if(e.buyback)L.push(`Buyback: ${N(e.buyback.u)} on day ${e.buyback.round}`);
+  L.push('','LOG');e.log.forEach(l=>L.push(`Day ${l.round} ${new Date(l.t).toLocaleTimeString()} ${l.k} ${JSON.stringify(Object.fromEntries(Object.entries(l).filter(([k])=>!['t','k','round'].includes(k)).map(([k,v])=>[k,typeof v==='string'&&E.players[v]?N(v):v])))}`));
+  const b=new Blob([L.join('\n')],{type:'text/plain'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='screwvivor-log-'+new Date().toISOString().slice(0,10)+'.txt';a.click()}
+
+/* ---------- host map preview ---------- */
+function drawMap(){
+  if(E&&E.eng){const e=E.eng,P=E.players,list=[];
+    Object.keys(E.pos).forEach(u=>{const q=E.pos[u],p=P[u];if(!p||p.status!=='alive')return;list.push({ch:p.ch,x:q.x,y:q.y,face:q.f,moving:!!q.m,walk:performance.now()/100,work:q.w||null,name:p.name})});
+    const marks=$('showSpots').checked&&e.settings.mode!=='auto'?Object.keys(e.spots).filter(k=>e.spots[k]).map(k=>({x:e.spots[k].x,y:e.spots[k].y,txt:k})):[];
+    island.render($('hostMap'),e.view.mode!=='zone'?{mode:'all'}:{mode:'zone',z:e.view.z},list,{marks});
+  }
+  requestAnimationFrame(drawMap);
+}
+</script>
+</body>
+</html>
