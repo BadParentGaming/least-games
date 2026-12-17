@@ -61,7 +61,7 @@
 
 <script type="module">
 import * as L from './lg-core.js?v=18';
-import { SKILL, HEARTS } from './lg-games.js?v=18';
+import { SKILL, HEARTS } from './lg-games.js?v=19';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -217,6 +217,7 @@ function towerCtl(g) {
   if (ui[sk] == null) ui[sk] = GAMES[g.type].secs || 120;
   if (g.status === 'intro') return `<p class="dim">Rules are showing. Start when everyone's ready.</p>
     <div class="row">Length <input class="sm" type="number" min="20" max="900" data-ui="${sk}" value="${ui[sk]}"> sec</div>
+    ${g.type === 'bridge' ? `<div class="row">Mode <select data-ui="brMode">${[['normal', 'Normal'], ['memory', 'From memory (the glass goes blank after a fall)']].map(([v, l]) => `<option value="${v}" ${v === (ui.brMode || 'normal') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
     ${g.type === 'dalgona' ? `<div class="row">Difficulty <select data-ui="dgDiff">${['easy', 'normal', 'hard'].map((d) => `<option value="${d}" ${d === (ui.dgDiff || 'normal') ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></div>` : ''}
     ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="towerStart">Start ${nm}</button></div>`;
   const order = L.rankTower(aliveUids(), live);
@@ -1025,7 +1026,7 @@ async function act(a, el) {
     case 'cut+': G({ cutTo: Math.min(g.from, g.cutTo + 1) }); break;
     case 'towerStart': {
       const t = L.now();
-      G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + (ui['secs_' + g.type] || GAMES[g.type].secs || 120) * 1000, ...(g.type === 'dalgona' ? { diff: ui.dgDiff || 'normal' } : {}) });
+      G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + (ui['secs_' + g.type] || GAMES[g.type].secs || 120) * 1000, ...(g.type === 'dalgona' ? { diff: ui.dgDiff || 'normal' } : {}), ...(g.type === 'bridge' ? { diff: ui.brMode || 'normal' } : {}) });
       break;
     }
     case 'towerEnd': return towerFinish();

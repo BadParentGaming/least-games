@@ -544,6 +544,8 @@ const bridge = {
     const know = (mem.k || '').padEnd(BR.steps, ' ').split('').map((x) => (x === ' ' ? '' : x));
     const broke = mem.b || {};
     const R = ctx.restore || {};
+    // 'memory' mode: after a fall the bridge forgets what you learned, so the next run is from memory
+    const fromMemory = g.diff === 'memory'; let wipe = false;
     let best = R.s || 0, falls = R.f || 0, pos = 0, side = 0, waitUntil = 0, fin = best >= BR.steps, flash = '', flashUntil = 0;
     if (fin) pos = BR.steps;
     const save = () => { try { localStorage.setItem(memKey, JSON.stringify({ k: know.map((x) => x || ' ').join(''), b: broke })); } catch (e) {} };
@@ -564,7 +566,7 @@ const bridge = {
       } else {
         know[pos] = 'LR'[1 - sd]; broke[pos] = sd; falls++; save(); ctx.sfx && ctx.sfx('bad');
         flash = 'CRASH! YOU FELL'; flashUntil = performance.now() + BR.wait; waitUntil = performance.now() + BR.wait;
-        pos = 0; side = 0; send();
+        pos = 0; side = 0; send(); if (fromMemory) wipe = true;
       }
     };
     root.querySelectorAll('.br-btn').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); step(+b.dataset.s); }));
@@ -574,9 +576,10 @@ const bridge = {
     const loop = () => {
       const n = ctx.now(), msg = root.querySelector('#brMsg'); if (!msg) return;
       const waiting = performance.now() < waitUntil;
-      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : fin ? '<span class="title">MADE IT ACROSS!</span>' : n >= g.endsAt ? `<span class="title">TIME!<br>Best: step ${best}</span>` : waiting ? `<span class="title" style="color:#ff4b5c">YOU FELL!<br><small style="font-size:26px">Back to the start in ${Math.ceil((waitUntil - performance.now()) / 1000)}…</small></span>` : '';
-      root.querySelector('#brStep').textContent = `Step ${pos}/${BR.steps} · best ${best}`;
-      root.querySelector('#brFall').textContent = falls ? `💥 fell ${falls}×` : '';
+      if (wipe && !waiting) { wipe = false; know.fill(''); for (const k in broke) delete broke[k]; save(); }
+      msg.innerHTML = n < g.startedAt ? countdownHtml(g, n) : fin ? '<span class="title">MADE IT ACROSS!</span>' : n >= g.endsAt ? `<span class="title">TIME!<br>Best: step ${best}</span>` : waiting && fromMemory ? '' : waiting ? `<span class="title" style="color:#ff4b5c">YOU FELL!<br><small style="font-size:26px">Back to the start in ${Math.ceil((waitUntil - performance.now()) / 1000)}…${fromMemory ? '<br>Memorize it: the glass goes blank' : ''}</small></span>` : '';
+      root.querySelector('#brStep').textContent = waiting && fromMemory ? `💥 Memorize it! Blank in ${Math.ceil((waitUntil - performance.now()) / 1000)}…` : `Step ${pos}/${BR.steps} · best ${best}`;
+      root.querySelector('#brFall').textContent = (fromMemory ? '🧠 from memory · ' : '') + (falls ? `💥 fell ${falls}×` : '');
       root.querySelectorAll('.br-btn').forEach((b) => b.disabled = waiting || fin || n < g.startedAt || n >= g.endsAt);
       const { ctx: c, w, h } = fitCanvas(cv);
       const rows = 8, from = Math.max(-1, Math.min(pos - 2, BR.steps - rows + 1));
