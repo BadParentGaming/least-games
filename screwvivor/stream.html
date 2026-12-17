@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screwvivor stream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<script src="../config.js"></script>
+<style>
+/* OBS browser source: 1920x1080. Nothing secret is ever drawn here. The lower corners stay clear for webcams. */
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c3036;color:#f6e7bd;font-family:"Pixelify Sans",system-ui,sans-serif}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+.layer{position:fixed;inset:0;pointer-events:none}
+.top{position:absolute;left:50%;top:2.2vh;transform:translateX(-50%);display:flex;align-items:center;gap:1.4vw;background:rgba(8,34,38,.88);border:3px solid rgba(240,212,138,.5);border-radius:16px;padding:.8vh 1.6vw}
+.top img{height:7vh}
+.top .ph{font-weight:700;font-size:3.6vh;color:#f0d48a;white-space:nowrap}
+.top .clk{font-weight:700;font-size:3.6vh;font-variant-numeric:tabular-nums;min-width:5vw}
+.creds{position:absolute;right:1.2vw;top:12vh;display:flex;flex-direction:column;gap:.5vh;background:rgba(8,34,38,.82);border-radius:14px;padding:1vh .8vw;max-height:58vh;overflow:hidden}
+.creds div{display:flex;align-items:center;gap:.5vw;font-size:2.1vh;white-space:nowrap}
+.creds canvas{width:3.4vh;height:3.4vh}
+.creds b{color:#ffd77a;margin-left:auto;padding-left:.8vw}
+.alert{position:absolute;left:50%;top:13vh;transform:translateX(-50%);background:#7a1010;border:4px solid #ff6b5b;border-radius:16px;padding:1.4vh 2.4vw;font-weight:700;font-size:4.2vh;color:#fff;display:none;white-space:nowrap;box-shadow:0 0 40px rgba(255,80,60,.6)}
+.panel{position:absolute;left:50%;top:12vh;transform:translateX(-50%);width:62vw;max-height:66vh;background:rgba(8,34,38,.92);border:3px solid rgba(240,212,138,.45);border-radius:20px;padding:2vh 2vw;display:none;overflow:hidden}
+.panel h2{font-size:4.6vh;color:#f0d48a;margin:0 0 1vh}
+.panel p{font:2.4vh/1.4 system-ui,sans-serif;color:#cfe3dd;margin:.6vh 0}
+.rk{display:flex;flex-direction:column;gap:.8vh;margin-top:1vh}
+.rk .r{display:grid;grid-template-columns:4vh 5vh 16vw minmax(0,1fr) 14vw;align-items:center;gap:1vw;font-size:2.6vh}
+.rk canvas{width:5vh;height:5vh}
+.bar{height:2vh;background:#123f46;border-radius:1vh;overflow:hidden}
+.bar i{display:block;height:100%;background:#ff8a2a;transition:width .3s}
+.r.out{opacity:.45}.r.done .bar i{background:#7fe08a}
+.lab{color:#b9d6cf;font-size:2.1vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{display:inline-block;background:#4a3a10;color:#ffd77a;border-radius:99px;padding:0 .7vw;font-size:1.8vh;margin-left:.4vw}
+.vote{position:absolute;left:50%;top:40vh;transform:translate(-50%,-50%) rotate(-2deg);background:#f3e6c4;color:#3a2410;border-radius:10px;padding:3vh 4vw;font:400 9vh "Lilita One",sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.6);display:none;text-align:center;min-width:24vw}
+.vote small{display:block;font:600 2.4vh "Pixelify Sans",sans-serif;color:#7a5a30}
+.tally{position:absolute;left:50%;top:12vh;transform:translateX(-50%);display:flex;gap:1.4vw;font-size:3vh}
+.tally span{background:rgba(8,34,38,.88);border-radius:12px;padding:.6vh 1.2vw}
+.qa{position:absolute;left:50%;top:75vh;transform:translateX(-50%);width:56vw;display:none;flex-direction:column;gap:1vh}
+.qa .card{background:rgba(8,34,38,.92);border:3px solid rgba(240,212,138,.5);border-radius:16px;padding:1.4vh 1.6vw}
+.qa .q{font:600 2.2vh 'Pixelify Sans',sans-serif;color:#b9d6cf}.qa .q b{color:#f0d48a}
+.qa .a{font:400 3.6vh 'Lilita One',sans-serif;color:#fff;margin-top:.6vh}.qa .a.wait{color:#7f9a94;font-size:2.6vh}
+.qa .old{opacity:.7;padding:.8vh 1.2vw}.qa .old .a{font-size:2.4vh}
+.big{position:absolute;left:50%;top:76vh;transform:translateX(-50%);font:400 6vh "Lilita One",sans-serif;color:#fff;text-shadow:0 4px 0 #000;text-align:center;white-space:nowrap}
+.big small{display:block;font:600 2.6vh "Pixelify Sans",sans-serif;color:#f0d48a;text-shadow:none}
+/* title / intermission screen */
+.title{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:3vh;background:radial-gradient(ellipse at center,rgba(8,34,38,.55),rgba(4,14,16,.92));z-index:2;pointer-events:none}
+.title img{width:min(62vw,110vh);-webkit-mask-image:radial-gradient(closest-side,#000 93%,transparent 100%);mask-image:radial-gradient(closest-side,#000 93%,transparent 100%)}
+.title .tl{font:700 5vh "Pixelify Sans",sans-serif;color:#f0d48a;text-align:center;text-shadow:0 3px 0 #000}
+.title .tl small{display:block;font-size:3vh;color:#cfe3dd;margin-top:1vh}
+.recap h2{font-size:3.4vh;color:#b9d6cf;margin:0 0 .4vh;font-weight:600}
+.recap .big2{font:400 5.6vh "Lilita One",sans-serif;color:#fff;margin:.4vh 0}
+table.rev{width:100%;border-collapse:collapse;font:2vh system-ui}
+table.rev td,table.rev th{border-bottom:1px solid #1d5058;padding:.4vh .6vw;text-align:left}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="title" id="title"><img src="sv-logo.webp" alt="Screwvivor"><div class="tl" id="tl"></div></div>
+<div class="layer" id="layer">
+  <div class="top"><img src="sv-logo.webp" alt=""><span class="ph" id="ph"></span><span class="clk" id="clk"></span></div>
+  <div class="creds" id="creds"></div>
+  <div class="alert" id="alert"></div>
+  <div class="panel" id="panel"></div>
+  <div class="vote" id="vote"></div>
+  <div class="tally" id="tally"></div>
+  <div class="big" id="big"></div>
+  <div class="qa" id="qa"></div>
+</div>
+<script type="module">
+import * as S from './sv-core.js';
+import {SPR} from './sv-sprites.js';
+import {createIsland} from './sv-world.js';
+import * as G from './sv-games.js';
+const {esc,fmt}=S;const $=id=>document.getElementById(id);
+await S.init('stream');
+const isl=createIsland(SPR);
+let st={},players={},pos={},live={};
+S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{}}); S.on('live',v=>{live=v||{}});
+const nameOf=u=>players[u]?.name||'?';
+const pics={};const pic=k=>{if(pics[k])return pics[k];const c=document.createElement('canvas');c.width=c.height=72;const ch=isl.CH[k];if(ch){const d=()=>{const g=c.getContext('2d'),sc=Math.min(66/ch.w,66/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,36-ch.w*sc/2,70-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d)}return pics[k]=c};
+const picClone=k=>{const c=document.createElement('canvas');c.width=c.height=72;const src=pic(k);const d=()=>c.getContext('2d').drawImage(src,0,0);d();setTimeout(d,400);return c};
+const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
+const PH={lobby:'Join the island!',camp:'Camp',prechallenge:'Challenge',challenge:'Challenge',results:'Immunity',tribal:'Tribal Council',final:'Final Tribal Council',over:'Sole Screwvivor'};
+const people={};
+let lastBb=null,bbT=0,zoneName='',alertT=0,lastAlert=null,lastRead=-1,readShowT=0,html={};
+const setHTML=(id,h)=>{if(html[id]!==h){html[id]=h;$(id).innerHTML=h}};
+const show=(id,on)=>{$(id).style.display=on?'block':'none'};
+
+/* ---------- tribal scene ---------- */
+const cv=$('cv');let tm=0;
+const drawTribal=(dt,who)=>{const dpr=Math.min(2,devicePixelRatio||1),W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#05080f');gr.addColorStop(.6,'#1a1022');gr.addColorStop(1,'#2a160c');g.fillStyle=gr;g.fillRect(0,0,W,H);
+  /* stars */ g.fillStyle='rgba(255,255,255,.6)';for(let i=0;i<80;i++){const x=(i*397)%W,y=(i*211)%(H*.45);if((Math.sin(tm*2+i)+1)>.4)g.fillRect(x,y,2,2)}
+  /* ground */ g.fillStyle='#3a2414';g.beginPath();g.ellipse(W/2,H*.86,W*.62,H*.22,0,0,7);g.fill();
+  /* torches */ const torch=(x,y,s)=>{g.fillStyle='#5a3a1c';g.fillRect(x-s*.08,y,s*.16,s*1.4);for(let i=0;i<3;i++){const f=Math.sin(tm*10+i*2+x)*s*.06;g.fillStyle=['#ff5a1a','#ff9a2a','#ffe27a'][i];g.beginPath();g.ellipse(x+f,y-s*.25*(1-i*.15),s*.22*(1-i*.25),s*.42*(1-i*.2),0,0,7);g.fill()}const rg=g.createRadialGradient(x,y-s*.2,0,x,y-s*.2,s*2.4);rg.addColorStop(0,'rgba(255,170,70,.22)');rg.addColorStop(1,'rgba(255,170,70,0)');g.fillStyle=rg;g.beginPath();g.arc(x,y-s*.2,s*2.4,0,7);g.fill()};
+  [[.1,.4],[.3,.3],[.7,.3],[.9,.4]].forEach(([x,y])=>torch(W*x,H*y,H*.07));
+  /* fire bowls either side of Peff */ [[.4,.44],[.6,.44]].forEach(([a,b])=>{const fx=W*a,fy=H*b;g.fillStyle='#4a3420';g.fillRect(fx-H*.03,fy,H*.06,H*.05);for(let i=0;i<3;i++){const f=Math.sin(tm*9+i*1.7+a*9)*H*.006;g.fillStyle=['#ff3a0a','#ff9a2a','#ffe68a'][i];g.beginPath();g.ellipse(fx+f,fy-H*.02*(1-i*.2),H*.03*(1-i*.25),H*.045*(1-i*.2),0,0,7);g.fill()}});
+  /* Peff behind his podium, above the tribe */ const host=isl.CH.survivorhost;if(host&&host.img.complete){const h=H*.27,w=h*host.w/host.h;g.drawImage(host.img,0,0,host.w,host.h,W*.5-w/2,H*.47-h,w,h);g.fillStyle='#5a3a1c';g.fillRect(W*.5-H*.06,H*.4,H*.12,H*.07);g.fillStyle='#7a5228';g.fillRect(W*.5-H*.065,H*.395,H*.13,H*.012)}
+  /* jury box on the left once there is a jury */
+  const jury=(st.jury||[]).filter(u=>players[u]);let x0=.18,x1=.82;
+  if(jury.length){x0=.34;const jx0=W*.03,jw=W*.25,jy=H*.47;g.fillStyle='rgba(60,36,18,.85)';g.fillRect(jx0,jy+H*.02,jw,H*.035);g.fillStyle='rgba(240,212,138,.9)';g.font=`700 ${H*.026}px "Pixelify Sans",sans-serif`;g.textAlign='center';g.fillText('JURY',jx0+jw/2,jy-H*(jury.length>5?.22:.12));
+    jury.forEach((u,i)=>{const p=players[u],ch=isl.CH[p.ch];if(!ch||!ch.img.complete)return;const cols=Math.min(jury.length,5),row=Math.floor(i/5),col=i%5,x=jx0+jw*((col+.5)/cols),y=jy+H*.02-row*H*.1,h=H*.1,w=h*ch.w/ch.h;g.globalAlpha=.9;g.drawImage(ch.img,0,0,ch.w,ch.h,x-w/2,y-h,w,h);g.globalAlpha=1;g.font=`600 ${H*.016}px "Pixelify Sans",sans-serif`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.022);g.fillStyle='#ddd';g.fillText(p.name,x,y+H*.022)})}
+  /* tribe on the benches */
+  const n=who.length;who.forEach((u,i)=>{const p=players[u];const ch=isl.CH[p?.ch];if(!ch||!ch.img.complete)return;const a=n>1?i/(n-1):.5,x=n===2?W*(a?.6:.4)+(jury.length?W*.04:0):W*(x0+(x1-x0)*a),y=H*(.71-Math.sin(a*Math.PI)*.04),h=H*.17,w=h*ch.w/ch.h;
+    g.save();g.translate(x,y);if(x<W/2)g.scale(-1,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
+    g.font=`600 ${H*.022}px "Pixelify Sans",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.03);g.fillStyle='#fff';g.fillText(p.name,x,y+H*.03)});
+};
+
+let last=performance.now();
+const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
+  const ph=st.phase||'lobby',tr=st.tribal||{};
+  $('ph').textContent=(PH[ph]||'')+(st.round&&ph!=='over'?' · Day '+st.round:'')+((ph==='camp'||ph==='lobby')&&zoneName&&!(ph==='camp'&&zoneName==='Camp')?' · '+zoneName:'');
+  const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clk').textContent=left!=null&&left>0&&(!(ph==='tribal'||ph==='final')||(tr.stage==='talk'))?fmt(left):'';
+  const atTribal=ph==='tribal'||ph==='final';
+  /* map or tribal backdrop */
+  if(atTribal)drawTribal(dt,(ph==='final'?(tr.finalists||[]):tr.allAlive||alive()));
+  else{const list=[];Object.keys(pos).forEach(u=>{const q=pos[u],p=players[u];if(!p||p.status!=='alive')return;let s=people[u];if(!s)s=people[u]={x:q.x,y:q.y,walk:0};const dx=q.x-s.x,dy=q.y-s.y,d=Math.hypot(dx,dy);if(d>200){s.x=q.x;s.y=q.y}else{const k=Math.min(1,dt*8);s.x+=dx*k;s.y+=dy*k}s.walk+=(d>1.5||q.m)?dt*10:0;
+      list.push({ch:p.ch,x:s.x,y:s.y,face:q.f,moving:d>1.5||!!q.m,walk:s.walk,work:q.w||null,name:p.name})});
+    let v=st.view||{mode:'zone',z:4};if(v.mode==='title')v={mode:'all'};
+    isl.render(cv,v.mode==='all'?{mode:'all'}:{mode:'zone',z:v.z??4},list,{});zoneName=v.mode==='all'?'The island':isl.zones[v.z??4].name}
+  /* credits (everyone can see these) */
+  const showCred=ph==='camp'||ph==='lobby'||ph==='results';
+  show('creds',showCred&&alive().length>0);
+  if(showCred)setHTML('creds',alive().sort((a,b)=>((st.credits||{})[b]||0)-((st.credits||{})[a]||0)).map(u=>`<div data-u="${u}"><span class="pc" data-k="${players[u].ch}"></span>${esc(nameOf(u))}${(st.immune||{})[u]?'<span class="tag">Immune</span>':''}<b>${(st.credits||{})[u]||0}</b></div>`).join(''));
+  document.querySelectorAll('.pc').forEach(sp=>{if(!sp.firstChild)sp.append(picClone(sp.dataset.k))});
+  /* 50% alert */
+  if(st.alert&&st.alert.t!==lastAlert){lastAlert=st.alert.t;alertT=12}
+  if(st.buyback&&st.buyback.t!==lastBb){lastBb=st.buyback.t;bbT=12}
+  if(bbT>0){bbT-=dt;$('alert').textContent=`${nameOf(st.buyback.u)} has bought back into the game!`;$('alert').style.background='#4a3a10';$('alert').style.borderColor='#ffd77a';show('alert',true)}
+  else if(alertT>0&&st.alert){$('alert').style.background='';$('alert').style.borderColor='';alertT-=dt;$('alert').textContent=`${nameOf(st.alert.uid)}'s name is out there!`;show('alert',true)}else show('alert',false);
+  /* panels */
+  let panel='';
+  if(ph==='lobby')panel=`<h2>Screwvivor</h2><p>${alive().length} castaways on the island so far. Join link is in the Discord.</p>`;
+  if(ph==='prechallenge'||ph==='challenge'||ph==='results'){const c=st.challenge||{},gm=G.gameById(c.id);
+    if(gm){const shr=G.SHARED.has(c.id)&&ph!=='prechallenge'&&csNow.rank;const rows=shr?csNow.rank.map((r,i)=>({u:r.u,s:{p:r.p,done:r.done,fail:r.fail},lab:r.lab,key:-i})):alive().map(u=>{const s=live[u]&&live[u].seed===c.seed?live[u]:null;return{u,s,key:G.rankKey(gm,c.opts,s,c.limit)}}).sort((a,b)=>b.key-a.key);
+      const res=st.results||[];if(ph==='results')rows.sort((a,b)=>res.indexOf(a.u)-res.indexOf(b.u));
+      panel=`<h2>${esc(gm.name)}${ph==='results'?' · results':''}</h2>`+(ph==='prechallenge'?`<p>${esc(gm.rules)}</p>`:'')+
+        `<div class="rk">${rows.map((r,i)=>`<div class="r ${r.s?.fail?'out':''} ${r.s?.done?'done':''}"><b>${i+1}</b><span class="pc" data-k="${players[r.u]?.ch}"></span><span>${esc(nameOf(r.u))}${(c.adv||{})[r.u]?'<span class="tag">Advantage</span>':''}${(c.head||{})[r.u]?'<span class="tag">Head start</span>':''}${(c.screwed||{})[r.u]?'<span class="tag" style="background:#5a1414;color:#ffb0a8">Screwed</span>':''}${ph==='results'&&(st.immune||{})[r.u]?'<span class="tag">Immunity</span>':''}</span><div class="bar"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="lab">${ph==='prechallenge'?'':esc(r.lab||(r.s?G.labelOf(gm,c.opts,r.s):''))}</span></div>`).join('')}</div>`}}
+  if(panel&&(ph==='challenge'||ph==='results')&&((st.challenge||{}).jury||[]).length){const c=st.challenge,gm=G.gameById(c.id);const jr=c.jury.filter(u=>players[u]).map(u=>{const s=live[u]&&live[u].seed===c.seed?live[u]:null;return{u,s,key:G.rankKey(gm,c.opts,s,c.limit)}}).sort((a,b)=>b.key-a.key);
+    panel+=`<p style="margin-top:1.4vh;color:#f0d48a;font:700 2.4vh 'Pixelify Sans'">Jury, playing for favors</p><div class="rk">${jr.map((r,i)=>`<div class="r" style="opacity:.8"><b>${i+1}</b><span class="pc" data-k="${players[r.u]?.ch}"></span><span>${esc(nameOf(r.u))}</span><div class="bar"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%;background:#c07aff"></i></div><span class="lab">${esc(r.s?G.labelOf(gm,c.opts,r.s):'')}</span></div>`).join('')}</div>`}
+  if(ph==='over'&&st.reveal){const R=st.reveal;const nm=u=>esc(nameOf(u));
+    panel=`<h2>${nm(st.winner)} is the Sole Screwvivor!</h2><table class="rev"><tr><th>Day</th><th>Voted out</th><th>Votes</th></tr>${(R.history||[]).filter(h=>h.votes||h.out||h.winner).map(h=>`<tr><td>${h.round}${h.revote?' (revote)':''}</td><td>${h.final?'<b>Final</b>':h.out?nm(h.out):h.rocks?'rocks':'tie'}</td><td>${(h.votes||[]).map(v=>`${nm(v.by)}→${nm(v.to)}${v.void?' (idol)':''}`).join(', ')}${h.rocks?' · rocks: '+nm(h.rocks.loser):''}${h.idols&&h.idols.length?' · idol for '+h.idols.map(x=>nm(x.for)).join(', '):''}</td></tr>`).join('')}</table>
+      <p>Jury gifts: ${(R.gifts||[]).map(x=>`${nm(x.by)} gave ${nm(x.to)} ${x.what==='credit'?'a credit':'a hint'}`).join(', ')||'none'}${st.buyback?` · <b>${nm(st.buyback.u)}</b> bought back in on day ${st.buyback.round}`:''}</p>
+      <p>Screws: ${(R.screws||[]).map(x=>`${nm(x.by)} screwed ${nm(x.v)} (${{late:'late start',fog:'fog',freeze:'frozen job',mute:'muted'}[x.type]}, day ${x.round})`).join(', ')||'none'}</p>
+      <p>Advantages found: ${(R.finds||[]).map(f=>`${nm(f.u)} (${{idol:'idol',steal:'steal a vote',extra:'extra vote'}[f.type]}, day ${f.round})`).join(', ')||'none'}</p>`}
+  /* previously on: the first 15 seconds of a new day */
+  const rc=st.recap;if(ph==='camp'&&rc&&st.round===rc.round+1&&st.campI===0&&st.campStart&&S.now()-st.campStart<15000){
+    const n=esc(nameOf(rc.out));
+    panel=`<div class="recap"><h2>Previously on Screwvivor · Day ${rc.round}</h2>${rc.immune?`<p><b>${esc(nameOf(rc.immune))}</b> won immunity.</p>`:''}${rc.idols&&rc.idols.length?`<p>An idol was played for <b>${rc.idols.map(nameOf).map(esc).join(', ')}</b>.</p>`:''}<div class="big2">${n} was voted out</div><p>${rc.rocks?'After a deadlock, '+n+' drew the wrong rock.':rc.agreed?'The tribe agreed on '+n+' after a deadlock.':`${rc.against} of ${rc.total} votes${rc.revote?' on the revote':''}.`}${rc.juror?' '+n+' joined the jury.':''}</p><p>${alive().length} castaways remain.</p></div>`}
+  setHTML('panel',panel);show('panel',!!panel);
+  document.querySelectorAll('#panel .pc').forEach(sp=>{if(!sp.firstChild)sp.append(picClone(sp.dataset.k))});
+  /* tribal text */
+  let big='',vote='',tally='',qaH='';
+  if(atTribal){const reads=tr.reads||[];
+    if(tr.stage==='talk')big=ph==='final'?'The jury will decide<small>Questions for the finalists</small>':'Tribal Council';
+    if(tr.stage==='talk'&&tr.text&&(tr.qa||[]).length){const qa=tr.qa.slice(-2).reverse(),who=x=>x.by?esc(nameOf(x.by))+' (jury)':'Peff';
+      qaH=qa.map((x,i)=>`<div class="card ${i?'old':''}"><div class="q">${who(x)} asks <b>${esc(nameOf(x.to))}</b>: ${esc(x.q)}</div><div class="a ${x.a==null||x.hid?'wait':''}">${x.hid?'(answer hidden)':x.a!=null?'“'+esc(x.a)+'”':esc(nameOf(x.to))+' is typing…'}</div></div>`).join('');big=''}
+    if(tr.stage==='vote'||tr.stage==='revote'||tr.stage==='jury')big=(tr.stage==='revote'?'Revote':tr.stage==='jury'?'The jury is voting':'Time to vote')+`<small>${tr.nVoted||0} of ${(tr.voters||[]).length} have voted</small>`;
+    if(tr.stage==='idols')big='Any idols?<small>If anybody has a hidden immunity idol, now would be the time to play it</small>';
+    if(tr.stage==='tie')big='It\'s a tie<small>Revote between '+(tr.tie||[]).map(nameOf).map(esc).join(' and ')+'</small>';
+    if(tr.stage==='deadlock')big='Deadlock<small>'+(tr.rocks?'Drawing rocks':'Peff will settle it')+'</small>';
+    if((tr.stage==='read'||tr.stage==='result')&&reads.length){if(reads.length-1!==lastRead){lastRead=reads.length-1;readShowT=4}
+      if(readShowT>0&&tr.stage==='read'){readShowT-=dt;const u=reads[reads.length-1];vote=u==='x'?'Does not count<small>Idol</small>':`<small>Vote ${reads.length}</small>${esc(nameOf(u))}`}
+      const t={};reads.forEach(u=>{if(u!=='x')t[u]=(t[u]||0)+1});tally=Object.keys(t).sort((a,b)=>t[b]-t[a]).map(u=>`<span>${esc(nameOf(u))}: <b>${t[u]}</b></span>`).join('')}
+    else if(tr.stage!=='read')lastRead=-1;
+    if(tr.idolsPlayed&&tr.idolsPlayed.length&&tr.stage==='read')tally+=`<span style="color:#ffd77a">Idol played for ${tr.idolsPlayed.map(nameOf).map(esc).join(', ')}</span>`;
+    if(tr.stage==='result'&&tr.out)big=`${esc(nameOf(tr.out))}<small>${tr.rocks?'Drew the wrong rock':'The tribe has spoken'}${tr.outJury?' · joins the jury':''}</small>`;
+    if(tr.stage==='result'&&tr.winner)big=`${esc(nameOf(tr.winner))}<small>is the Sole Screwvivor!</small>`;
+  }
+  setHTML('qa',qaH);$('qa').style.display=qaH?'flex':'none';
+  setHTML('big',big);show('big',!!big);setHTML('vote',vote);show('vote',!!vote);setHTML('tally',tally);$('tally').style.display=tally?'flex':'none';
+  /* title screen on request */
+  const ttl=(st.view||{}).mode==='title'&&!atTribal;$('title').style.display=ttl?'flex':'none';$('layer').style.display=ttl?'none':'block';
+  if(ttl)setHTML('tl',ph==='lobby'?`Join the island<small>${alive().length} castaways so far · link in the Discord</small>`:ph==='over'?`${esc(nameOf(st.winner))} is the Sole Screwvivor`:`Day ${st.round||1}<small>${alive().length} castaways remain${(st.jury||[]).length?' · '+st.jury.length+' on the jury':''}</small>`);
+  requestAnimationFrame(frame)};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Screwvivor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="sv-style.css?v=1">
+<script src="../config.js"></script>
+<style>
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;padding:6px 10px calc(6px) 10px;padding-top:max(6px,env(safe-area-inset-top));background:var(--deep);border-bottom:2px solid var(--line);font:600 15px "Pixelify Sans",sans-serif;z-index:5}
+.top .ph{color:var(--sand);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .clk{font-variant-numeric:tabular-nums;color:var(--ink)}
+.pill{background:#123f46;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.pill.gold{background:#4a3a10;color:#ffd77a}
+#mapWrap{position:relative;flex:1;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(8,34,38,.82);color:var(--sand);font:700 20px "Pixelify Sans",sans-serif;padding:4px 14px;border-radius:10px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(8,34,38,.94);color:var(--ink);font:600 16px "Pixelify Sans",sans-serif;padding:10px 14px;border-radius:10px;opacity:0;transition:opacity .3s;max-width:88%;text-align:center;pointer-events:none;z-index:6}
+.toast.show{opacity:1}
+.alert{position:absolute;left:8px;right:8px;top:8px;background:#7a1010;border:2px solid #ff6b5b;color:#fff;font:700 18px "Pixelify Sans",sans-serif;padding:8px 12px;border-radius:12px;text-align:center;display:none;z-index:7}
+.workbar{position:absolute;left:50%;top:46px;transform:translateX(-50%);width:min(300px,80%);background:rgba(8,34,38,.9);border-radius:10px;padding:6px 10px;font:600 14px "Pixelify Sans",sans-serif;display:none}
+.workbar .tr{height:9px;background:#123f46;border-radius:5px;margin-top:5px;overflow:hidden}
+.workbar .tr div{height:100%;width:0;background:var(--acc)}
+.joy{position:absolute;left:16px;bottom:16px;width:128px;height:128px;border-radius:50%;background:rgba(8,34,38,.45);border:2px solid rgba(240,212,138,.35);touch-action:none}
+.joy span{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(240,212,138,.75)}
+.acts{position:absolute;right:12px;bottom:14px;display:grid;grid-template-columns:repeat(2,auto);gap:8px}
+.acts button{min-width:84px;min-height:54px;font-size:18px;border-radius:14px;background:rgba(8,34,38,.9)}
+.acts button:disabled{opacity:.35}
+#bWork:not(:disabled){border-color:var(--acc);color:var(--acc)}
+#bTalk:not(:disabled){border-color:#7fe08a;color:#7fe08a}
+.badge{display:inline-block;min-width:20px;height:20px;border-radius:10px;background:#ff6b5b;color:#fff;font:700 13px system-ui;line-height:20px;text-align:center;margin-left:4px;padding:0 5px}
+.sheet{position:fixed;inset:0;background:rgba(4,18,20,.6);display:none;z-index:20}
+.sheet.on{display:flex;align-items:flex-end;justify-content:center}
+.sheet .card{background:var(--bg);border-top:3px solid var(--line);width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:12px 14px max(12px,env(safe-area-inset-bottom))}
+.sheet h2{font:700 22px "Pixelify Sans",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.sheet h2 .x{margin-left:auto;min-width:44px}
+.msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0;min-height:120px}
+.m{max-width:82%;padding:7px 11px;border-radius:14px;background:#123f46;align-self:flex-start;font-size:16px;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:#2f5e2a}
+.m.sys{align-self:center;background:transparent;color:var(--soft);font-size:14px;text-align:center}
+.m b{color:#ffd77a}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+.row input[type=text]{flex:1;font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;overflow:auto;padding:4px 0}
+.pick{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-height:96px;font:600 14px "Pixelify Sans",sans-serif;line-height:1.1}
+.pick canvas{width:56px;height:56px}
+.pick[disabled]{opacity:.3}
+.threads button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin-bottom:6px}
+.threads canvas{width:36px;height:36px}
+label.chk{display:flex;gap:8px;align-items:center;min-height:40px;color:var(--soft);font-size:15px}
+label.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.full{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column;overflow:auto}
+.full.on{display:flex}
+.full .in{max-width:560px;width:100%;margin:0 auto;padding:14px 16px 24px}
+.full h2{font:700 26px "Pixelify Sans",sans-serif;color:var(--sand);margin:6px 0}
+.full p{color:var(--soft);margin:6px 0}
+#chalStage{position:relative;width:min(100%,calc((100vh - 230px) * .643));aspect-ratio:360/560;margin:6px auto 0;border-radius:14px;overflow:hidden;border:3px solid var(--line);background:#0a2a2e;touch-action:none}
+#chalCv{width:100%;height:100%;display:block;touch-action:none}
+#chalMsg{position:absolute;left:0;right:0;top:38%;text-align:center;font:400 64px "Lilita One",sans-serif;color:#fff;text-shadow:0 3px 0 #000;pointer-events:none}
+#chalMsg small{display:block;font:600 16px "Pixelify Sans",sans-serif;text-shadow:none;color:var(--sand)}
+.chalbar{display:flex;justify-content:space-between;font:600 15px "Pixelify Sans",sans-serif;padding:4px 2px}
+#chalCtrl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+#chalCtrl .note{color:var(--soft);font-size:14px;margin:0;text-align:center;width:100%}
+#chalCtrl button.big{min-height:64px;font-size:22px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px}
+.vgrid button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:110px}
+.vgrid canvas{width:60px;height:60px}
+.big{min-height:56px;font-size:20px}
+.join{max-width:520px;margin:0 auto;padding:16px}
+.join img{width:min(100%,320px);display:block;margin:0 auto 10px}
+.field{display:flex;flex-direction:column;gap:4px;margin:10px 0}
+.field input{font:18px system-ui;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 12px}
+.err{color:#ff8a8a;min-height:22px}
+.inv{display:flex;gap:6px;flex-wrap:wrap}
+@media (pointer:fine){.joy{display:none}}
+</style>
+</head>
+<body>
+<div id="joinScr" class="full on"><div class="join">
+  <img src="sv-logo.webp" alt="Screwvivor: Outwit, Outplay, Out Screw">
+  <div id="joinBody"><p>Connecting…</p></div>
+</div></div>
+
+<div id="app" hidden>
+  <div class="top">
+    <span class="ph" id="phase">Camp</span>
+    <span class="clk" id="clock"></span>
+    <span class="pill gold" id="cred" title="Your credits">0 cr</span>
+    <button id="bInbox" style="min-height:38px;padding:2px 10px">Chats<span class="badge" id="unread" hidden>0</span></button>
+  </div>
+  <div id="mapWrap">
+    <canvas id="map" aria-label="The island"></canvas>
+    <div class="banner" id="banner"></div>
+    <div class="alert" id="alert"></div>
+    <div class="workbar" id="workbar"><span id="wtxt"></span><div class="tr"><div id="wfill"></div></div></div>
+    <div class="toast" id="toast"></div>
+    <div class="joy" id="joy"><span id="knob"></span></div>
+    <div class="acts">
+      <button id="bTalk" disabled>Talk</button>
+      <button id="bInv">Bag</button>
+      <button id="bLook">Look</button>
+      <button id="bWork" disabled>Work</button>
+    </div>
+  </div>
+</div>
+
+<div id="conn" style="position:fixed;left:50%;top:max(54px,calc(env(safe-area-inset-top) + 48px));transform:translateX(-50%);background:#7a5a10;border:2px solid #ffd77a;color:#fff;font:700 15px 'Pixelify Sans',sans-serif;padding:6px 14px;border-radius:10px;z-index:30;display:none">Reconnecting…</div>
+<div class="sheet" id="sheet"><div class="card" id="sheetCard"></div></div>
+<div class="full" id="over"><div class="in" id="overIn"></div></div>
+
+<script type="module">
+import * as S from './sv-core.js';
+import {SPR} from './sv-sprites.js';
+import {createIsland} from './sv-world.js';
+import * as G from './sv-games.js';
+import {SH} from './sv-shared.js';
+const {esc,fmt}=S;
+const $=id=>document.getElementById(id);
+
+await S.init('player');
+const ME=S.SV.uid;
+const isl=createIsland(SPR);
+const CHK=Object.keys(isl.CH);
+
+/* ---------- shared data ---------- */
+let players={},st={},priv={},posAll={},joined=false;
+const people={};           // uid -> smoothed drawable
+const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
+const nameOf=u=>players[u]?.name||'Someone';
+const avatarPic=(k,size=56)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=isl.CH[k];const draw=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.clearRect(0,0,c.width,c.height);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};if(ch){if(ch.img.complete)draw();else ch.img.addEventListener('load',draw)}return c};
+
+/* sound + vibration (vibration works on Android; iPhones get the sound only) */
+const buzz=(pat,snd)=>{try{if(navigator.vibrate)navigator.vibrate(pat)}catch(e){}try{snd&&snd()}catch(e){}};
+let wasConn=true;S.onConnected(c=>{$('conn').style.display=!c&&joined?'block':'none';if(c&&players[ME])S.onDisconnectSet('pos/'+ME+'/off',1);if(c&&!wasConn&&players[ME])sendPos(true);wasConn=c});
+let toastT=0;const toast=(m,ms=2800)=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms)};
+
+/* ---------- join ---------- */
+const qp=new URLSearchParams(location.search);
+const renderJoin=()=>{
+  if(joined)return;
+  const taken=new Set(Object.values(players).map(p=>p.ch));
+  const jb=$('joinBody');
+  if(st.phase&&st.phase!=='lobby'&&!players[ME]){jb.innerHTML=`<p>The game has already started. Watch along on stream!</p>`;return}
+  if(jb.dataset.built==='1'){[...jb.querySelectorAll('.pick')].forEach(b=>{b.disabled=taken.has(b.dataset.k)&&b.dataset.k!==sel});return}
+  jb.dataset.built='1';
+  jb.innerHTML=`<div class="field"><label for="jName">Your name</label><input id="jName" maxlength="20" autocomplete="nickname" placeholder="Your YouTube name"></div>
+  <div class="field" id="passF"><label for="jPass">Join code</label><input id="jPass" autocomplete="off" placeholder="From Discord"></div>
+  <p style="margin:6px 0 2px">Pick your avatar</p><div class="grid" id="picks"></div>
+  <p class="err" id="jErr"></p><button class="big" id="jGo" style="width:100%">Join the island</button>`;
+  if(qp.get('k')){$('jPass').value=qp.get('k');$('passF').hidden=true}
+  CHK.forEach(k=>{if(k==='survivorhost')return;const b=document.createElement('button');b.className='pick';b.dataset.k=k;b.append(avatarPic(k));b.append(isl.CH[k].name);b.onclick=()=>{sel=k;[...$('picks').children].forEach(x=>x.setAttribute('aria-pressed',x===b))};$('picks').append(b)});
+  renderJoin();
+  $('jGo').onclick=async()=>{const name=$('jName').value.trim(),pass=$('jPass').value.trim();
+    if(!name){$('jErr').textContent='Type your name.';return}if(!sel){$('jErr').textContent='Pick an avatar.';return}
+    if(Object.values(players).some(p=>p.ch===sel)){$('jErr').textContent='Someone just took that avatar. Pick another.';return}
+    $('jGo').disabled=true;$('jErr').textContent='';
+    try{await S.set('joinkeys/'+ME,pass);await S.set('players/'+ME,{name,ch:sel,status:'alive',joinedAt:S.TS()});}
+    catch(e){$('jErr').textContent='That join code did not work.';$('jGo').disabled=false;return}
+    const i=Object.keys(players).length;const [x,y]=isl.campSpot(i);myP.x=x;myP.y=y;sendPos(true)};
+};
+let sel=null;
+
+/* ---------- me + movement ---------- */
+const myP={x:isl.zones[4].cx,y:isl.zones[4].cy,face:-1,walk:0,moving:false,work:null,look:0};
+let posT=0,lastSent='';
+const sendPos=force=>{if(!players[ME])return;const n=performance.now();const o={x:Math.round(myP.x),y:Math.round(myP.y),f:myP.face,m:myP.moving?1:0,w:myP.work||'',t:S.TS()};
+  const key=o.x+','+o.y+','+o.f+','+o.m+','+o.w;if(!force&&(key===lastSent||n-posT<160))return;posT=n;lastSent=key;S.set('pos/'+ME,o)};
+const keys={};
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea,select'))return;if(chal)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=1;if(k==='e')doWork();if(k===' ')doLook();if(k==='t')openTalk()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+const joy={x:0,y:0,id:null};
+{const j=$('joy'),kn=$('knob');
+ const mv=e=>{const r=j.getBoundingClientRect();let dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;const l=Math.hypot(dx,dy),m=r.width/2-10;if(l>m){dx*=m/l;dy*=m/l}joy.x=dx/m;joy.y=dy/m;kn.style.transform=`translate(${dx}px,${dy}px)`};
+ j.addEventListener('pointerdown',e=>{joy.id=e.pointerId;j.setPointerCapture(e.pointerId);mv(e)});
+ j.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)mv(e)});
+ const up=()=>{joy.id=null;joy.x=joy.y=0;kn.style.transform=''};j.addEventListener('pointerup',up);j.addEventListener('pointercancel',up);}
+const canRoam=()=>players[ME]?.status==='alive'&&(st.phase==='lobby'||st.phase==='camp');
+
+/* ---------- work + look ---------- */
+const doWork=()=>{if(!canRoam()||st.phase!=='camp'){if(st.phase==='lobby')toast('Camp jobs open when the game starts.');return}
+  if(myP.work){myP.work=null;sendPos(true);toast('Stopped working');return}
+  const s=isl.nearStation(myP.x,myP.y);if(!s)return;myP.work=s.id;sendPos(true);toast('Working at '+s.label.toLowerCase()+'. No one can talk to you while you work.')};
+$('bWork').onclick=doWork;
+let lookSent=0;
+const doLook=()=>{if(!canRoam()||myP.look>0)return;if(st.phase!=='camp'){toast('Searching opens when the game starts.');return}if(myP.work){myP.work=null;sendPos(true)}myP.look=1.4;lookSent=0};
+$('bLook').onclick=doLook;
+
+/* ---------- talking ---------- */
+const NEAR=70;
+const nearby=()=>alive().filter(u=>u!==ME&&people[u]&&Math.hypot(people[u].x-myP.x,people[u].y-myP.y)<NEAR);
+const dms={},seen=JSON.parse(sessionStorage.getItem('sv-seen-'+ME)||'{}'),dmSubs={};
+const subDM=u=>{if(dmSubs[u]||u===ME)return;const pk=S.pairKey(ME,u);dmSubs[u]=1;S.on('dm/'+pk,v=>{dms[u]=Object.entries(v||{}).map(([k,m])=>Object.assign({k},m)).sort((a,b)=>(a.t||0)-(b.t||0));updUnread();if(sheetMode==='chat'&&chatWith===u)renderChat();
+  const lastM=dms[u][dms[u].length-1];if(lastM&&lastM.f!==ME&&!(sheetMode==='chat'&&chatWith===u)&&(lastM.t||0)>(seen[u]||0)&&Date.now()-(lastM.t||0)<15000){toast(nameOf(u)+': '+(lastM.k==='ask'?'asked who you are voting for':lastM.k==='msg'?lastM.x:'told you a name'));buzz(40,G.SFX.tap)}})};
+const unreadOf=u=>(dms[u]||[]).filter(m=>m.f!==ME&&(m.t||0)>(seen[u]||0)).length;
+const updUnread=()=>{const n=Object.keys(dms).reduce((a,u)=>a+unreadOf(u),0);$('unread').hidden=!n;$('unread').textContent=n};
+let sheetMode=null,chatWith=null;
+const sheet=$('sheet'),card=$('sheetCard');
+const closeSheet=()=>{sheet.classList.remove('on');sheetMode=null;chatWith=null};
+sheet.addEventListener('pointerdown',e=>{if(e.target===sheet)closeSheet()});
+const working=u=>(posAll[u]&&posAll[u].w)||'';
+const openTalk=()=>{const n=nearby();if(!n.length){toast('Walk up to someone to talk.');return}if(n.length===1)return openChat(n[0]);
+  sheetMode='pick';card.innerHTML=`<h2>Talk to<button class="x" aria-label="Close">✕</button></h2><div class="threads" id="th"></div>`;card.querySelector('.x').onclick=closeSheet;
+  n.forEach(u=>{const b=document.createElement('button');b.append(avatarPic(players[u].ch,18));b.append(nameOf(u)+(working(u)?' (working)':''));b.disabled=!!working(u);b.onclick=()=>openChat(u);$('th').append(b)});sheet.classList.add('on')};
+$('bTalk').onclick=openTalk;
+$('bInbox').onclick=()=>{sheetMode='inbox';card.innerHTML=`<h2>Chats<button class="x" aria-label="Close">✕</button></h2><div class="threads" id="th" style="overflow:auto"></div>`;card.querySelector('.x').onclick=closeSheet;
+  const us=Object.keys(dms).filter(u=>dms[u].length).sort((a,b)=>(dms[b].at(-1).t||0)-(dms[a].at(-1).t||0));
+  if(!us.length)$('th').innerHTML='<p style="color:var(--soft)">No chats yet. Walk up to someone and press Talk.</p>';
+  us.forEach(u=>{const b=document.createElement('button');b.append(avatarPic(players[u]?.ch,18));const n=unreadOf(u);b.append(nameOf(u));if(n){const s=document.createElement('span');s.className='badge';s.textContent=n;b.append(s)}b.onclick=()=>openChat(u);$('th').append(b)});sheet.classList.add('on')};
+const nameSelect=(id,excl)=>`<select id="${id}" style="font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:4px 8px;flex:1">${alive().filter(u=>u!==excl).map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select>`;
+const openChat=u=>{chatWith=u;sheetMode='chat';sheet.classList.add('on');renderChat(true)};
+const renderChat=first=>{const u=chatWith;if(!u)return;const ms=dms[u]||[];seen[u]=Math.max(seen[u]||0,...ms.map(m=>m.t||0),0);sessionStorage.setItem('sv-seen-'+ME,JSON.stringify(seen));updUnread();
+  const near=nearby().includes(u),busy=!!working(u)||!!myP.work,cost=st.hideCost||1,cr=(st.credits||{})[ME]||0;
+  const muteLeft=priv.cscrew&&priv.cscrew.type==='mute'?(priv.cscrew.until-S.now())/1000:0;
+  const keepInput=first?'':($('cTxt')?.value||'');
+  const pendingAsk=[...ms].reverse().find(m=>m.k==='ask'&&m.f===u&&!ms.some(a=>a.k==='ans'&&a.f===ME&&a.re===m.k2));
+  card.innerHTML=`<h2>${esc(nameOf(u))}<button class="x" aria-label="Close">✕</button></h2>
+   <div class="msgs" id="msgs">${ms.map(m=>{const mine=m.f===ME;
+     if(m.k==='ask')return `<div class="m ${mine?'me':''}">${mine?'You asked':'They asked'}: <b>who are you voting for?</b></div>`;
+     if(m.k==='tell'||m.k==='ans')return `<div class="m ${mine?'me':''}">${m.k==='ans'?'Answer':'Says they are voting for'}: <b>${esc(nameOf(m.n))}</b>${mine&&m.h?' <span style="color:var(--soft)">(kept out of the count)</span>':''}</div>`;
+     return `<div class="m ${mine?'me':''}">${esc(m.x)}</div>`}).join('')||'<div class="m sys">Say something. Nobody else can see this chat.</div>'}</div>
+   ${pendingAsk&&!(muteLeft>0)?`<div style="border:2px solid var(--acc);border-radius:12px;padding:8px;margin-top:6px"><b>${esc(nameOf(u))}</b> asked who you are voting for. You can lie.
+     <div class="row">${nameSelect('ansN',ME)}<button id="ansGo">Answer</button></div>
+     <label class="chk"><input type="checkbox" id="ansH" ${cr<cost?'disabled':''}> Keep it out of the 50% count (${cost} credit${cost>1?'s':''})</label></div>`:''}
+   ${muteLeft>0?`<p class="m sys" style="color:#ff8a8a">You've been screwed: you can't send chats for ${fmt(muteLeft)}.</p>`:near&&!busy?`<div class="row"><input type="text" id="cTxt" maxlength="200" placeholder="Message" autocomplete="off"><button id="cSend">Send</button></div>
+     <div class="row"><button id="cAsk" style="flex:1">Ask who they're voting for</button></div>
+     <div class="row">${nameSelect('tellN',ME)}<button id="tellGo">Tell them</button></div>
+     <label class="chk"><input type="checkbox" id="tellH" ${cr<cost?'disabled':''}> Keep it out of the 50% count (${cost} credit${cost>1?'s':''})</label>`
+     :`<p class="m sys">${busy?(myP.work?'You are working. Stop working to talk.':'They are working right now.'):'Walk up to them to keep talking.'}</p>`}`;
+  card.querySelector('.x').onclick=closeSheet;
+  const box=$('msgs');box.scrollTop=box.scrollHeight;
+  const pk='dm/'+S.pairKey(ME,u);
+  const post=m=>S.push(pk,Object.assign({f:ME,t:S.TS()},m)).catch(()=>toast('Could not send.'));
+  if($('cTxt')){$('cTxt').value=keepInput;const go=()=>{const x=$('cTxt').value.trim();if(!x)return;$('cTxt').value='';post({k:'msg',x})};$('cSend').onclick=go;$('cTxt').onkeydown=e=>{if(e.key==='Enter')go()};if(!first||matchMedia('(pointer:fine)').matches)$('cTxt').focus();
+    $('cAsk').onclick=()=>post({k:'ask',k2:Math.random().toString(36).slice(2,8)});
+    $('tellGo').onclick=()=>{const h=$('tellH').checked;post({k:'tell',n:$('tellN').value,h:h?1:0});if(h)toast('Kept out of the count.')}}
+  if(pendingAsk)$('ansGo').onclick=()=>{const h=$('ansH').checked;post({k:'ans',n:$('ansN').value,h:h?1:0,re:pendingAsk.k2})};
+};
+
+/* ---------- bag ---------- */
+const HOWTO=`<h2>How to play<button class="x" aria-label="Close">✕</button></h2><div style="overflow:auto">
+<p><b>Walk</b> with the joystick (or WASD on a computer). The island has nine areas; walk through the gaps in the trees.</p>
+<p><b>Work</b> at a camp job for more than half of camp to earn a credit. Nobody can talk to you while you work.</p>
+<p><b>Talk</b> when you're next to someone: chat, ask who they're voting for, or tell them a name. Lying is allowed. When half the tribe says the same name, everyone is alerted. Pay a credit to keep your name out of the count.</p>
+<p><b>Look</b> anywhere to search for a hidden idol, Steal a Vote or Extra Vote. Only you see your <b>Bag</b>.</p>
+<p><b>Challenges</b> are on your phone. The winner gets immunity. You can buy that challenge's advantage with credits.</p>
+<p><b>Tribal council</b>: vote on your phone. Ties go to a revote, then rocks. At the end the jury picks the Sole Screwvivor.</p>
+</div><button class="big" id="howOk" style="width:100%;margin-top:8px">Got it</button>`;
+const showHow=()=>{sheetMode='how';card.innerHTML=HOWTO;card.querySelector('.x').onclick=closeSheet;$('howOk').onclick=closeSheet;sheet.classList.add('on')};
+const ADV={idol:'Hidden Immunity Idol',steal:'Steal a Vote',extra:'Extra Vote'};
+const ADVD={idol:'Play it at tribal council after the votes are cast. Any votes against the person you play it for do not count.',steal:'Play it at the start of a vote. Pick a player: they lose their vote and you cast it.',extra:'Play it at the start of a vote. You cast two votes.'};
+$('bInv').onclick=()=>{sheetMode='bag';const inv=priv.inv||{};const ks=Object.keys(ADV).filter(k=>inv[k]);
+  card.innerHTML=`<h2>Your bag<button class="x" aria-label="Close">✕</button></h2>
+  <p>Credits: <b>${(st.credits||{})[ME]||0}</b> of ${st.cap||5}. Everyone can see how many credits each player has.</p>
+  ${ks.length?ks.map(k=>`<div style="border:2px solid #ffd77a;border-radius:12px;padding:8px 10px;margin:6px 0"><b style="color:#ffd77a">${ADV[k]}${inv[k]>1?' ×'+inv[k]:''}</b><br><span style="color:var(--soft)">${ADVD[k]}</span></div>`).join(''):'<p style="color:var(--soft)">Nothing hidden in here yet. Walk around and press Look to search.</p>'}
+  ${(priv.hints||[]).length?`<div style="border:2px solid #7fe08a;border-radius:12px;padding:8px 10px;margin:6px 0"><b style="color:#7fe08a">Jury hints</b>${priv.hints.slice().reverse().map(h=>`<br>Day ${h.round}: ${h.from?esc(nameOf(h.from)):'A juror'} says the ${ADV[h.type]} is in <b>${esc(h.zone)}</b>`).join('')}<br><span style="color:var(--soft);font-size:14px">Items move once they're played, so a hint can go stale.</span></div>`:''}
+  <p style="color:var(--soft);font-size:14px">Only you can see your bag.</p>
+  ${players[ME]?.status==='alive'?(()=>{const cc=st.campScrewCost||2,len=st.campScrewLen||60,cr=(st.credits||{})[ME]||0,ok=st.phase==='camp'&&cr>=cc;return `<div style="border:2px solid #ff6b5b;border-radius:12px;padding:8px 10px;margin:6px 0"><b style="color:#ff8a8a">Screw someone</b> (${cc} credit${cc>1?'s':''}, lasts ${Math.round(len)} seconds). They won't know it was you until the end of the game.
+    <div class="row">${nameSelect('cscV',ME)}</div><div class="row"><button data-cs="freeze" ${ok?'':'disabled'}>Freeze their job</button><button data-cs="mute" ${ok?'':'disabled'}>Mute their chats</button></div>${st.phase!=='camp'?'<p style="color:var(--soft);font-size:14px">Only during camp.</p>':''}</div>`})():''}
+  <button id="howBtn" style="width:100%">How to play</button>`;card.querySelector('.x').onclick=closeSheet;$('howBtn').onclick=showHow;
+  card.querySelectorAll('[data-cs]').forEach(b=>b.onclick=()=>{const v=$('cscV').value;inp({k:'cscrew',v,type:b.dataset.cs});card.querySelectorAll('[data-cs]').forEach(x=>x.disabled=true);toast('You screwed '+nameOf(v)+'. If someone already got them this camp, nothing happens and you keep your credits.',4000);buzz(60,G.SFX.tap)});
+  sheet.classList.add('on')};
+
+/* ---------- full-screen phases (challenge, tribal, out, game over) ---------- */
+let chal=null,chalKey='';
+const over=$('over'),overIn=$('overIn');
+const showOver=on=>over.classList.toggle('on',on);
+const voteBtns=(id,cands,onPick,picked)=>{const box=document.createElement('div');box.className='vgrid';box.id=id;cands.forEach(u=>{const b=document.createElement('button');b.append(avatarPic(players[u]?.ch,30));b.append(nameOf(u));if(picked===u)b.setAttribute('aria-pressed','true');b.onclick=()=>onPick(u);box.append(b)});return box};
+const inp=o=>S.push('inputs/'+ME,Object.assign({t:S.TS(),r:st.round||0},o));
+let lastOverKey='',qaDraft='',jqDraft='',lastAskBuzz=null;
+const renderOver=()=>{
+  const ph=st.phase,me=players[ME],tr=st.tribal||{},inv=priv.inv||{};
+  if(!me){showOver(false);return}
+  if(ph==='prechallenge'||ph==='challenge'){renderChal();return}
+  stopChal();
+  if(ph==='tribal'||ph==='final'){
+    const key=JSON.stringify([ph,tr.stage,tr.voters,tr.cands,(priv.vote||{}),tr.reads?.length,tr.out,inv,tr.idolOpen,priv.stolen,tr.tie,tr.final,tr.text&&tr.stage==='talk'?(tr.qa||[]).map(x=>[x.a,x.hid,x.q]):0,me.status]);
+    if($('qaTxt'))qaDraft=$('qaTxt').value;if($('jqTxt'))jqDraft=$('jqTxt').value;
+    if(key===lastOverKey)return;lastOverKey=key;showOver(true);
+    const amVoter=(tr.voters||[]).includes(ME),myVotes=(priv.vote&&priv.vote.r===st.round&&priv.vote.s===tr.seq)?priv.vote.to||[]:[];
+    let h=`<h2>${ph==='final'?'Final Tribal Council':'Tribal Council'}</h2>`;
+    overIn.innerHTML=h;
+    const stage=tr.stage;
+    const say=t=>{const p=document.createElement('p');p.innerHTML=t;overIn.append(p)};
+    if(stage==='talk'&&!tr.text)say(ph==='final'?'The jury is questioning the finalists. Listen to Peff.':'Peff is talking to the tribe. Voting opens soon.');
+    if(stage==='talk'&&tr.text){
+      say(ph==='final'?'The jury is questioning the finalists. Everyone sees the questions and answers.':'Peff is asking questions. Everyone sees the answers, on stream too.');
+      const qa=tr.qa||[],lim=(st.answerLen||30)*1000,mine=qa.map((x,i)=>[x,i]).filter(([x])=>x.to===ME&&x.a==null&&!x.hid&&S.now()-x.t<lim+2000).pop();
+      if(mine){const [x,i]=mine,d=document.createElement('div');d.style.cssText='border:2px solid #ffd77a;border-radius:12px;padding:10px;margin:8px 0';
+        d.innerHTML=`<b style="color:#ffd77a">${x.by?esc(nameOf(x.by))+' (jury)':'Peff'} asks you:</b><p style="font-size:19px;color:var(--ink)">${esc(x.q)}</p><textarea id="qaTxt" maxlength="200" rows="3" style="width:100%;font:16px system-ui;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:8px"></textarea><div class="row"><button class="big" id="qaGo" style="flex:1">Answer</button></div><p style="color:var(--soft);font-size:14px">Everyone will see your answer.</p>`;
+        overIn.append(d);$('qaTxt').value=qaDraft;$('qaGo').onclick=()=>{const a=$('qaTxt').value.trim();if(!a)return;inp({k:'tans',i,a});qaDraft='';$('qaGo').disabled=true};if(lastAskBuzz!==x.t){lastAskBuzz=x.t;buzz(120,()=>G.tone(700,.1,'triangle',.05,1.2))}}
+      if(ph==='final'&&me.status==='jury'){const myQs=qa.filter(x=>x.by===ME).length,d=document.createElement('div');d.style.cssText='border:2px solid #c07aff;border-radius:12px;padding:10px;margin:8px 0';
+        d.innerHTML=myQs>=2?'<b style="color:#c07aff">You have asked your 2 questions.</b>':`<b style="color:#c07aff">Ask a finalist</b> (${2-myQs} left)<div class="row"><select id="jqTo" style="font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:4px 8px;flex:1">${(tr.finalists||[]).map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select></div><div class="row"><input type="text" id="jqTxt" maxlength="160" placeholder="Your question" style="flex:1;font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 10px"><button id="jqGo">Ask</button></div>`;
+        overIn.append(d);if($('jqTxt')){$('jqTxt').value=jqDraft;$('jqGo').onclick=()=>{const q=$('jqTxt').value.trim();if(!q)return;inp({k:'jq',to:$('jqTo').value,q});jqDraft='';$('jqGo').disabled=true}}}
+      const feed=document.createElement('div');feed.innerHTML=qa.slice().reverse().map(x=>`<div class="m" style="max-width:100%;margin:6px 0"><span style="color:var(--soft)">${x.by?esc(nameOf(x.by))+' (jury)':'Peff'} → ${esc(nameOf(x.to))}:</span> ${esc(x.q)}<br>${x.hid?'<i style="color:var(--soft)">answer hidden by the host</i>':x.a!=null?`<b>${esc(x.a)}</b>`:'<i style="color:var(--soft)">waiting for an answer…</i>'}</div>`).join('');overIn.append(feed)}
+    if(stage==='vote'||stage==='revote'||stage==='jury'){
+      if(stage==='revote')say('<b>Revote.</b> The tied players do not vote. Everyone else votes for one of the tied players.');
+      if(priv.stolen&&priv.stolen.s===tr.seq){say('<b style="color:#ff6b5b">Your vote was stolen.</b> You cannot vote this time.')}
+      else if(amVoter){
+        const max=1+(priv.extraVotes&&priv.extraVotes.s===tr.seq?priv.extraVotes.n:0);
+        say(stage==='jury'?'<b>You are on the jury.</b> Vote for the player you want to win Screwvivor.':`Vote someone out. ${max>1?`You have <b>${max}</b> votes.`:''} Nobody sees your vote until it is read.`);
+        if(myVotes.length<max){overIn.append(voteBtns('vg',(tr.cands||[]).filter(u=>u!==ME||stage==='jury'),u=>{inp({k:stage==='jury'?'jvote':'vote',to:u,s:tr.seq});overIn.querySelectorAll('#vg button').forEach(b=>b.disabled=true);toast('Vote cast for '+nameOf(u))}))}
+        if(myVotes.length)say('You voted for: <b>'+myVotes.map(nameOf).map(esc).join(', ')+'</b>');
+        if(stage==='vote'&&!myVotes.length&&(inv.extra||inv.steal)){
+          const d=document.createElement('div');d.style.cssText='border:2px solid #ffd77a;border-radius:12px;padding:8px;margin-top:10px';
+          d.innerHTML=`<b style="color:#ffd77a">Play an advantage before you vote</b>`;
+          if(inv.extra){const b=document.createElement('button');b.textContent='Play Extra Vote';b.style.margin='6px 6px 0 0';b.onclick=()=>{inp({k:'extra',s:tr.seq});b.disabled=true};d.append(b)}
+          if(inv.steal){const row=document.createElement('div');row.className='row';row.innerHTML=nameSelect('stealN',ME)+'<button id="stealGo">Steal their vote</button>';d.append(row);setTimeout(()=>{$('stealGo').onclick=()=>{inp({k:'steal',from:$('stealN').value,s:tr.seq});$('stealGo').disabled=true}})}
+          overIn.append(d)}
+      } else say(stage==='jury'?'The jury is voting for a winner.':'The tribe is voting.');
+    }
+    if(stage==='idols'){say('<b>If anybody has a hidden immunity idol and wants to play it, now would be the time.</b>');
+      if(inv.idol){overIn.append(voteBtns('ig',(tr.allAlive||alive()),u=>{inp({k:'idol',for:u,s:tr.seq});overIn.querySelectorAll('#ig button').forEach(b=>b.disabled=true);toast('Idol played for '+nameOf(u))}));say('Tap a player to play your idol for them, including yourself. Or do nothing to keep it.')}}
+    if(stage==='read'||stage==='result'){say('Peff is reading the votes.');const r=tr.reads||[];if(r.length){const ul=document.createElement('div');ul.innerHTML=r.map((u,i)=>`<div class="m ${u==='x'?'sys':''}">Vote ${i+1}: <b>${u==='x'?'does not count':esc(nameOf(u))}</b></div>`).join('');overIn.append(ul)}}
+    if(stage==='deadlock')say('<b>Deadlock.</b> The tied players are safe from this. Peff will settle it'+(tr.rocks?' with rocks.':'.'));
+    if(stage==='result'&&tr.out){say(tr.out===ME?'<b style="color:#ff6b5b;font-size:22px">The tribe has spoken. You have been voted out.</b>'+(tr.outJury?' You are on the jury and will vote for the winner.':''):`<b>${esc(nameOf(tr.out))}</b> has been voted out.`)}
+    if(ph==='final'&&stage==='result'&&tr.winner)say(`<b style="font-size:24px;color:#ffd77a">${esc(nameOf(tr.winner))} is the Sole Screwvivor!</b>`);
+    return}
+  if(ph==='over'){const key='over'+JSON.stringify(st.winner);if(key===lastOverKey)return;lastOverKey=key;showOver(true);overIn.innerHTML=`<h2>Game over</h2><p style="font-size:22px"><b style="color:#ffd77a">${esc(nameOf(st.winner))}</b> is the Sole Screwvivor!</p><p>Watch the stream for the full reveal of votes and advantages.</p>`;return}
+  if(me.status==='jury'&&ph!=='lobby'){const fv=(st.favors||{})[ME]||0,key='jury'+ph+fv+alive().join()+JSON.stringify(st.credits||{})+JSON.stringify(st.buyback||null)+st.buybackClose+st.buybackCost;if(key===lastOverKey)return;lastOverKey=key;showOver(true);
+    const gc=st.giftCreditCost||1,hc=st.hintCost||2,camp=ph==='camp';
+    overIn.innerHTML=`<h2>You're on the jury</h2><p>You'll vote for the winner at the final tribal council. Until then, play the challenges: the best juror earns favors to give to players still in the game.</p>
+     <p style="font-size:20px">Your favors: <b style="color:#ffd77a">${fv}</b></p>
+     <div style="border:2px solid #ffd77a;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ffd77a">Give a gift</b> ${camp?'':'<span style="color:var(--soft)">(during camp only)</span>'}<br>Nobody but the player hears about it until the game ends.
+      <div class="row">${nameSelect('jgTo',ME)}</div>
+      <label class="chk"><input type="checkbox" id="jgAnon"> Send it anonymously (they won't know it was you)</label>
+      <div class="row"><button id="jgCr" ${camp&&fv>=gc?'':'disabled'}>Give 1 credit (${gc} favor${gc>1?'s':''})</button></div>
+      <div class="row"><select id="jgType" style="font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:4px 8px;flex:1"><option value="idol">Hidden Immunity Idol</option><option value="steal">Steal a Vote</option><option value="extra">Extra Vote</option></select></div><div class="row"><button id="jgHint" ${camp&&fv>=hc?'':'disabled'}>Whisper where it is (${hc} favors)</button></div>
+      <p style="color:var(--soft);font-size:14px">A hint goes straight to their phone: it names which of the 9 areas the item is hidden in. You won't see where it is. If someone already holds it, nothing happens and you keep your favors.</p></div>
+     ${st.buybackCost?`<div style="border:2px solid #ff8a2a;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ff8a2a">Buy back in</b> (${st.buybackCost} favors)<br>${st.buyback?`${esc(nameOf(st.buyback.u))} already used the game's only buyback.`:alive().length<=(st.buybackClose||0)?`Buybacks are closed: only ${alive().length} players are left.`:`Buybacks close when ${st.buybackClose||0} players are left. Come back into the game with 0 credits and an empty bag. Only one person can do this all game, so whoever gets there first takes it.<div class="row"><button id="jgBack" ${camp&&fv>=st.buybackCost?'':'disabled'}>Buy back into the game</button></div>`}</div>`:''}`;
+    if($('jgBack'))$('jgBack').onclick=()=>{if(confirm('Spend '+st.buybackCost+' favors to come back into the game? You will leave the jury.')){inp({k:'buyback'});$('jgBack').disabled=true}};
+    if($('jgCr'))$('jgCr').onclick=()=>{const to=$('jgTo').value;inp({k:'jgift',to,what:'credit',anon:$('jgAnon').checked});toast('You gave '+nameOf(to)+' a credit'+($('jgAnon').checked?' anonymously':'')+' (unless they were already at the limit).');buzz(50,G.SFX.tap)};
+    if($('jgHint'))$('jgHint').onclick=()=>{const to=$('jgTo').value;inp({k:'jgift',to,what:'hint',type:$('jgType').value,anon:$('jgAnon').checked});toast('Your hint went to '+nameOf(to)+(($('jgAnon').checked)?' anonymously.':'.'));buzz(50,G.SFX.tap)};
+    return}
+  if(me.status!=='alive'&&ph!=='lobby'){const key='out'+me.status+ph;if(key===lastOverKey)return;lastOverKey=key;showOver(true);overIn.innerHTML=`<h2>You're out</h2><p>Thanks for playing! Keep watching the stream.</p>`;return}
+  lastOverKey='';showOver(false);
+};
+const stopChal=()=>{if(chal){chal.stop();chal=null}chalKey=''};
+const renderChal=()=>{
+  const c=st.challenge||{},gm=G.gameById(c.id),me=players[ME];if(!gm)return;
+  showOver(true);
+  const inGame=me.status==='alive',juryPlay=(c.jury||[]).includes(ME)&&me.status==='jury',playing=inGame||juryPlay;
+  const key=c.seed+':'+st.phase+':'+playing;
+  const bought=(c.adv||{})[ME];
+  if(st.phase==='prechallenge'){
+    const cr=(st.credits||{})[ME]||0,sell=c.sell||{},boughtHead=(c.head||{})[ME];
+    const k2=key+bought+boughtHead+cr+JSON.stringify(c.screwed||{});if(chalKey===k2)return;chalKey=k2;
+    const offer=(what,title,desc,cost,have)=>`<div style="border:2px solid #ffd77a;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ffd77a">${title}:</b> ${esc(desc)}<br>${have?'<b>You bought it.</b>':`<button data-buy="${what}" ${cr<cost?'disabled':''} style="margin-top:8px">Buy it for ${cost} credit${cost>1?'s':''}</button>`}</div>`;
+    overIn.innerHTML=`<h2>Challenge: ${esc(gm.name)}</h2><p>${esc(gm.rules)}</p>
+     ${inGame&&sell.own?offer('own','Advantage',gm.settings.find(s=>s.id==='adv').label.replace(/^Advantage:\s*/,''),st.advCost||2,bought):''}
+     ${inGame&&sell.head?offer('head','Head start','You start 3 seconds before everyone else.',st.headCost||1,boughtHead):''}
+     ${inGame&&(sell.late||sell.fog)?(()=>{const sc=st.screwCost||2,open=alive().filter(u=>u!==ME&&!(c.screwed||{})[u]);return `<div style="border:2px solid #ff6b5b;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ff8a8a">Screw someone</b> (${sc} credit${sc>1?'s':''}). They won't know it was you until the end of the game. Each player can only be screwed once per challenge.
+       ${open.length?`<div class="row"><select id="scrV" style="font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:4px 8px;flex:1">${open.map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select></div>
+       <div class="row">${sell.late?`<button data-screw="late" ${cr<sc?'disabled':''}>Late start (3 seconds)</button>`:''}${sell.fog?`<button data-screw="fog" ${cr<sc?'disabled':''}>Fog their screen (10 seconds)</button>`:''}</div>`:'<p>Everyone has already been screwed.</p>'}</div>`})():''}
+     ${juryPlay?`<p style="border:2px solid #ffd77a;border-radius:12px;padding:10px"><b style="color:#ffd77a">You're playing for the jury.</b> You can't win immunity, but the best juror earns ${st.favors!=null?'favors':'favors'} to give to players still in the game.</p>`:''}
+     <p>Starting soon. Get ready!</p>`;
+    overIn.querySelectorAll('[data-screw]').forEach(b=>b.onclick=()=>{const v=$('scrV').value;inp({k:'screw',seed:c.seed,v,type:b.dataset.screw});overIn.querySelectorAll('[data-screw]').forEach(x=>x.disabled=true);toast('You screwed '+nameOf(v)+'. Nobody knows it was you.');buzz(60,G.SFX.tap)});
+    overIn.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{inp({k:'buy',seed:c.seed,what:b.dataset.buy});b.disabled=true});
+    return}
+  if(chalKey===key)return;chalKey=key;
+  if(!playing){overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>The challenge is on. Watch the stream!</p>`;return}
+  const scr=priv.screwed&&priv.screwed.seed===c.seed?priv.screwed.type:null;
+  overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Pixelify Sans',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span id="chalClk"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
+  G.unlock();
+  if(chal)chal.stop();
+  const t0=performance.now()+(c.startAt-S.now());
+  const shared=SH[c.id];let pubT=0,pubLast='';
+  const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,
+    send:m=>inp(Object.assign({k:'cg',seed:c.seed},m)),
+    pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
+  chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,
+    onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
+};
+addEventListener('pointerdown',G.unlock,{once:true});
+
+/* ---------- subscriptions ---------- */
+S.on('players',v=>{players=v||{};Object.keys(players).forEach(subDM);
+  if(players[ME]&&!joined){joined=true;$('joinScr').classList.remove('on');$('app').hidden=false;S.onDisconnectSet('pos/'+ME+'/off',1);try{if(!localStorage.getItem('sv-how-'+ME)){localStorage.setItem('sv-how-'+ME,'1');setTimeout(showHow,600)}}catch(e){setTimeout(showHow,600)}const i=Object.keys(players).indexOf(ME);if(!posAll[ME]){const [x,y]=isl.campSpot(Math.max(0,i));myP.x=x;myP.y=y}sendPos(true)}
+  renderJoin();renderOver()});
+S.on('state',v=>{const prevBb=st.buyback?.t,prevCr=(st.credits||{})[ME],prevA=st.alert?.t,prevPh=st.phase,prevStage=st.tribal?.stage,prevOut=st.tribal?.out,wasImm=(st.immune||{})[ME];st=v||{};
+  if(st.buyback&&st.buyback.t!==prevBb){toast(st.buyback.u===ME?"You're back in the game!":`${nameOf(st.buyback.u)} bought their way back into the game!`,6000);buzz([120,60,120],G.SFX.win);if(st.buyback.u===ME){lastOverKey='';const i=alive().indexOf(ME);const [x,y]=isl.campSpot(Math.max(0,i));myP.x=x;myP.y=y;sendPos(true)}}
+  {const tr=st.tribal||{},me=players[ME];if(me){
+    if(['vote','revote','jury'].includes(tr.stage)&&tr.stage!==prevStage&&(tr.voters||[]).includes(ME))buzz(150,()=>G.tone(660,.12,'triangle',.06,1.2));
+    if(st.phase==='prechallenge'&&prevPh!=='prechallenge')buzz(100,()=>G.tone(520,.1,'triangle',.05,1.3));
+    if(tr.stage==='result'&&tr.out===ME&&prevOut!==ME)buzz(700,G.SFX.bad);
+    if((st.immune||{})[ME]&&!wasImm)buzz([60,40,60,40,300],G.SFX.win);}}
+  if(st.phase==='camp'&&prevCr!=null&&((st.credits||{})[ME]||0)>prevCr&&!(priv.gift&&priv.gift.what==='credit'&&Date.now()-priv.gift.t<4000)){toast('+1 credit!');buzz(60,G.SFX.good)}if(st.alert&&st.alert.t!==prevA)showAlert();
+  if(st.phase!==prevPh){if(st.phase==='camp'){myP.work=null;const r=st.round||1;toast(r>1||st.campI>0?'Back to camp':'Welcome to the island. Find your tribe, do camp jobs, look for idols.',3500);if(players[ME]?.status==='alive'){sendPos(true)}}
+    if(st.phase!=='camp'&&st.phase!=='lobby')closeSheet()}
+  renderJoin();renderOver()});
+S.on('pos',v=>{posAll=v||{};if(v&&v[ME]&&!posInit){posInit=true;myP.x=v[ME].x;myP.y=v[ME].y}});
+let posInit=false;
+let csNow={},liveAll={};S.on('cs',v=>{csNow=S.dec(v||{})});S.on('live',v=>{liveAll=v||{}});
+let lookRes=0;
+S.on('private/'+ME,v=>{const prevLook=priv.look?.t,prevCs=priv.cscrew?.until,prevGift=priv.gift?.t;priv=v||{};
+  if(priv.gift&&priv.gift.t!==prevGift&&Date.now()-priv.gift.t<60000){const gf=priv.gift,ADV2={idol:'Hidden Immunity Idol',steal:'Steal a Vote',extra:'Extra Vote'};const who=gf.from?`${nameOf(gf.from)} (jury)`:'A juror';toast(gf.what==='credit'?`${who} gave you a credit!`:`${who} whispers: the ${ADV2[gf.type]} is hidden in ${gf.zone}.`,7000);buzz([80,60,80],G.SFX.good)}
+  if(priv.cscrew&&priv.cscrew.until!==prevCs&&priv.cscrew.until>S.now()){toast(priv.cscrew.type==='mute'?"You've been screwed! You can't send chats for a minute.":"You've been screwed! Your job time is frozen for a minute.",5000);buzz([200,80,200],G.SFX.bad);if(sheetMode==='chat')renderChat()}if(priv.look&&priv.look.t!==prevLook&&lookRes&&priv.look.t>=lookRes-1){const f=priv.look.found;toast(f?`You found a ${ADV[f]}! Only you can see this. Check your bag.`:'Nothing here.',f?5000:2000);if(f)buzz([80,60,80,60,200],G.SFX.win)}renderOver();if(sheetMode==='bag')$('bInv').onclick()});
+let alertT=0;const showAlert=()=>{const a=st.alert;if(!a||!players[a.uid])return;const el=$('alert');el.textContent=`${nameOf(a.uid)}'s name is out there! Half the tribe has said it.`;el.style.display='block';if(a.uid===ME){el.textContent='Your name is out there! Half the tribe has said it.';buzz([250,100,250,100,500],G.SFX.bad)}else buzz(120,G.SFX.tick);clearTimeout(alertT);alertT=setTimeout(()=>el.style.display='none',9000)};
+
+/* ---------- loop ---------- */
+const PH={lobby:'Waiting on the island',camp:'Camp',prechallenge:'Challenge',challenge:'Challenge',tribal:'Tribal Council',final:'Final Tribal',over:'Game over'};
+let last=performance.now(),lastZone=null,bannerT=0;
+const SPEED=78;
+const frame=now=>{
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(joined){
+    const roam=canRoam();
+    let vx=0,vy=0;if(roam&&!sheet.classList.contains('on')){vx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;vy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y}
+    const l=Math.hypot(vx,vy);
+    if(l>.15){if(l>1){vx/=l;vy/=l}if(myP.work){myP.work=null;toast('Stopped working')}if(myP.look>0)myP.look=0;const m=isl.tryMove(myP,vx*SPEED*dt,vy*SPEED*dt);myP.moving=m>.01;if(Math.abs(vx)>.1)myP.face=vx<0?-1:1}else myP.moving=false;
+    myP.walk+=myP.moving?dt*10:0;
+    if(myP.look>0){myP.look-=dt;if(myP.look<=0){lookRes=Date.now();inp({k:'look',x:Math.round(myP.x),y:Math.round(myP.y)})}}
+    sendPos(false);
+    /* others: ease toward their last known spot */
+    const list=[];
+    Object.keys(posAll).forEach(u=>{if(u===ME||!players[u]||players[u].status!=='alive')return;const q=posAll[u];let p=people[u];if(!p)p=people[u]={x:q.x,y:q.y,walk:0};
+      const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d>200){p.x=q.x;p.y=q.y}else{const k=Math.min(1,dt*8);p.x+=dx*k;p.y+=dy*k}
+      p.moving=d>1.5||!!q.m;p.walk+=p.moving?dt*10:0;p.face=q.f;p.work=q.w||null;p.workP=0;
+      list.push({ch:players[u].ch,x:p.x,y:p.y,face:p.face,moving:p.moving,walk:p.walk,work:p.work,name:players[u].name})});
+    if(players[ME]?.status==='alive'){const per0=Number(st.workPerCredit)||0,need=per0>0?per0:(st.campLen||240)/2,wv=per0>0?Object.values(priv.work||{}).reduce((a,b)=>a+b,0)%per0:(priv.work||{})[myP.work]||0;list.push({ch:players[ME].ch,x:myP.x,y:myP.y,face:myP.face,moving:myP.moving,walk:myP.walk,work:myP.work,workP:wv/need,look:myP.look>0,me:true,name:players[ME].name})}
+    if(!over.classList.contains('on'))isl.render($('map'),{mode:'player',x:myP.x,y:myP.y},list,{ring:NEAR});
+    /* hud */
+    const z=isl.zAt(myP.x,myP.y);if(z!==lastZone){lastZone=z;const b=$('banner');b.textContent=z.name;b.style.opacity=1;clearTimeout(bannerT);bannerT=setTimeout(()=>b.style.opacity=0,2000)}
+    const s=isl.nearStation(myP.x,myP.y);$('bWork').disabled=!roam||(!s&&!myP.work);$('bWork').textContent=myP.work?'Stop':'Work';
+    $('bLook').disabled=!roam||myP.look>0;$('bTalk').disabled=!roam||!nearby().length||!!myP.work;
+    const wb=$('workbar');if(myP.work){const need=(st.campLen||240)/2,v=(priv.work||{})[myP.work]||0,lab=isl.stations.find(x=>x.id===myP.work)?.label||'';wb.style.display='block';const frz=priv.cscrew&&priv.cscrew.type==='freeze'&&priv.cscrew.until>S.now(),per=Number(st.workPerCredit)||0,cr=(st.credits||{})[ME]||0,full=cr>=(st.cap||5);
+      if(per>0){const tot=Object.values(priv.work||{}).reduce((a,b)=>a+b,0),part=tot%per;$('wtxt').textContent=frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:full?lab+'  You are at the credit limit':lab+'  next credit '+fmt(part)+' / '+fmt(per);$('wfill').style.width=(full?100:part/per*100)+'%'}
+      else{$('wtxt').textContent=frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:lab+'  '+fmt(Math.min(v,need))+' / '+fmt(need)+(v>=need?'  Earned!':'');$('wfill').style.width=Math.min(100,v/need*100)+'%'}}else wb.style.display='none';
+    $('phase').textContent=(PH[st.phase]||'')+(st.round?' · Day '+st.round:'');
+    const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clock').textContent=left!=null&&left>0?fmt(left):'';
+    $('cred').textContent=((st.credits||{})[ME]||0)+'/'+(st.cap||5)+' cr';
+    if(sheetMode==='chat'&&chatWith){const nk=nearby().includes(chatWith)+':'+!!working(chatWith)+':'+!!myP.work+':'+(priv.cscrew&&priv.cscrew.type==='mute'&&priv.cscrew.until>S.now());if(nk!==frame.nk){frame.nk=nk;renderChat()}}
+  }
+  requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
+setInterval(()=>{if(players[ME])sendPos(true)},5000);
+if(S.SV.mode==='demo')window.__sv={myP,isl,get st(){return st},get priv(){return priv}};
+</script>
+</body>
+</html>
