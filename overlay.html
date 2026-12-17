@@ -179,12 +179,13 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=17';
+import * as L from './lg-core.js?v=18';
 import SFX_BOX from './sfx-box.js?v=7';
-import * as S from './lg-sfx.js?v=17';
+import * as S from './lg-sfx.js?v=18';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=17';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=18';
+let CHICKIE_BIG = ''; import('./lg-heads.js?v=18').then((m) => { CHICKIE_BIG = m.CHICKIE_BIG || ''; }).catch(() => {});
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
 const camsOn = params.get('cams') !== '0';
@@ -409,7 +410,7 @@ function drawTrack() {
   const col = { green: '#1fbf6a', yellow: '#e0b220', red: '#e0303f', wait: '#555' }[light] || '#555';
   if (box.dataset.sig !== us.join(',') + g.status) {
     box.dataset.sig = us.join(',') + g.status;
-    box.innerHTML = `<div class="doll" id="doll"><div class="dollhead">👧</div><div class="dollword" id="dollword"></div></div>
+    box.innerHTML = `<div class="doll" id="doll"><div class="dollhead">${CHICKIE_BIG ? `<img src="${CHICKIE_BIG}" alt="" style="width:130px;height:130px;display:block">` : '👧'}</div><div class="dollword" id="dollword"></div></div>
       <div class="lanes">${us.map((u) => `<div class="ln" data-u="${u}" style="height:${lane}px"><div class="lnname">${avatar(players[u], Math.min(lane - 4, 40), u)}<span>${esc(nameOf(players[u]))}</span></div><div class="lnrun"><div class="lnbar"></div><div class="lndot">${avatar(players[u], Math.min(lane - 4, 40), u)}</div></div><div class="lnpct"></div></div>`).join('')}</div>`;
   }
   const d = $('doll'); d.style.background = col;
