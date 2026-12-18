@@ -325,11 +325,11 @@ const render=(canvas,view,people,o={})=>{
   const fs=Math.max(11,Math.min(18,s*4.6));
   ctx.textAlign='center';ctx.textBaseline='bottom';
   labels.forEach(l=>{const sx=(l.x-ox)*s,sy=(l.y-oy)*s;
-    if(l.sign){if(view.mode==='all')return;ctx.font=`700 ${fs}px "Pixelify Sans",sans-serif`;const w=ctx.measureText(l.txt).width+12;ctx.fillStyle='rgba(42,29,12,.88)';ctx.fillRect(sx-w/2,sy-fs-6,w,fs+8);ctx.fillStyle='#ffd77a';ctx.fillText(l.txt,sx,sy)}
-    else{ctx.font=`600 ${fs}px "Pixelify Sans",sans-serif`;ctx.lineWidth=3;ctx.lineJoin='round';ctx.miterLimit=2;ctx.strokeStyle='rgba(0,0,0,.85)';ctx.strokeText(l.txt,sx,sy);ctx.fillStyle=l.hl?'#ff8a8a':l.me?'#ffd77a':'#fff';ctx.fillText(l.txt,sx,sy)}});
-  if(o.title){const z=o.title;ctx.font=`700 ${Math.round(CHh*.045)}px "Pixelify Sans",sans-serif`;const w=ctx.measureText(z).width+36,bh2=CHh*.07;
+    if(l.sign){if(view.mode==='all')return;ctx.font=`700 ${fs}px "Fredoka",sans-serif`;const w=ctx.measureText(l.txt).width+12;ctx.fillStyle='rgba(42,29,12,.88)';ctx.fillRect(sx-w/2,sy-fs-6,w,fs+8);ctx.fillStyle='#ffd77a';ctx.fillText(l.txt,sx,sy)}
+    else{ctx.font=`600 ${fs}px "Fredoka",sans-serif`;ctx.lineWidth=3;ctx.lineJoin='round';ctx.miterLimit=2;ctx.strokeStyle='rgba(0,0,0,.85)';ctx.strokeText(l.txt,sx,sy);ctx.fillStyle=l.hl?'#ff8a8a':l.me?'#ffd77a':'#fff';ctx.fillText(l.txt,sx,sy)}});
+  if(o.title){const z=o.title;ctx.font=`700 ${Math.round(CHh*.045)}px "Fredoka",sans-serif`;const w=ctx.measureText(z).width+36,bh2=CHh*.07;
     ctx.fillStyle='rgba(8,34,38,.85)';roundRect(CW/2-w/2,CHh*.025,w,bh2,10);ctx.fill();ctx.fillStyle='#f0d48a';ctx.textBaseline='middle';ctx.fillText(z,CW/2,CHh*.025+bh2/2+1)}
-  if(o.cams){ctx.setLineDash([8,6]);ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.7)';const cw=CW*.17,ch=cw*9/16;[[14,CHh-ch-14],[CW-cw-14,CHh-ch-14]].forEach(([x,y])=>{roundRect(x,y,cw,ch,10);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.75)';ctx.font=`600 ${Math.round(ch*.16)}px "Pixelify Sans",sans-serif`;ctx.textBaseline='middle';ctx.fillText('Webcam',x+cw/2,y+ch/2)});ctx.setLineDash([])}
+  if(o.cams){ctx.setLineDash([8,6]);ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.7)';const cw=CW*.17,ch=cw*9/16;[[14,CHh-ch-14],[CW-cw-14,CHh-ch-14]].forEach(([x,y])=>{roundRect(x,y,cw,ch,10);ctx.stroke();ctx.fillStyle='rgba(255,255,255,.75)';ctx.font=`600 ${Math.round(ch*.16)}px "Fredoka",sans-serif`;ctx.textBaseline='middle';ctx.fillText('Webcam',x+cw/2,y+ch/2)});ctx.setLineDash([])}
   return{ox,oy,s};
 };
 return{T,ZW,ZH,WW,WH,zones,zAt,stations,CH,SPS,goodSpot,tryMove,nearStation,campSpot,randomSpot,render};

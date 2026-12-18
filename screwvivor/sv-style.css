@@ -2,8 +2,8 @@
 :root{color-scheme:dark;--bg:#0c3036;--deep:#082226;--ink:#f6e7bd;--soft:#b9d6cf;--sand:#f0d48a;--acc:#ff8a2a;--leaf:#3f9a3c;--line:#1d5058}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-h1,h2,h3,button{font-family:"Pixelify Sans",system-ui,sans-serif}
-button{font:600 16px "Pixelify Sans",system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 14px;cursor:pointer;touch-action:manipulation}
+h1,h2,h3,button{font-family:"Fredoka",system-ui,sans-serif}
+button{font:600 16px "Fredoka",system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 14px;cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button[aria-pressed=true]{background:var(--sand);color:#2a1d0c;border-color:var(--sand)}

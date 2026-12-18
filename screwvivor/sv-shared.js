@@ -17,7 +17,7 @@ function strip(g, api, pts) {
   const us = api.cs().us || [], order = byScore(us, pts), me = api.me;
   let show = order.slice(0, 3); if (!show.includes(me) && us.includes(me)) show = show.slice(0, 2).concat(me);
   g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 34, 10); g.fill();
-  g.font = '700 13px "Pixelify Sans",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.font = '700 13px "Fredoka",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
   show.forEach((u, i) => { g.fillStyle = u === me ? '#ffd77a' : colOf(us, u); g.fillText(`${order.indexOf(u) + 1}. ${u === me ? 'You' : shortName(api.name(u))} ${pts[u] || 0}`, 8 + (W - 16) * (i + 0.5) / show.length, 25); });
 }
 
@@ -71,7 +71,7 @@ SH['face-off'] = {
         if (cs.done && !api.over()) api.finish();
         sky(g, '#123a4a', '#0a2019');
         const N = cs.qs.length, q = cs.qs[Math.min(cs.q, N - 1)];
-        g.fillStyle = '#f0d48a'; g.font = '700 14px "Pixelify Sans",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#f0d48a'; g.font = '700 14px "Fredoka",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(`Question ${Math.min(cs.q + 1, N)} of ${N}` + ((api.cs().adv || {})[api.me] && cs.q === 0 ? ' · double points for you' : ''), W / 2, 58);
         strip(g, api, cs.pts || {});
         g.fillStyle = '#fff'; g.font = '24px "Lilita One",sans-serif'; const words = q.split(' '), lines = []; let ln = '';
@@ -80,15 +80,15 @@ SH['face-off'] = {
         const y0 = 130 + lines.length * 30, left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
         if (cs.phase === 'ask') {
           const n = Object.keys(cs.picked || {}).length;
-          g.fillStyle = '#bcd4c6'; g.font = '700 16px "Pixelify Sans",sans-serif'; g.fillText(`${n} of ${cs.us.length} locked in`, W / 2, y0 + 10);
+          g.fillStyle = '#bcd4c6'; g.font = '700 16px "Fredoka",sans-serif'; g.fillText(`${n} of ${cs.us.length} locked in`, W / 2, y0 + 10);
           g.fillStyle = '#f0d48a'; g.font = '48px "Lilita One",sans-serif'; g.fillText(t < 0 ? '' : left, W / 2, y0 + 70);
-          g.font = '700 16px "Pixelify Sans",sans-serif'; g.fillStyle = myPick ? '#7fe08a' : '#f6ead0';
+          g.font = '700 16px "Fredoka",sans-serif'; g.fillStyle = myPick ? '#7fe08a' : '#f6ead0';
           g.fillText(myPick ? 'You picked ' + (myPick === api.me ? 'yourself' : api.name(myPick)) : 'Pick a name below', W / 2, y0 + 120);
         } else if (cs.rev) {
           const rows = Object.keys(cs.rev.cnt || {}).sort((a, b) => cs.rev.cnt[b] - cs.rev.cnt[a]).slice(0, 6);
           rows.forEach((u, i) => { const y = y0 + i * 46, isTop = (cs.rev.top || []).includes(u); g.fillStyle = isTop ? 'rgba(127,224,138,.25)' : 'rgba(255,255,255,.07)'; rrect(g, 24, y, W - 48, 40, 9); g.fill();
             g.textAlign = 'left'; g.fillStyle = u === api.me ? '#ffd77a' : '#f6ead0'; g.font = '18px "Lilita One",sans-serif'; g.fillText(api.name(u), 38, y + 20);
-            g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '700 15px "Pixelify Sans",sans-serif'; g.fillText(cs.rev.cnt[u] + ' vote' + (cs.rev.cnt[u] === 1 ? '' : 's'), W - 38, y + 20); });
+            g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '700 15px "Fredoka",sans-serif'; g.fillText(cs.rev.cnt[u] + ' vote' + (cs.rev.cnt[u] === 1 ? '' : 's'), W - 38, y + 20); });
           const mine = (cs.rev.mine || {})[api.me], ok = (cs.rev.got || []).includes(api.me);
           g.textAlign = 'center'; g.font = '22px "Lilita One",sans-serif'; g.fillStyle = ok ? '#7fe08a' : '#ff6b5b';
           g.fillText(!(cs.rev.top || []).length ? 'No majority: no points' : !mine ? 'No answer' : ok ? 'You matched the tribe!' : 'Not the tribe\u2019s pick', W / 2, H - 26);
@@ -193,7 +193,7 @@ SH.plinko = {
         g.fillStyle = 'rgba(10,10,20,.8)'; rrect(g, 8, 8, W - 16, 64, 10); g.fill(); g.fillStyle = '#f6ead0'; g.textAlign = 'center';
         const left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
         g.font = '18px "Lilita One",sans-serif'; g.fillText(cs.done ? 'Game over' : `Round ${cs.round} · ${(cs.alive || []).length} left` + (cs.phase === 'aim' && t >= 0 ? ` · drop in ${left}` : ''), W / 2, 26);
-        g.font = '700 13px "Pixelify Sans",sans-serif'; g.fillStyle = inGame ? '#7fe08a' : '#ff6b5b';
+        g.font = '700 13px "Fredoka",sans-serif'; g.fillStyle = inGame ? '#7fe08a' : '#ff6b5b';
         g.fillText(inGame ? (cs.phase === 'aim' ? ((cs.drops || {})[me] ? 'Dropped. Waiting for the others.' : 'Slide, then press Drop. Lowest landing is out.') : 'Still in') : 'You are out: watching', W / 2, 50);
         if (cs.phase === 'choice' && (cs.choice || []).includes(me)) { g.fillStyle = 'rgba(10,10,20,.85)'; rrect(g, 30, 236, W - 60, 44, 10); g.fill(); g.fillStyle = '#7fe08a'; g.font = '18px "Lilita One",sans-serif'; g.fillText('Not happy? Re-drop in ' + left, W / 2, 258); }
         if (cs.phase === 'reveal' || cs.done) { g.fillStyle = 'rgba(10,10,20,.85)'; rrect(g, 24, 236, W - 48, 44, 10); g.fill(); g.fillStyle = '#ffd77a'; g.font = '19px "Lilita One",sans-serif'; g.fillText(cs.log, W / 2, 258); }
@@ -261,7 +261,7 @@ SH.cookies = {
         Object.keys(fly).forEach((i) => { const f = fly[i], c = plate[i]; f.k += dt * 2.2; if (f.k >= 1) { delete fly[i]; return; } const tx = f.u === api.me ? W / 2 : (f.u.charCodeAt(5) % 2 ? W + 30 : -30), ty = f.u === api.me ? H : 300; draw(g, c, c.x + (tx - c.x) * f.k, c.y + (ty - c.y) * f.k, 1 - f.k * 0.5, true); });
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '18px "Lilita One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
-        g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, W / 2 - 90, H - 48, 180, 36, 9); g.fill(); g.fillStyle = '#f6ead0'; g.font = '700 15px "Pixelify Sans",sans-serif'; g.textAlign = 'center';
+        g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, W / 2 - 90, H - 48, 180, 36, 9); g.fill(); g.fillStyle = '#f6ead0'; g.font = '700 15px "Fredoka",sans-serif'; g.textAlign = 'center';
         g.fillText(t < 0 && mine() && t > -2 ? 'Head start! Grab now' : `${plate.length - Object.keys(taken).length} cookies left · you ${(cs.pts || {})[api.me] || 0}`, W / 2, H - 30);
       }
     };
@@ -322,7 +322,7 @@ SH['snack-attack'] = {
       g.fillStyle = '#6b4423'; g.beginPath(); g.moveTo(-SN.CW, 0); g.quadraticCurveTo(-SN.CW, 28, 0, 28); g.quadraticCurveTo(SN.CW, 28, SN.CW, 0); g.closePath(); g.fill();
       g.fillStyle = col; g.fillRect(-SN.CW, -4, SN.CW * 2, 7);
       if (shield) { g.strokeStyle = 'rgba(127,224,138,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 8, SN.CW + 8, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
-      g.globalAlpha = 1; g.fillStyle = col; g.font = '700 11px "Pixelify Sans",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 0, 42); g.restore(); };
+      g.globalAlpha = 1; g.fillStyle = col; g.font = '700 11px "Fredoka",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 0, 42); g.restore(); };
     return {
       frame(t, dt) {
         const g = api.g, cs = api.cs(); if (!cs.us) return;

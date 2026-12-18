@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <title>Screwvivor stream</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
 <script src="../config.js"></script>
 <style>
 /* OBS browser source: 1920x1080. Nothing secret is ever drawn here. The lower corners stay clear for webcams. */
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c3036;color:#f6e7bd;font-family:"Pixelify Sans",system-ui,sans-serif}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c3036;color:#f6e7bd;font-family:"Fredoka",system-ui,sans-serif}
 #cv{position:fixed;inset:0;width:100%;height:100%;display:block}
 .layer{position:fixed;inset:0;pointer-events:none}
 .top{position:absolute;left:50%;top:2.2vh;transform:translateX(-50%);display:flex;align-items:center;gap:1.4vw;background:rgba(8,34,38,.88);border:3px solid rgba(240,212,138,.5);border-radius:16px;padding:.8vh 1.6vw}
@@ -32,20 +32,20 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c3036;col
 .lab{color:#b9d6cf;font-size:2.1vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tag{display:inline-block;background:#4a3a10;color:#ffd77a;border-radius:99px;padding:0 .7vw;font-size:1.8vh;margin-left:.4vw}
 .vote{position:absolute;left:50%;top:40vh;transform:translate(-50%,-50%) rotate(-2deg);background:#f3e6c4;color:#3a2410;border-radius:10px;padding:3vh 4vw;font:400 9vh "Lilita One",sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.6);display:none;text-align:center;min-width:24vw}
-.vote small{display:block;font:600 2.4vh "Pixelify Sans",sans-serif;color:#7a5a30}
+.vote small{display:block;font:600 2.4vh "Fredoka",sans-serif;color:#7a5a30}
 .tally{position:absolute;left:50%;top:12vh;transform:translateX(-50%);display:flex;gap:1.4vw;font-size:3vh}
 .tally span{background:rgba(8,34,38,.88);border-radius:12px;padding:.6vh 1.2vw}
 .qa{position:absolute;left:50%;top:75vh;transform:translateX(-50%);width:56vw;display:none;flex-direction:column;gap:1vh}
 .qa .card{background:rgba(8,34,38,.92);border:3px solid rgba(240,212,138,.5);border-radius:16px;padding:1.4vh 1.6vw}
-.qa .q{font:600 2.2vh 'Pixelify Sans',sans-serif;color:#b9d6cf}.qa .q b{color:#f0d48a}
+.qa .q{font:600 2.2vh 'Fredoka',sans-serif;color:#b9d6cf}.qa .q b{color:#f0d48a}
 .qa .a{font:400 3.6vh 'Lilita One',sans-serif;color:#fff;margin-top:.6vh}.qa .a.wait{color:#7f9a94;font-size:2.6vh}
 .qa .old{opacity:.7;padding:.8vh 1.2vw}.qa .old .a{font-size:2.4vh}
 .big{position:absolute;left:50%;top:76vh;transform:translateX(-50%);font:400 6vh "Lilita One",sans-serif;color:#fff;text-shadow:0 4px 0 #000;text-align:center;white-space:nowrap}
-.big small{display:block;font:600 2.6vh "Pixelify Sans",sans-serif;color:#f0d48a;text-shadow:none}
+.big small{display:block;font:600 2.6vh "Fredoka",sans-serif;color:#f0d48a;text-shadow:none}
 /* title / intermission screen */
 .title{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:3vh;background:radial-gradient(ellipse at center,rgba(8,34,38,.55),rgba(4,14,16,.92));z-index:2;pointer-events:none}
 .title img{width:min(62vw,110vh);-webkit-mask-image:radial-gradient(closest-side,#000 93%,transparent 100%);mask-image:radial-gradient(closest-side,#000 93%,transparent 100%)}
-.title .tl{font:700 5vh "Pixelify Sans",sans-serif;color:#f0d48a;text-align:center;text-shadow:0 3px 0 #000}
+.title .tl{font:700 5vh "Fredoka",sans-serif;color:#f0d48a;text-align:center;text-shadow:0 3px 0 #000}
 .title .tl small{display:block;font-size:3vh;color:#cfe3dd;margin-top:1vh}
 .recap h2{font-size:3.4vh;color:#b9d6cf;margin:0 0 .4vh;font-weight:600}
 .recap .big2{font:400 5.6vh "Lilita One",sans-serif;color:#fff;margin:.4vh 0}
@@ -99,12 +99,12 @@ const drawTribal=(dt,who)=>{const dpr=Math.min(2,devicePixelRatio||1),W=cv.clien
   /* Peff behind his podium, above the tribe */ const host=isl.CH.survivorhost;if(host&&host.img.complete){const h=H*.27,w=h*host.w/host.h;g.drawImage(host.img,0,0,host.w,host.h,W*.5-w/2,H*.47-h,w,h);g.fillStyle='#5a3a1c';g.fillRect(W*.5-H*.06,H*.4,H*.12,H*.07);g.fillStyle='#7a5228';g.fillRect(W*.5-H*.065,H*.395,H*.13,H*.012)}
   /* jury box on the left once there is a jury */
   const jury=(st.jury||[]).filter(u=>players[u]);let x0=.18,x1=.82;
-  if(jury.length){x0=.34;const jx0=W*.03,jw=W*.25,jy=H*.47;g.fillStyle='rgba(60,36,18,.85)';g.fillRect(jx0,jy+H*.02,jw,H*.035);g.fillStyle='rgba(240,212,138,.9)';g.font=`700 ${H*.026}px "Pixelify Sans",sans-serif`;g.textAlign='center';g.fillText('JURY',jx0+jw/2,jy-H*(jury.length>5?.22:.12));
-    jury.forEach((u,i)=>{const p=players[u],ch=isl.CH[p.ch];if(!ch||!ch.img.complete)return;const cols=Math.min(jury.length,5),row=Math.floor(i/5),col=i%5,x=jx0+jw*((col+.5)/cols),y=jy+H*.02-row*H*.1,h=H*.1,w=h*ch.w/ch.h;g.globalAlpha=.9;g.drawImage(ch.img,0,0,ch.w,ch.h,x-w/2,y-h,w,h);g.globalAlpha=1;g.font=`600 ${H*.016}px "Pixelify Sans",sans-serif`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.022);g.fillStyle='#ddd';g.fillText(p.name,x,y+H*.022)})}
+  if(jury.length){x0=.34;const jx0=W*.03,jw=W*.25,jy=H*.47;g.fillStyle='rgba(60,36,18,.85)';g.fillRect(jx0,jy+H*.02,jw,H*.035);g.fillStyle='rgba(240,212,138,.9)';g.font=`700 ${H*.026}px "Fredoka",sans-serif`;g.textAlign='center';g.fillText('JURY',jx0+jw/2,jy-H*(jury.length>5?.22:.12));
+    jury.forEach((u,i)=>{const p=players[u],ch=isl.CH[p.ch];if(!ch||!ch.img.complete)return;const cols=Math.min(jury.length,5),row=Math.floor(i/5),col=i%5,x=jx0+jw*((col+.5)/cols),y=jy+H*.02-row*H*.1,h=H*.1,w=h*ch.w/ch.h;g.globalAlpha=.9;g.drawImage(ch.img,0,0,ch.w,ch.h,x-w/2,y-h,w,h);g.globalAlpha=1;g.font=`600 ${H*.016}px "Fredoka",sans-serif`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.022);g.fillStyle='#ddd';g.fillText(p.name,x,y+H*.022)})}
   /* tribe on the benches */
   const n=who.length;who.forEach((u,i)=>{const p=players[u];const ch=isl.CH[p?.ch];if(!ch||!ch.img.complete)return;const a=n>1?i/(n-1):.5,x=n===2?W*(a?.6:.4)+(jury.length?W*.04:0):W*(x0+(x1-x0)*a),y=H*(.71-Math.sin(a*Math.PI)*.04),h=H*.17,w=h*ch.w/ch.h;
     g.save();g.translate(x,y);if(x<W/2)g.scale(-1,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
-    g.font=`600 ${H*.022}px "Pixelify Sans",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.03);g.fillStyle='#fff';g.fillText(p.name,x,y+H*.03)});
+    g.font=`600 ${H*.022}px "Fredoka",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.03);g.fillStyle='#fff';g.fillText(p.name,x,y+H*.03)});
 };
 
 let last=performance.now();
@@ -122,7 +122,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
     isl.render(cv,v.mode==='all'?{mode:'all'}:{mode:'zone',z:v.z??4},list,{});zoneName=v.mode==='all'?'The island':isl.zones[v.z??4].name}
   /* credits (everyone can see these) */
   if(st.arcade){const B=st.board||{},ids=Object.keys(B).filter(u=>players[u]).sort((a,b)=>B[b].pts-B[a].pts||B[b].wins-B[a].wins),sh=ids.length>0&&ph!=='challenge';show('creds',sh);
-    if(sh)setHTML('creds',`<div style="font:700 2.2vh 'Pixelify Sans',sans-serif;color:#f0d48a;justify-content:center">Leaderboard</div>`+ids.slice(0,12).map((u,i)=>`<div data-u="${u}"><span style="width:2.2vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[u].ch}"></span>${esc(nameOf(u))}${ph==='results'&&(st.last||{})[u]?`<span class="tag">+${st.last[u]}</span>`:''}<b>${B[u].pts}</b></div>`).join(''))}
+    if(sh)setHTML('creds',`<div style="font:700 2.2vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">Leaderboard</div>`+ids.slice(0,12).map((u,i)=>`<div data-u="${u}"><span style="width:2.2vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[u].ch}"></span>${esc(nameOf(u))}${ph==='results'&&(st.last||{})[u]?`<span class="tag">+${st.last[u]}</span>`:''}<b>${B[u].pts}</b></div>`).join(''))}
   else{
   const showCred=ph==='camp'||ph==='lobby'||ph==='results';
   show('creds',showCred&&alive().length>0);
@@ -143,7 +143,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
       panel=`<h2>${esc(gm.name)}${ph==='results'?' · results':''}</h2>`+(ph==='prechallenge'?`<p>${esc(gm.rules)}</p>`:'')+
         `<div class="rk">${rows.map((r,i)=>`<div class="r ${r.s?.fail?'out':''} ${r.s?.done?'done':''}"><b>${i+1}</b><span class="pc" data-k="${players[r.u]?.ch}"></span><span>${esc(nameOf(r.u))}${(c.adv||{})[r.u]?'<span class="tag">Advantage</span>':''}${(c.head||{})[r.u]?'<span class="tag">Head start</span>':''}${(c.screwed||{})[r.u]?'<span class="tag" style="background:#5a1414;color:#ffb0a8">Screwed</span>':''}${ph==='results'&&(st.immune||{})[r.u]?'<span class="tag">Immunity</span>':''}</span><div class="bar"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="lab">${ph==='prechallenge'?'':esc(r.lab||(r.s?G.labelOf(gm,c.opts,r.s):''))}</span></div>`).join('')}</div>`}}
   if(panel&&(ph==='challenge'||ph==='results')&&((st.challenge||{}).jury||[]).length){const c=st.challenge,gm=G.gameById(c.id);const jr=c.jury.filter(u=>players[u]).map(u=>{const s=live[u]&&live[u].seed===c.seed?live[u]:null;return{u,s,key:G.rankKey(gm,c.opts,s,c.limit)}}).sort((a,b)=>b.key-a.key);
-    panel+=`<p style="margin-top:1.4vh;color:#f0d48a;font:700 2.4vh 'Pixelify Sans'">Jury, playing for favors</p><div class="rk">${jr.map((r,i)=>`<div class="r" style="opacity:.8"><b>${i+1}</b><span class="pc" data-k="${players[r.u]?.ch}"></span><span>${esc(nameOf(r.u))}</span><div class="bar"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%;background:#c07aff"></i></div><span class="lab">${esc(r.s?G.labelOf(gm,c.opts,r.s):'')}</span></div>`).join('')}</div>`}
+    panel+=`<p style="margin-top:1.4vh;color:#f0d48a;font:700 2.4vh 'Fredoka'">Jury, playing for favors</p><div class="rk">${jr.map((r,i)=>`<div class="r" style="opacity:.8"><b>${i+1}</b><span class="pc" data-k="${players[r.u]?.ch}"></span><span>${esc(nameOf(r.u))}</span><div class="bar"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%;background:#c07aff"></i></div><span class="lab">${esc(r.s?G.labelOf(gm,c.opts,r.s):'')}</span></div>`).join('')}</div>`}
   if(ph==='over'&&st.reveal){const R=st.reveal;const nm=u=>esc(nameOf(u));
     panel=`<h2>${nm(st.winner)} is the Sole Screwvivor!</h2><table class="rev"><tr><th>Day</th><th>Voted out</th><th>Votes</th></tr>${(R.history||[]).filter(h=>h.votes||h.out||h.winner).map(h=>`<tr><td>${h.round}${h.revote?' (revote)':''}</td><td>${h.final?'<b>Final</b>':h.out?nm(h.out):h.rocks?'rocks':'tie'}</td><td>${(h.votes||[]).map(v=>`${nm(v.by)}→${nm(v.to)}${v.void?' (idol)':''}`).join(', ')}${h.rocks?' · rocks: '+nm(h.rocks.loser):''}${h.idols&&h.idols.length?' · idol for '+h.idols.map(x=>nm(x.for)).join(', '):''}</td></tr>`).join('')}</table>
       <p>Jury gifts: ${(R.gifts||[]).map(x=>`${nm(x.by)} gave ${nm(x.to)} ${x.what==='credit'?'a credit':'a hint'}`).join(', ')||'none'}${st.buyback?` · <b>${nm(st.buyback.u)}</b> bought back in on day ${st.buyback.round}`:''}</p>

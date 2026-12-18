@@ -5,24 +5,24 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Screwvivor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="sv-style.css?v=1">
 <script src="../config.js"></script>
 <style>
 html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:8px;padding:6px 10px calc(6px) 10px;padding-top:max(6px,env(safe-area-inset-top));background:var(--deep);border-bottom:2px solid var(--line);font:600 15px "Pixelify Sans",sans-serif;z-index:5}
+.top{display:flex;align-items:center;gap:8px;padding:6px 10px calc(6px) 10px;padding-top:max(6px,env(safe-area-inset-top));background:var(--deep);border-bottom:2px solid var(--line);font:600 15px "Fredoka",sans-serif;z-index:5}
 .top .ph{color:var(--sand);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top .clk{font-variant-numeric:tabular-nums;color:var(--ink)}
 .pill{background:#123f46;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .pill.gold{background:#4a3a10;color:#ffd77a}
 #mapWrap{position:relative;flex:1;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block}
-.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(8,34,38,.82);color:var(--sand);font:700 20px "Pixelify Sans",sans-serif;padding:4px 14px;border-radius:10px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
-.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(8,34,38,.94);color:var(--ink);font:600 16px "Pixelify Sans",sans-serif;padding:10px 14px;border-radius:10px;opacity:0;transition:opacity .3s;max-width:88%;text-align:center;pointer-events:none;z-index:6}
+.banner{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(8,34,38,.82);color:var(--sand);font:700 20px "Fredoka",sans-serif;padding:4px 14px;border-radius:10px;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(8,34,38,.94);color:var(--ink);font:600 16px "Fredoka",sans-serif;padding:10px 14px;border-radius:10px;opacity:0;transition:opacity .3s;max-width:88%;text-align:center;pointer-events:none;z-index:6}
 .toast.show{opacity:1}
-.alert{position:absolute;left:8px;right:8px;top:8px;background:#7a1010;border:2px solid #ff6b5b;color:#fff;font:700 18px "Pixelify Sans",sans-serif;padding:8px 12px;border-radius:12px;text-align:center;display:none;z-index:7}
-.workbar{position:absolute;left:50%;top:46px;transform:translateX(-50%);width:min(300px,80%);background:rgba(8,34,38,.9);border-radius:10px;padding:6px 10px;font:600 14px "Pixelify Sans",sans-serif;display:none}
+.alert{position:absolute;left:8px;right:8px;top:8px;background:#7a1010;border:2px solid #ff6b5b;color:#fff;font:700 18px "Fredoka",sans-serif;padding:8px 12px;border-radius:12px;text-align:center;display:none;z-index:7}
+.workbar{position:absolute;left:50%;top:46px;transform:translateX(-50%);width:min(300px,80%);background:rgba(8,34,38,.9);border-radius:10px;padding:6px 10px;font:600 14px "Fredoka",sans-serif;display:none}
 .workbar .tr{height:9px;background:#123f46;border-radius:5px;margin-top:5px;overflow:hidden}
 .workbar .tr div{height:100%;width:0;background:var(--acc)}
 .joy{position:absolute;left:16px;bottom:16px;width:128px;height:128px;border-radius:50%;background:rgba(8,34,38,.45);border:2px solid rgba(240,212,138,.35);touch-action:none}
@@ -36,7 +36,7 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .sheet{position:fixed;inset:0;background:rgba(4,18,20,.6);display:none;z-index:20}
 .sheet.on{display:flex;align-items:flex-end;justify-content:center}
 .sheet .card{background:var(--bg);border-top:3px solid var(--line);width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding:12px 14px max(12px,env(safe-area-inset-bottom))}
-.sheet h2{font:700 22px "Pixelify Sans",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.sheet h2{font:700 22px "Fredoka",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .sheet h2 .x{margin-left:auto;min-width:44px}
 .msgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0;min-height:120px}
 .m{max-width:82%;padding:7px 11px;border-radius:14px;background:#123f46;align-self:flex-start;font-size:16px;overflow-wrap:anywhere}
@@ -46,7 +46,7 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .row{display:flex;gap:8px;align-items:center;margin-top:8px}
 .row input[type=text]{flex:1;font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;overflow:auto;padding:4px 0}
-.pick{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-height:96px;font:600 14px "Pixelify Sans",sans-serif;line-height:1.1}
+.pick{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-height:96px;font:600 14px "Fredoka",sans-serif;line-height:1.1}
 .pick canvas{width:56px;height:56px}
 .pick[disabled]{opacity:.3}
 .threads button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;margin-bottom:6px}
@@ -56,13 +56,13 @@ label.chk input{width:20px;height:20px;accent-color:var(--acc)}
 .full{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column;overflow:auto}
 .full.on{display:flex}
 .full .in{max-width:560px;width:100%;margin:0 auto;padding:14px 16px 24px}
-.full h2{font:700 26px "Pixelify Sans",sans-serif;color:var(--sand);margin:6px 0}
+.full h2{font:700 26px "Fredoka",sans-serif;color:var(--sand);margin:6px 0}
 .full p{color:var(--soft);margin:6px 0}
 #chalStage{position:relative;width:min(100%,calc((100vh - 230px) * .643));aspect-ratio:360/560;margin:6px auto 0;border-radius:14px;overflow:hidden;border:3px solid var(--line);background:#0a2a2e;touch-action:none}
 #chalCv{width:100%;height:100%;display:block;touch-action:none}
 #chalMsg{position:absolute;left:0;right:0;top:38%;text-align:center;font:400 64px "Lilita One",sans-serif;color:#fff;text-shadow:0 3px 0 #000;pointer-events:none}
-#chalMsg small{display:block;font:600 16px "Pixelify Sans",sans-serif;text-shadow:none;color:var(--sand)}
-.chalbar{display:flex;justify-content:space-between;font:600 15px "Pixelify Sans",sans-serif;padding:4px 2px}
+#chalMsg small{display:block;font:600 16px "Fredoka",sans-serif;text-shadow:none;color:var(--sand)}
+.chalbar{display:flex;justify-content:space-between;font:600 15px "Fredoka",sans-serif;padding:4px 2px}
 #chalCtrl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
 #chalCtrl .note{color:var(--soft);font-size:14px;margin:0;text-align:center;width:100%}
 #chalCtrl button.big{min-height:64px;font-size:22px}
@@ -108,7 +108,7 @@ label.chk input{width:20px;height:20px;accent-color:var(--acc)}
   </div>
 </div>
 
-<div id="conn" style="position:fixed;left:50%;top:max(54px,calc(env(safe-area-inset-top) + 48px));transform:translateX(-50%);background:#7a5a10;border:2px solid #ffd77a;color:#fff;font:700 15px 'Pixelify Sans',sans-serif;padding:6px 14px;border-radius:10px;z-index:30;display:none">Reconnecting…</div>
+<div id="conn" style="position:fixed;left:50%;top:max(54px,calc(env(safe-area-inset-top) + 48px));transform:translateX(-50%);background:#7a5a10;border:2px solid #ffd77a;color:#fff;font:700 15px 'Fredoka',sans-serif;padding:6px 14px;border-radius:10px;z-index:30;display:none">Reconnecting…</div>
 <div class="sheet" id="sheet"><div class="card" id="sheetCard"></div></div>
 <div class="full" id="over"><div class="in" id="overIn"></div></div>
 
@@ -281,7 +281,7 @@ const renderOver=()=>{
   if(S.ARCADE&&ph==='results'){const key='arc'+JSON.stringify(st.results||[])+JSON.stringify((st.board||{})[ME]||{});
     if(key===lastOverKey)return;lastOverKey=key;showOver(true);const c=st.challenge||{},gm=G.gameById(c.id),res=st.results||[],place=res.indexOf(ME),b=(st.board||{})[ME]||{pts:0,wins:0},pts=(st.last||{})[ME];
     const rank=Object.keys(st.board||{}).sort((x,y)=>(st.board[y].pts||0)-(st.board[x].pts||0)).indexOf(ME);
-    overIn.innerHTML=`<h2>${esc(gm?gm.name:'Game')} · results</h2>${place>=0?`<p style="font:700 28px 'Pixelify Sans',sans-serif;color:#ffd77a">${place===0?'You won!':'You placed '+(place+1)+' of '+res.length}</p>`:'<p>You sat this one out.</p>'}${pts?`<p>+${pts} point${pts>1?'s':''} this game</p>`:''}<p><b>${b.pts||0} points</b> in total${rank>=0?' · '+(rank+1)+(['st','nd','rd'][rank]||'th')+' on the leaderboard':''}${b.wins?' · '+b.wins+' win'+(b.wins>1?'s':''):''}</p><ol style="text-align:left;margin:10px auto;max-width:320px">${res.slice(0,10).map(u=>`<li>${esc(nameOf(u))}${u===ME?' <b>(you)</b>':''}</li>`).join('')}</ol><p class="note">The next game starts soon.</p>`;return}
+    overIn.innerHTML=`<h2>${esc(gm?gm.name:'Game')} · results</h2>${place>=0?`<p style="font:700 28px 'Fredoka',sans-serif;color:#ffd77a">${place===0?'You won!':'You placed '+(place+1)+' of '+res.length}</p>`:'<p>You sat this one out.</p>'}${pts?`<p>+${pts} point${pts>1?'s':''} this game</p>`:''}<p><b>${b.pts||0} points</b> in total${rank>=0?' · '+(rank+1)+(['st','nd','rd'][rank]||'th')+' on the leaderboard':''}${b.wins?' · '+b.wins+' win'+(b.wins>1?'s':''):''}</p><ol style="text-align:left;margin:10px auto;max-width:320px">${res.slice(0,10).map(u=>`<li>${esc(nameOf(u))}${u===ME?' <b>(you)</b>':''}</li>`).join('')}</ol><p class="note">The next game starts soon.</p>`;return}
   if(ph==='tribal'||ph==='final'){
     const key=JSON.stringify([ph,tr.stage,tr.voters,tr.cands,(priv.vote||{}),tr.reads?.length,tr.out,inv,tr.idolOpen,priv.stolen,tr.tie,tr.final,tr.text&&tr.stage==='talk'?(tr.qa||[]).map(x=>[x.a,x.hid,x.q]):0,me.status]);
     if($('qaTxt'))qaDraft=$('qaTxt').value;if($('jqTxt'))jqDraft=$('jqTxt').value;
@@ -369,7 +369,7 @@ const renderChal=()=>{
   if(chalKey===key)return;chalKey=key;
   if(!playing){overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>The challenge is on. Watch the stream!</p>`;return}
   const scr=priv.screwed&&priv.screwed.seed===c.seed?priv.screwed.type:null;
-  overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Pixelify Sans',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span id="chalClk"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
+  overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Fredoka',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span id="chalClk"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
   G.unlock();
   if(chal)chal.stop();
   const t0=performance.now()+(c.startAt-S.now());
@@ -377,7 +377,7 @@ const renderChal=()=>{
   const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,
     send:m=>inp(Object.assign({k:'cg',seed:c.seed},m)),
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
-  chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,
+  chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
     onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
 };
 addEventListener('pointerdown',G.unlock,{once:true});

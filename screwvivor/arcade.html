@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Screwvivor Arcade</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="sv-style.css?v=1">
 <script src="../config.js"></script>
 <script>/* this page always runs the arcade, so make sure the shared code sees ?arcade */
@@ -16,20 +16,20 @@ body{font-size:15px}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--deep);border-bottom:3px solid var(--line);padding:10px 14px;position:sticky;top:0;z-index:5}
 header img{height:48px}
 .ttl{font:400 22px "Lilita One",sans-serif;color:#ffd77a;letter-spacing:.5px}
-.ph{font:700 20px "Pixelify Sans",sans-serif;color:var(--sand)}
-.clk{font:700 24px "Pixelify Sans",sans-serif;font-variant-numeric:tabular-nums}
+.ph{font:700 20px "Fredoka",sans-serif;color:var(--sand)}
+.clk{font:700 24px "Fredoka",sans-serif;font-variant-numeric:tabular-nums}
 header .sp{flex:1}
 #bNext{background:var(--sand);color:#2a1d0c;border-color:var(--sand);font-size:18px;min-width:170px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:12px}
 @media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 .box{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:14px}
-.box h2{font:700 18px "Pixelify Sans",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.box h2{font:700 18px "Fredoka",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .box h2 small{font:400 13px system-ui;color:var(--soft);margin-left:auto}
 table{width:100%;border-collapse:collapse}
 td,th{padding:4px 6px;border-bottom:1px solid #123f46;text-align:left;vertical-align:middle}
-th{font:600 13px "Pixelify Sans",sans-serif;color:var(--soft)}
+th{font:600 13px "Fredoka",sans-serif;color:var(--soft)}
 td canvas{width:30px;height:30px;vertical-align:middle}
-.tag{display:inline-block;font:600 12px "Pixelify Sans",sans-serif;padding:1px 7px;border-radius:999px;background:#123f46;margin:1px}
+.tag{display:inline-block;font:600 12px "Fredoka",sans-serif;padding:1px 7px;border-radius:999px;background:#123f46;margin:1px}
 .tag.gold{background:#4a3a10;color:#ffd77a}.tag.red{background:#5a1414;color:#ffb0a8}
 button.s{min-height:32px;padding:2px 8px;font-size:14px}
 .form{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:6px 10px;align-items:center}
@@ -42,8 +42,8 @@ button.s{min-height:32px;padding:2px 8px;font-size:14px}
 .bar{height:10px;background:#123f46;border-radius:5px;overflow:hidden;min-width:80px}
 .bar i{display:block;height:100%;background:var(--acc)}
 #say{color:#ff8a8a;min-height:20px}
-.lb td:first-child{width:28px;font:700 16px "Pixelify Sans",sans-serif;color:#ffd77a}
-.lb b{font:700 17px "Pixelify Sans",sans-serif}
+.lb td:first-child{width:28px;font:700 16px "Fredoka",sans-serif;color:#ffd77a}
+.lb b{font:700 17px "Fredoka",sans-serif}
 </style>
 </head>
 <body>
