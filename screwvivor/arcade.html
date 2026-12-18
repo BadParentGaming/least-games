@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Screwvivor Arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="sv-style.css?v=1">
+<script src="../config.js"></script>
+<script>/* this page always runs the arcade, so make sure the shared code sees ?arcade */
+if(!/[?&]arcade\b/.test(location.search))history.replaceState(null,'',location.pathname+(location.search?location.search+'&':'?')+'arcade'+location.hash);</script>
+<style>
+body{font-size:15px}
+.wrap{max-width:1300px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;background:var(--deep);border-bottom:3px solid var(--line);padding:10px 14px;position:sticky;top:0;z-index:5}
+header img{height:48px}
+.ttl{font:400 22px "Lilita One",sans-serif;color:#ffd77a;letter-spacing:.5px}
+.ph{font:700 20px "Pixelify Sans",sans-serif;color:var(--sand)}
+.clk{font:700 24px "Pixelify Sans",sans-serif;font-variant-numeric:tabular-nums}
+header .sp{flex:1}
+#bNext{background:var(--sand);color:#2a1d0c;border-color:var(--sand);font-size:18px;min-width:170px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:12px}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--deep);border:2px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:14px}
+.box h2{font:700 18px "Pixelify Sans",sans-serif;color:var(--sand);margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.box h2 small{font:400 13px system-ui;color:var(--soft);margin-left:auto}
+table{width:100%;border-collapse:collapse}
+td,th{padding:4px 6px;border-bottom:1px solid #123f46;text-align:left;vertical-align:middle}
+th{font:600 13px "Pixelify Sans",sans-serif;color:var(--soft)}
+td canvas{width:30px;height:30px;vertical-align:middle}
+.tag{display:inline-block;font:600 12px "Pixelify Sans",sans-serif;padding:1px 7px;border-radius:999px;background:#123f46;margin:1px}
+.tag.gold{background:#4a3a10;color:#ffd77a}.tag.red{background:#5a1414;color:#ffb0a8}
+button.s{min-height:32px;padding:2px 8px;font-size:14px}
+.form{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:6px 10px;align-items:center}
+.form input,.form select,.inp{font:15px system-ui;min-height:36px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:3px 8px;width:100%}
+.form label{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.note{color:var(--soft);font-size:13px}
+.login{max-width:420px;margin:40px auto;display:flex;flex-direction:column;gap:10px}
+.login input{font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:6px 12px}
+.bar{height:10px;background:#123f46;border-radius:5px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--acc)}
+#say{color:#ff8a8a;min-height:20px}
+.lb td:first-child{width:28px;font:700 16px "Pixelify Sans",sans-serif;color:#ffd77a}
+.lb b{font:700 17px "Pixelify Sans",sans-serif}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <img src="sv-logo.webp" alt="Screwvivor" style="width:300px;margin:0 auto">
+  <p><b>Arcade</b> host sign-in (same account as the Least Games host).</p>
+  <input id="em" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button id="go">Sign in</button><p id="lerr" style="color:#ff8a8a"></p>
+</div>
+<div id="main" hidden>
+<header>
+  <img src="sv-logo.webp" alt="Screwvivor">
+  <div><div class="ttl">ARCADE</div><div class="ph" id="ph">Lobby</div></div>
+  <div class="clk" id="clk"></div>
+  <div class="sp"></div>
+  <button class="s" id="bAdd">+30s</button>
+  <button class="s" id="bEnd">End timer</button>
+  <button class="s" id="bLobby">Back to lobby</button>
+  <button id="bNext">Start playing</button>
+</header>
+<div class="wrap">
+  <p id="say"></p>
+  <p class="note">The arcade is separate from Screwvivor: it has its own players, its own join link and its own scores, and it never touches a Screwvivor game. No camp, no votes, nobody gets voted out: just mini games back to back.</p>
+  <div class="cols">
+    <div>
+      <section class="box"><h2>Up next</h2>
+        <div class="row"><select class="inp" id="gSel" style="flex:1"></select></div>
+        <div class="form" id="gForm"></div>
+        <div class="row"><button id="gUse">Play this next</button><span class="note" id="gNext"></span></div>
+        <p class="note">Press <b>Start playing</b> (or <b>Next game</b> after results). Everyone gets a few seconds to read the rules, then the countdown starts.</p>
+      </section>
+      <section class="box"><h2 id="chH">Now playing</h2><div id="chLive" class="note">No game running.</div></section>
+      <section class="box"><h2>Players <small id="pc"></small></h2>
+        <table><thead><tr><th></th><th>Name</th><th>Points</th><th>Wins</th><th></th></tr></thead><tbody id="ptab"></tbody></table>
+        <div class="row"><span class="note">Join link for Discord:</span><input class="inp" id="joinLink" readonly style="flex:1;min-width:220px"><button class="s" id="copyLink">Copy</button></div>
+        <div class="row"><span class="note">Join code:</span><input class="inp" id="passIn" style="width:160px"><button class="s" id="setPass">Set code</button></div>
+        <div class="row"><span class="note">Test bots:</span><input class="inp" id="botN" type="number" min="1" max="14" value="4" style="width:70px"><button class="s" id="botAdd">Add bots</button><button class="s" id="botDel">Remove all bots</button></div>
+        <p class="note">People can join at any time; they play from the next game on.</p>
+      </section>
+    </div>
+    <div>
+      <section class="box"><h2>Leaderboard <small id="lbN"></small></h2><table class="lb"><tbody id="lb"></tbody></table>
+        <p class="note">Every game, last place gets 1 point and each place above gets 1 more; the winner gets a bonus point.</p>
+        <div class="row"><button class="s" id="lbReset">Reset scores</button></div></section>
+      <section class="box"><h2>Settings</h2>
+        <div class="form">
+          <label for="sBuy">Seconds to read the rules before each game</label><input id="sBuy" type="number" min="3" max="60">
+          <label for="sAuto">Auto-play: random games back to back, 10 seconds of results between them</label><input type="checkbox" id="sAuto" style="width:22px;height:22px">
+          <label for="sGames">Auto-play only these games (blank = all)</label><select id="sGames" multiple size="6" style="height:auto"></select>
+        </div>
+        <p class="note">On stream: add a Browser source with <code id="strUrl"></code> at 1920×1080.</p>
+        <div class="row" style="margin-top:14px"><button class="s" id="reset" style="border-color:#ff6b5b;color:#ff8a8a">Reset the arcade</button><span class="note">Removes every player and score.</span></div>
+      </section>
+    </div>
+  </div>
+</div>
+</div>
+<script type="module">
+import * as S from './sv-core.js';
+import {SPR} from './sv-sprites.js';
+import {createIsland} from './sv-world.js';
+import * as G from './sv-games.js';
+import {createEngine} from './sv-engine.js';
+import {createBots} from './sv-bots.js';
+const {esc,fmt}=S;const $=id=>document.getElementById(id);
+await S.init('host');
+const island=createIsland(SPR);
+const say=m=>{$('say').textContent=m||'';if(m)setTimeout(()=>{if($('say').textContent===m)$('say').textContent=''},6000)};
+let E=null;
+const pic=(k,size=30)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=island.CH[k];if(!ch)return c;const d=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d);return c};
+
+if(!S.SV.uid){$('login').hidden=false;$('go').onclick=async()=>{try{await S.hostLogin($('em').value,$('pw').value);location.reload()}catch(e){$('lerr').textContent='Sign-in failed.'}};}
+else start();
+
+async function start(){
+  $('main').hidden=false;
+  let refreshQ=false;
+  E=createEngine({island,say,refresh:()=>{if(!refreshQ){refreshQ=true;requestAnimationFrame(()=>{refreshQ=false;render()})}},refreshDM:()=>{}});
+  await E.boot();
+  if(S.SV.mode==='demo')window.__E=E;
+  /* arcade rules: challenges only, nothing to buy, no jury */
+  const st=E.eng.settings;
+  if(!st.arcade){st.buyLen=10}
+  Object.assign(st,{arcade:1,seq:'challenge',juryPlays:0});E.setSetting('arcade',1);
+  const B=createBots(E,island);B.start();
+  $('botAdd').onclick=async()=>{if(!['lobby','results'].includes(E.eng.phase)){say('Add bots between games.');return}await B.add(Math.max(1,Math.min(14,Number($('botN').value)||4)));say('Bots added.')};
+  $('botDel').onclick=async()=>{if(confirm('Remove every bot?')){await B.removeAll();say('Bots removed.')}};
+  const pass=await S.get('hostonly/joinPass');$('passIn').value=pass||'';
+  if(!pass){const p=Math.random().toString(36).slice(2,7);await S.set('hostonly/joinPass',p);$('passIn').value=p}
+  const base=(window.LG_CONFIG||{}).siteUrl||location.href.replace(/screwvivor\/.*/,'');
+  const updLink=()=>{$('joinLink').value=base+'screwvivor/play.html?arcade&k='+encodeURIComponent($('passIn').value.trim())+(S.SV.mode==='demo'?'&demo':'')};updLink();
+  $('strUrl').textContent=base+'screwvivor/stream.html?arcade';
+  $('setPass').onclick=async()=>{const v=$('passIn').value.trim();if(!v)return;await S.set('hostonly/joinPass',v);updLink();say('Join code saved.')};
+  $('copyLink').onclick=()=>{navigator.clipboard?.writeText($('joinLink').value);say('Link copied.')};
+  $('bNext').onclick=()=>{if(E.eng.phase==='lobby'&&!E.alive().length){say('Nobody has joined yet.');return}E.next()};
+  $('bEnd').onclick=()=>E.endNow();
+  $('bAdd').onclick=()=>E.extendTimer(30);
+  $('bLobby').onclick=()=>{if(['prechallenge','challenge'].includes(E.eng.phase)&&!confirm('Stop this game and go back to the lobby? It will not score.'))return;E.toLobby()};
+  $('lbReset').onclick=()=>{if(confirm('Reset everyone\'s points to zero?'))E.resetBoard()};
+  $('reset').onclick=async()=>{if(confirm('Reset the arcade? Every player and score is removed.')){await E.reset();Object.assign(E.eng.settings,{arcade:1,seq:'challenge',juryPlays:0,buyLen:Number($('sBuy').value)||10});E.setSetting('arcade',1);say('Reset. New lobby.')}};
+  /* settings */
+  $('sBuy').value=E.eng.settings.buyLen;$('sBuy').onchange=()=>E.setSetting('buyLen',Math.max(3,Math.min(60,Number($('sBuy').value)||10)));
+  $('sAuto').checked=E.eng.settings.mode==='auto';$('sAuto').onchange=()=>E.setSetting('mode',$('sAuto').checked?'auto':'host');
+  const pool=String(E.eng.settings.games||'').split(',').filter(Boolean);
+  G.GAMES.forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name;o.selected=pool.includes(g.id);$('sGames').append(o)});
+  $('sGames').onchange=()=>E.setSetting('games',[...$('sGames').selectedOptions].map(o=>o.value).join(','));
+  /* game picker */
+  {const o=document.createElement('option');o.value='';o.textContent='Random game';$('gSel').append(o)}
+  G.GAMES.forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name+(G.SHARED.has(g.id)?' (everyone on one board)':'');$('gSel').append(o)});
+  let gOpts={};
+  const HIDE_SET=(gm,s)=>s.id==='adv'||s.id==='bots'||(gm.id==='plinko'&&s.id==='mode');
+  const buildG=()=>{const id=$('gSel').value;if(!id){$('gForm').innerHTML='';gOpts={};return}const gm=G.gameById(id);gOpts=G.defaults(gm);delete gOpts.adv;
+    $('gForm').innerHTML=`<p class="note" style="grid-column:1/-1;margin:2px 0 6px">${esc(gm.rules)}</p>`+gm.settings.filter(s=>!HIDE_SET(gm,s)).map(s=>{const id='go-'+s.id,v=gOpts[s.id];
+      if(s.type==='check')return `<label for="${id}">${esc(s.label)}</label><input type="checkbox" id="${id}" ${v?'checked':''} style="width:22px;height:22px">`;
+      if(s.type==='select')return `<label for="${id}">${esc(s.label)}</label><select id="${id}">${s.opts.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
+      if(s.type==='area')return `<label for="${id}">${esc(s.label)}</label><textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`;
+      return `<label for="${id}">${esc(s.label)}</label><input id="${id}" type="${s.type==='number'?'number':'text'}" value="${esc(v)}">`}).join('');
+    gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value}})};
+  $('gSel').onchange=buildG;buildG();
+  $('gUse').onclick=()=>{const id=$('gSel').value;if(!id){E.setNextGame(null);say('The next game will be random.');return}
+    const gm=G.gameById(id);const err=gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}
+    E.setNextGame({id:gm.id,opts:Object.assign({},gOpts)});say(gm.name+' is next.')};
+  setInterval(renderClock,250);
+  render();
+}
+
+const renderClock=()=>{if(!E||!E.eng)return;const e=E.eng,l=e.endsAt?(e.endsAt-S.now())/1000:null;$('clk').textContent=l!=null&&l>0?fmt(l):''};
+function render(){
+  const e=E.eng,P=E.players;if(!e)return;
+  const g=e.challenge&&G.gameById(e.challenge.id);
+  $('ph').textContent={lobby:'Lobby',prechallenge:'Reading the rules: '+(g?g.name:''),challenge:'Playing: '+(g?g.name:''),results:'Results: '+(g?g.name:'')}[e.phase]||e.phase;
+  $('bNext').textContent={lobby:'Start playing',prechallenge:'Start now',challenge:'End game',results:'Next game'}[e.phase]||'Next';
+  $('bLobby').disabled=e.phase==='lobby';
+  $('sAuto').checked=e.settings.mode==='auto';
+  renderClock();
+  const Bd=e.board||{};
+  /* players */
+  const us=Object.keys(P).sort((a,b)=>((Bd[b]||{}).pts||0)-((Bd[a]||{}).pts||0)||(P[a].joinedAt||0)-(P[b].joinedAt||0));
+  $('pc').textContent=us.length+' joined';
+  const tb=$('ptab');tb.innerHTML='';
+  us.forEach(u=>{const p=P[u],tr=document.createElement('tr'),b=Bd[u]||{};
+    const td=h=>{const c=document.createElement('td');if(typeof h==='string')c.innerHTML=h;else c.append(h);tr.append(c);return c};
+    td(pic(p.ch,15));td(`<b>${esc(p.name)}</b>${p.bot?' <span class="tag">bot</span>':''}${(E.pos[u]||{}).off?' <span class="tag red">Offline</span>':''}`);
+    td(String(b.pts||0));td(String(b.wins||0));
+    const k=td('');const btn=document.createElement('button');btn.className='s';btn.textContent='Remove';btn.onclick=()=>{if(confirm('Remove '+p.name+'?'))E.kick(u)};k.append(btn);
+    tb.append(tr)});
+  /* leaderboard */
+  const ids=Object.keys(Bd).filter(u=>P[u]).sort((a,b)=>Bd[b].pts-Bd[a].pts||Bd[b].wins-Bd[a].wins);
+  $('lbN').textContent=e.played?e.played+' game'+(e.played>1?'s':'')+' played':'';
+  $('lb').innerHTML=ids.map((u,i)=>`<tr><td>${i+1}</td><td>${esc(E.name(u))}</td><td><b>${Bd[u].pts}</b> pts</td><td class="note">${Bd[u].wins} win${Bd[u].wins===1?'':'s'} · ${Bd[u].games} played${e.phase==='results'&&(e.lastPts||{})[u]?` · <span class="tag gold">+${e.lastPts[u]}</span>`:''}</td></tr>`).join('')||'<tr><td></td><td class="note">No games played yet.</td></tr>';
+  /* up next + live */
+  $('gNext').textContent=e.nextGame?'Up next: '+G.gameById(e.nextGame.id).name:'Up next: random';
+  if(e.challenge&&g&&['prechallenge','challenge','results'].includes(e.phase)){const rk=E.rankChallenge();
+    $('chH').textContent=(e.phase==='results'?'Final order: ':'Now playing: ')+g.name;
+    $('chLive').innerHTML=rk.map((r,i)=>`<div class="row" style="margin:2px 0"><b style="width:22px">${i+1}</b><span style="width:150px">${esc(E.name(r.u))}</span><div class="bar" style="flex:1"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="note" style="width:150px;text-align:right">${r.s?esc(G.labelOf(g,e.challenge.opts,r.s)):'—'}</span></div>`).join('')||'<p class="note">Nobody is playing.</p>'}
+  else{$('chH').textContent='Now playing';$('chLive').innerHTML='<p class="note">No game running.</p>'}
+}
+</script>
+</body>
+</html>

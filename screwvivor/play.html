@@ -122,6 +122,7 @@ const {esc,fmt}=S;
 const $=id=>document.getElementById(id);
 
 await S.init('player');
+if(S.ARCADE){document.title='Screwvivor Arcade';const cr=document.getElementById('cred');if(cr)cr.style.display='none'}
 const ME=S.SV.uid;
 const isl=createIsland(SPR);
 const CHK=Object.keys(isl.CH);
@@ -144,7 +145,7 @@ const renderJoin=()=>{
   if(joined)return;
   const taken=new Set(Object.values(players).map(p=>p.ch));
   const jb=$('joinBody');
-  if(st.phase&&st.phase!=='lobby'&&!players[ME]){jb.innerHTML=`<p>The game has already started. Watch along on stream!</p>`;return}
+  if(!S.ARCADE&&st.phase&&st.phase!=='lobby'&&!players[ME]){jb.innerHTML=`<p>The game has already started. Watch along on stream!</p>`;return}
   if(jb.dataset.built==='1'){[...jb.querySelectorAll('.pick')].forEach(b=>{b.disabled=taken.has(b.dataset.k)&&b.dataset.k!==sel});return}
   jb.dataset.built='1';
   jb.innerHTML=`<div class="field"><label for="jName">Your name</label><input id="jName" maxlength="20" autocomplete="nickname" placeholder="Your YouTube name"></div>
@@ -250,7 +251,7 @@ const HOWTO=`<h2>How to play<button class="x" aria-label="Close">✕</button></h
 <p><b>Challenges</b> are on your phone. The winner gets immunity. You can buy that challenge's advantage with credits.</p>
 <p><b>Tribal council</b>: vote on your phone. Ties go to a revote, then rocks. At the end the jury picks the Sole Screwvivor.</p>
 </div><button class="big" id="howOk" style="width:100%;margin-top:8px">Got it</button>`;
-const showHow=()=>{sheetMode='how';card.innerHTML=HOWTO;card.querySelector('.x').onclick=closeSheet;$('howOk').onclick=closeSheet;sheet.classList.add('on')};
+const showHow=()=>{if(S.ARCADE)return;sheetMode='how';card.innerHTML=HOWTO;card.querySelector('.x').onclick=closeSheet;$('howOk').onclick=closeSheet;sheet.classList.add('on')};
 const ADV={idol:'Hidden Immunity Idol',steal:'Steal a Vote',extra:'Extra Vote'};
 const ADVD={idol:'Play it at tribal council after the votes are cast. Any votes against the person you play it for do not count.',steal:'Play it at the start of a vote. Pick a player: they lose their vote and you cast it.',extra:'Play it at the start of a vote. You cast two votes.'};
 $('bInv').onclick=()=>{sheetMode='bag';const inv=priv.inv||{};const ks=Object.keys(ADV).filter(k=>inv[k]);
@@ -277,6 +278,10 @@ const renderOver=()=>{
   if(!me){showOver(false);return}
   if(ph==='prechallenge'||ph==='challenge'){renderChal();return}
   stopChal();
+  if(S.ARCADE&&ph==='results'){const key='arc'+JSON.stringify(st.results||[])+JSON.stringify((st.board||{})[ME]||{});
+    if(key===lastOverKey)return;lastOverKey=key;showOver(true);const c=st.challenge||{},gm=G.gameById(c.id),res=st.results||[],place=res.indexOf(ME),b=(st.board||{})[ME]||{pts:0,wins:0},pts=(st.last||{})[ME];
+    const rank=Object.keys(st.board||{}).sort((x,y)=>(st.board[y].pts||0)-(st.board[x].pts||0)).indexOf(ME);
+    overIn.innerHTML=`<h2>${esc(gm?gm.name:'Game')} · results</h2>${place>=0?`<p style="font:700 28px 'Pixelify Sans',sans-serif;color:#ffd77a">${place===0?'You won!':'You placed '+(place+1)+' of '+res.length}</p>`:'<p>You sat this one out.</p>'}${pts?`<p>+${pts} point${pts>1?'s':''} this game</p>`:''}<p><b>${b.pts||0} points</b> in total${rank>=0?' · '+(rank+1)+(['st','nd','rd'][rank]||'th')+' on the leaderboard':''}${b.wins?' · '+b.wins+' win'+(b.wins>1?'s':''):''}</p><ol style="text-align:left;margin:10px auto;max-width:320px">${res.slice(0,10).map(u=>`<li>${esc(nameOf(u))}${u===ME?' <b>(you)</b>':''}</li>`).join('')}</ol><p class="note">The next game starts soon.</p>`;return}
   if(ph==='tribal'||ph==='final'){
     const key=JSON.stringify([ph,tr.stage,tr.voters,tr.cands,(priv.vote||{}),tr.reads?.length,tr.out,inv,tr.idolOpen,priv.stolen,tr.tie,tr.final,tr.text&&tr.stage==='talk'?(tr.qa||[]).map(x=>[x.a,x.hid,x.q]):0,me.status]);
     if($('qaTxt'))qaDraft=$('qaTxt').value;if($('jqTxt'))jqDraft=$('jqTxt').value;

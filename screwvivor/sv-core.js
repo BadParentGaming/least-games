@@ -1,6 +1,8 @@
 // SCREWVIVOR shared core: live link to Firebase (or an offline demo between tabs).
 // Everything lives under /sv so it never touches Least Games data under /lg.
-const ROOT = 'sv';
+// ?arcade runs the separate mini-games arcade under /sva, so it never touches a real game under /sv.
+export const ARCADE = /[?&]arcade\b/.test(location.search);
+const ROOT = ARCADE ? 'sva' : 'sv';
 const FB_VERSION = '10.12.2';
 
 export const SV = { mode: null, uid: null, offset: 0 };
@@ -73,8 +75,8 @@ async function firebaseImpl(cfg, role) {
 
 // DEMO MODE: the whole game lives in this browser's storage and syncs between tabs.
 function demoImpl(role) {
-  const KEY = 'sv-demo-db';
-  const ch = new BroadcastChannel('sv-demo');
+  const KEY = ROOT + '-demo-db';
+  const ch = new BroadcastChannel(ROOT + '-demo');
   const subs = new Set();
   let tree = load();
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
@@ -120,7 +122,7 @@ function demoImpl(role) {
   }
   function commit() { prune(tree); localStorage.setItem(KEY, JSON.stringify(tree)); ch.postMessage(1); fire(); }
   ch.onmessage = () => { tree = load(); fire(); };
-  const uidKey = 'sv-demo-uid-' + role;
+  const uidKey = ROOT + '-demo-uid-' + role;
   return {
     anon: async () => {
       let u = sessionStorage.getItem(uidKey);

@@ -34,7 +34,8 @@ export const DEFAULTS = {
   readGap: 3,            // auto mode: seconds between votes being read
   jury: 0,               // jury size; 0 = automatic (always odd)
   seq: 'camp,challenge,camp,tribal', // what happens each day
-  games: ''              // challenge ids for auto mode, comma separated; blank = all solo ones
+  games: '',             // challenge ids for auto mode, comma separated; blank = all solo ones
+  arcade: 0              // 1 = mini-games arcade: challenges only, nobody is voted out, points go on a leaderboard
 };
 export const ADV = { idol: 'Hidden Immunity Idol', steal: 'Steal a Vote', extra: 'Extra Vote' };
 export const TRIBAL_QS = ['Who do you trust least right now?', 'Who is running this tribe?', 'How safe do you feel tonight, from 1 to 10?', 'Has anyone lied to you this game?', 'Who is playing harder than they let on?', 'What would you say to anyone thinking of writing your name down?', 'Who did the most work around camp?', 'If you had an idol tonight, would you play it?', 'Who would you least want to sit next to at the end?', 'Did today\'s challenge change the vote?', 'Who has the most credits, and should that worry us?', 'Is there an alliance in this tribe? Who is in it?', 'Who is the biggest threat to win?', 'What is one thing you would do differently so far?', 'Who did you talk to the most today, and why?', 'Is someone here being screwed over? By who?'];
@@ -54,7 +55,7 @@ export function createEngine(ui) {
     settings: Object.assign({}, DEFAULTS), phase: 'lobby', round: 0, seqI: 0, campI: 0, endsAt: null,
     credits: {}, work: {}, inv: {}, spots: {}, claims: {}, alerted: {}, alert: null, immune: {},
     challenge: null, nextGame: null, results: null, tribal: null, history: [], finds: [], uses: [], screws: [], gifts: [], favors: {}, log: [],
-    outOrder: [], jury: [], juryFrom: 0, winner: null, startCount: 0, view: { mode: 'zone', z: 4 }, priv: {}, proc: {}, claimSince: 0
+    outOrder: [], jury: [], juryFrom: 0, winner: null, startCount: 0, board: {}, played: 0, view: { mode: 'zone', z: 4 }, priv: {}, proc: {}, claimSince: 0
   });
 
   /* ------------------------------------------------ persistence + publishing */
@@ -69,7 +70,7 @@ export function createEngine(ui) {
         credits: eng.credits, answerLen: s.answerLen, favors: eng.favors || {}, giftCreditCost: s.giftCreditCost, hintCost: s.hintCost, buybackCost: s.buybackCost, buybackClose: s.buybackClose, buyback: eng.buyback || null, juryPlays: s.juryPlays, juryRank: eng.juryRank || null, cap: s.cap, workPerCredit: s.workPerCredit, hideCost: s.hideCost, advCost: s.advCost, headCost: s.headCost, screwCost: s.screwCost, campScrewCost: s.campScrewCost, campScrewLen: s.campScrewLen, alert: eng.alert,
         immune: eng.immune, view: eng.view, mode: s.mode, jury: eng.jury, winner: eng.winner, recap: eng.recap || null, campStart: eng.campStart || null,
         challenge: eng.challenge ? { id: eng.challenge.id, opts: eng.challenge.opts, seed: eng.challenge.seed, startAt: eng.challenge.startAt, limit: eng.challenge.limit, jury: eng.challenge.jury || [], adv: eng.challenge.adv || {}, head: eng.challenge.head || {}, sell: eng.challenge.sell || {}, screwed: Object.fromEntries(Object.entries(eng.challenge.screw || {}).map(([v, x]) => [v, x.type])) } : null,
-        results: eng.results,
+        results: eng.results, arcade: s.arcade ? 1 : 0, board: s.arcade ? eng.board || {} : null, played: eng.played || 0, last: s.arcade ? eng.lastPts || null : null,
         tribal: tr ? { stage: tr.stage, seq: tr.seq, voters: tr.voters, cands: tr.cands, allAlive: tr.allAlive, reads: tr.reads.slice(0, tr.readI), idolsPlayed: tr.stage === 'read' || tr.stage === 'result' || tr.stage === 'deadlock' ? Object.keys(tr.idols) : [], out: tr.stage === 'result' ? tr.out : null, outJury: tr.stage === 'result' ? !!tr.outJury : false, tie: tr.tie || null, rocks: tr.rocks || null, winner: tr.winner || null, final: !!tr.final, finalists: tr.finalists || null, nVoted: Object.keys(tr.votes).length, text: s.tribalMode === 'text', qa: (tr.qa || []).map((x) => ({ q: x.q, to: x.to, by: x.by || null, a: x.hid ? null : x.a, hid: !!x.hid, t: x.t, open: x.a == null && !x.hid && now() - x.t < s.answerLen * 1000 })) } : null,
         reveal: eng.phase === 'over' ? { history: eng.history, finds: eng.finds, uses: eng.uses, outOrder: eng.outOrder, screws: eng.screws, gifts: eng.gifts } : null
       });
@@ -85,7 +86,7 @@ export function createEngine(ui) {
 
   function startGame() {
     const a = alive();
-    if (a.length < 3) return ui.say('You need at least 3 players.');
+    if (a.length < (eng.settings.arcade ? 1 : 3)) return ui.say(eng.settings.arcade ? 'Nobody has joined yet.' : 'You need at least 3 players.');
     eng.round = 1; eng.seqI = 0; eng.startCount = a.length; eng.outOrder = []; eng.jury = []; eng.history = []; eng.finds = []; eng.uses = []; eng.screws = []; eng.gifts = []; eng.favors = {};
     a.forEach((u) => { eng.credits[u] = 0; eng.inv[u] = { idol: 0, steal: 0, extra: 0 }; privSet(u, 'inv', eng.inv[u]); });
     const J = jurySize(a.length); eng.juryFrom = Math.max(0, (a.length - 2) - J);
@@ -143,7 +144,7 @@ export function createEngine(ui) {
   }
   function startPreChallenge() {
     const g = pickGame(), gm = G.gameById(g.id), o = Object.assign(G.defaults(gm), g.opts || {}); delete o.adv;
-    const sell = Object.assign({ own: gm.settings.some((s) => s.id === 'adv'), head: false, late: false, fog: false }, g.sell || {}); if (!G.headAllowed(gm, o)) { sell.head = false; sell.late = false; } if (!gm.settings.some((s) => s.id === 'adv')) sell.own = false;
+    const sell = eng.settings.arcade ? { own: false, head: false, late: false, fog: false } : Object.assign({ own: gm.settings.some((s) => s.id === 'adv'), head: false, late: false, fog: false }, g.sell || {}); if (!G.headAllowed(gm, o)) { sell.head = false; sell.late = false; } if (!gm.settings.some((s) => s.id === 'adv')) sell.own = false;
     eng.challenge = { id: g.id, opts: o, seed: Math.floor(Math.random() * 1e9), adv: {}, head: {}, screw: {}, sell, jury: Number(eng.settings.juryPlays) && !G.SHARED.has(g.id) ? (eng.jury || []).slice() : [], limit: G.limitOf(gm, o), startAt: null };
     alive().concat(eng.jury || []).forEach((u) => S.remove('live/' + u));
     eng.results = null; eng.juryRank = null; sx = null; eng.sxSave = null; S.remove('cs');
@@ -183,6 +184,9 @@ export function createEngine(ui) {
     if (jr.length) { eng.favors = eng.favors || {}; const award = (u, n) => { if (!n) return; eng.favors[u] = (eng.favors[u] || 0) + n; log('favor', { u, n }); };
       award(jr[0].u, Number(eng.settings.juryFavor1) || 0); if (jr.length >= 3 && jr[1]) award(jr[1].u, Number(eng.settings.juryFavor2) || 0); }
     eng.results = rk.map((r) => r.u);
+    if (eng.settings.arcade) { /* leaderboard: last place gets 1 point, each place above gets one more, the winner a bonus point */
+      const played = rk.filter((r) => r.s), n = played.length; eng.board = eng.board || {}; eng.lastPts = {}; eng.played = (eng.played || 0) + 1;
+      played.forEach((r, i) => { const pts = n - i + (i === 0 && n > 1 ? 1 : 0), b = eng.board[r.u] || (eng.board[r.u] = { pts: 0, wins: 0, games: 0 }); b.pts += pts; b.games++; if (i === 0) b.wins++; eng.lastPts[r.u] = pts; }); }
     const seq = seqList(), tribalAhead = seq.slice(eng.seqI + 1).includes('tribal');
     if (rk.length && tribalAhead) { eng.immune = { [rk[0].u]: 1 }; log('immunity', { u: rk[0].u, game: eng.challenge.id }); }
     eng.history.push({ round: eng.round, challenge: eng.challenge.id, order: eng.results });
@@ -513,6 +517,8 @@ export function createEngine(ui) {
     endNow() { if (eng.endsAt) { eng.endsAt = now(); } else next(); },
     clearAlert() { eng.alert = null; publish(); },
     kick(u) { S.remove('players/' + u); S.remove('pos/' + u); },
+    resetBoard() { eng.board = {}; eng.lastPts = null; eng.played = 0; publish(); },
+    toLobby() { eng.phase = 'lobby'; eng.endsAt = null; eng.challenge = null; eng.results = null; publish(); },
     reset: async () => { eng = fresh(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
     markClaimsFromNow() { eng.claimSince = now(); }
   };
