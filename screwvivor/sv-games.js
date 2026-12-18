@@ -787,7 +787,7 @@ const BRANCH={
         if(api.live())for(const n of nuts){if(n.hit||n.done||t<n.t)continue;if(n.y0==null)n.y0=-st.cam-60;
           n.y=n.y0+(t-n.t)*430;if(n.y>H-st.cam+40){n.done=true;continue}
           if(st.lv>0&&n.side===sideOf(st.lv)&&Math.abs(n.y-(yOfLv(st.lv)-20))<18){n.hit=true;st.lv=Math.max(0,st.lv-3);st.stun=.9;st.hits++;st.flash='Bonk! Down 3';st.flashT=1;SFX.bad();report()}}
-        const target=Math.max(0,st.lv*GAP-260);st.cam+=(target-st.cam)*Math.min(1,dt*6);const off=st.cam;
+        const target=Math.max(0,st.lv*GAP-90);st.cam+=(target-st.cam)*Math.min(1,dt*6);const off=st.cam;
         const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#6cc0e8');gr.addColorStop(1,'#bfe6d0');g.fillStyle=gr;g.fillRect(0,0,W,H);
         g.fillStyle='rgba(40,110,50,.35)';for(let i=0;i<8;i++){const y=((i*130+off*.4)%(H+160))-80;g.beginPath();g.arc(i%2?20:W-20,y,60,0,7);g.fill()}
         g.save();g.translate(0,off);
