@@ -112,13 +112,14 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
 <script type="module">
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
+import {SPR2} from './sv-cast.js';
 import {createIsland} from './sv-world.js';
 import * as G from './sv-games.js';
 import {createEngine,DEFAULTS,ADV,SCREWS,TRIBAL_QS,FINAL_QS} from './sv-engine.js';
 import {createBots} from './sv-bots.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('host');
-const island=createIsland(SPR);
+const island=createIsland({...SPR,...SPR2});
 const say=m=>{$('say').textContent=m||'';if(m)setTimeout(()=>{if($('say').textContent===m)$('say').textContent=''},6000)};
 let E=null;
 const pic=(k,size=30)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=island.CH[k];if(!ch)return c;const d=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d);return c};

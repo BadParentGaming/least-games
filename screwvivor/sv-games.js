@@ -26,11 +26,11 @@ const sky=(g,top,bot)=>{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop
 /* the player's own island avatar: {img,w,h,glide,bounce} from the sprite sheet (frame 0 standing, 1-6 walking).
    drawAv puts its feet at (x,y), h pixels tall; returns false when there is no avatar so the game draws its stand-in. */
 /* action poses (sv-poses.js): one atlas per character, facing right. o.pose picks one; walk alternates run1/run2. */
-let POSES=null;const PIM={},PLEFT={recoil:1,axdown:1,hamswing:1,knocked:1};import('./sv-poses.js').then(m=>{POSES=m.POSES}).catch(()=>{});
+let POSES=null;const PIM={},PLEFT={recoil:1,axdown:1,hamswing:1,knocked:1};import('./sv-poses.js').then(m=>{POSES=Object.assign({},POSES,m.POSES)}).catch(()=>{});import('./sv-cast.js').then(m=>{POSES=Object.assign({},POSES,m.POSES2)}).catch(()=>{});
 const poseSet=()=>{const a=CUR.av,P=a&&a.k&&POSES&&POSES[a.k];if(!P)return null;let i=PIM[a.k];if(!i){i=PIM[a.k]=new Image();i.src=P.src}return i.complete&&i.naturalWidth?{P,img:i}:null};
 const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
   const ps=poseSet();
-  if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(Math.floor(o.walk/1.5)%2?'run2':'run1'):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==!!PLEFT[nm];
+  if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(P.f.run3?['run1','run2','run3','run2'][Math.floor(o.walk/1.1)%4]:(Math.floor(o.walk/1.5)%2?'run2':'run1')):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==!!PLEFT[nm];
     if(o.shadow!==false){const nw=P.f.neutral[2]*s;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(pf)g.scale(-1,1);if(o.rot)g.rotate(o.rot);
     g.drawImage(img,f[0],f[1],f[2],f[3],-f[4]*s,-f[5]*s,f[2]*s,f[3]*s);g.restore();return 'pose'}

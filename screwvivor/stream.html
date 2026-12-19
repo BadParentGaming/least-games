@@ -75,11 +75,12 @@ table.rev td,table.rev th{border-bottom:1px solid #1d5058;padding:.4vh .6vw;text
 <script type="module">
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
+import {SPR2} from './sv-cast.js';
 import {createIsland} from './sv-world.js';
 import * as G from './sv-games.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
-const isl=createIsland(SPR);
+const isl=createIsland({...SPR,...SPR2});
 let st={},players={},pos={},live={};
 S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{}}); S.on('live',v=>{live=v||{}});
 const nameOf=u=>players[u]?.name||'?';

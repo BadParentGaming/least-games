@@ -115,6 +115,7 @@ label.chk input{width:20px;height:20px;accent-color:var(--acc)}
 <script type="module">
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
+import {SPR2} from './sv-cast.js';
 import {createIsland} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
@@ -124,7 +125,7 @@ const $=id=>document.getElementById(id);
 await S.init('player');
 if(S.ARCADE){document.title='Screwvivor Arcade';const cr=document.getElementById('cred');if(cr)cr.style.display='none'}
 const ME=S.SV.uid;
-const isl=createIsland(SPR);
+const isl=createIsland({...SPR,...SPR2});
 const CHK=Object.keys(isl.CH);
 
 /* ---------- shared data ---------- */
