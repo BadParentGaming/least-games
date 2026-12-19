@@ -40,6 +40,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0c3036;col
 .qa .q{font:600 2.2vh 'Fredoka',sans-serif;color:#b9d6cf}.qa .q b{color:#f0d48a}
 .qa .a{font:400 3.6vh 'Lilita One',sans-serif;color:#fff;margin-top:.6vh}.qa .a.wait{color:#7f9a94;font-size:2.6vh}
 .qa .old{opacity:.7;padding:.8vh 1.2vw}.qa .old .a{font-size:2.4vh}
+.peff{position:absolute;left:50%;bottom:1.6vh;transform:translateX(-50%);width:50vw;display:none;align-items:center;gap:1.2vw;background:rgba(8,34,38,.93);border:3px solid rgba(240,212,138,.55);border-radius:18px;padding:.8vh 1.2vw .8vh .8vw;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.peff canvas{width:11vh;height:11vh;flex:none;border-radius:12px;background:#12474f}
+.peff .who{font:700 1.9vh "Fredoka",sans-serif;color:#f0d48a;letter-spacing:.06em;text-transform:uppercase}
+.peff .say{font:500 3.2vh/1.2 "Fredoka",sans-serif;color:#fff}.peff .say b{color:#ffd77a}
+.peff.pop{animation:pp .35s ease-out}@keyframes pp{from{transform:translateX(-50%) translateY(14px);opacity:0}to{transform:translateX(-50%);opacity:1}}
 .big{position:absolute;left:50%;top:76vh;transform:translateX(-50%);font:400 6vh "Lilita One",sans-serif;color:#fff;text-shadow:0 4px 0 #000;text-align:center;white-space:nowrap}
 .big small{display:block;font:600 2.6vh "Fredoka",sans-serif;color:#f0d48a;text-shadow:none}
 /* title / intermission screen */
@@ -65,6 +70,7 @@ table.rev td,table.rev th{border-bottom:1px solid #1d5058;padding:.4vh .6vw;text
   <div class="tally" id="tally"></div>
   <div class="big" id="big"></div>
   <div class="qa" id="qa"></div>
+  <div class="peff" id="peff"><canvas id="peffpic" width="132" height="132"></canvas><div><div class="who">Peff Jobst</div><div class="say" id="peffsay"></div></div></div>
 </div>
 <script type="module">
 import * as S from './sv-core.js';
@@ -87,7 +93,7 @@ const setHTML=(id,h)=>{if(html[id]!==h){html[id]=h;$(id).innerHTML=h}};
 const show=(id,on)=>{$(id).style.display=on?'block':'none'};
 
 /* ---------- tribal scene ---------- */
-const cv=$('cv');let tm=0;
+const cv=$('cv');let tm=0,resT=0,resKey='';const rrect=(g,x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
 const drawTribal=(dt,who)=>{const dpr=Math.min(2,devicePixelRatio||1),W=cv.clientWidth,H=cv.clientHeight;if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
   const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#05080f');gr.addColorStop(.6,'#1a1022');gr.addColorStop(1,'#2a160c');g.fillStyle=gr;g.fillRect(0,0,W,H);
@@ -101,13 +107,39 @@ const drawTribal=(dt,who)=>{const dpr=Math.min(2,devicePixelRatio||1),W=cv.clien
   const jury=(st.jury||[]).filter(u=>players[u]);let x0=.18,x1=.82;
   if(jury.length){x0=.34;const jx0=W*.03,jw=W*.25,jy=H*.47;g.fillStyle='rgba(60,36,18,.85)';g.fillRect(jx0,jy+H*.02,jw,H*.035);g.fillStyle='rgba(240,212,138,.9)';g.font=`700 ${H*.026}px "Fredoka",sans-serif`;g.textAlign='center';g.fillText('JURY',jx0+jw/2,jy-H*(jury.length>5?.22:.12));
     jury.forEach((u,i)=>{const p=players[u],ch=isl.CH[p.ch];if(!ch||!ch.img.complete)return;const cols=Math.min(jury.length,5),row=Math.floor(i/5),col=i%5,x=jx0+jw*((col+.5)/cols),y=jy+H*.02-row*H*.1,h=H*.1,w=h*ch.w/ch.h;g.globalAlpha=.9;g.drawImage(ch.img,0,0,ch.w,ch.h,x-w/2,y-h,w,h);g.globalAlpha=1;g.font=`600 ${H*.016}px "Fredoka",sans-serif`;g.lineWidth=3;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.022);g.fillStyle='#ddd';g.fillText(p.name,x,y+H*.022)})}
-  /* tribe on the benches */
-  const n=who.length;who.forEach((u,i)=>{const p=players[u];const ch=isl.CH[p?.ch];if(!ch||!ch.img.complete)return;const a=n>1?i/(n-1):.5,x=n===2?W*(a?.6:.4)+(jury.length?W*.04:0):W*(x0+(x1-x0)*a),y=H*(.71-Math.sin(a*Math.PI)*.04),h=H*.17,w=h*ch.w/ch.h;
-    g.save();g.translate(x,y);if(x<W/2)g.scale(-1,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
-    g.font=`600 ${H*.022}px "Fredoka",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,x,y+H*.03);g.fillStyle='#fff';g.fillText(p.name,x,y+H*.03)});
+  /* tribe on the benches, each with a torch. The voted-out player brings theirs to Peff and he snuffs it. */
+  const tr=st.tribal||{},ph=st.phase,outing=tr.stage==='result'&&tr.out&&!tr.winner;
+  const rk=outing?tr.seq+':'+tr.out:'';if(rk!==resKey){resKey=rk;resT=0}if(outing)resT+=dt;
+  const ptorch=(x,y,sz,fl)=>{g.fillStyle='#5a3a1c';g.fillRect(x-sz*.09,y-sz*1.1,sz*.18,sz*1.5);if(fl>.02){for(let i=0;i<3;i++){const f=Math.sin(tm*11+i*2+x)*sz*.05;g.fillStyle=['#ff4a0a','#ff9a2a','#ffe27a'][i];g.beginPath();g.ellipse(x+f,y-sz*1.25-sz*.2*(1-i*.15)*fl,sz*.2*(1-i*.22)*fl,sz*.42*(1-i*.2)*fl,0,0,7);g.fill()}
+    const rg=g.createRadialGradient(x,y-sz*1.3,0,x,y-sz*1.3,sz*2.2);rg.addColorStop(0,`rgba(255,170,70,${.2*fl})`);rg.addColorStop(1,'rgba(255,170,70,0)');g.fillStyle=rg;g.beginPath();g.arc(x,y-sz*1.3,sz*2.2,0,7);g.fill()}};
+  const ease=k=>k<0?0:k>1?1:k*k*(3-2*k);
+  const n=who.length;who.forEach((u,i)=>{const p=players[u];const ch=isl.CH[p?.ch];if(!ch||!ch.img.complete)return;const a=n>1?i/(n-1):.5,bx=n===2?W*(a?.6:.4)+(jury.length?W*.04:0):W*(x0+(x1-x0)*a),by=H*(.71-Math.sin(a*Math.PI)*.04),h=H*.17,w=h*ch.w/ch.h;
+    let x=bx,y=by,al=1,fl=1,bob=0;
+    if(outing&&u===tr.out){const tx=W*.5,ty=H*.6;
+      if(resT<2){const k=ease(resT/2);x=bx+(tx-bx)*k;y=by+(ty-by)*k;bob=Math.abs(Math.sin(resT*11))*H*.008}
+      else{x=tx;y=ty;if(resT<3.4)fl=Math.max(0,1-(resT-2)/.7);else{fl=0;const d=resT-3.4,dir=bx<W/2?-1:1;x=tx+dir*d*W*.1;y=ty;bob=Math.abs(Math.sin(d*11))*H*.008;al=Math.max(0,1-d/2.6)}}}
+    if(al<=0)return;
+    g.save();g.globalAlpha=al;g.translate(x,y-bob);const fx=(bx<W/2)?-1:1;g.save();g.scale(fx,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
+    ptorch(w*.5+H*.012,-h*.32,H*.03,fl);
+    if(outing&&u===tr.out&&resT>2&&resT<4.4){for(let k=0;k<6;k++){const ag=resT-2-k*.18;if(ag<0||ag>1.6)continue;g.fillStyle=`rgba(200,200,205,${.5*(1-ag/1.6)})`;g.beginPath();g.arc(w*.5+H*.012+Math.sin(ag*5+k)*H*.01,-h*.32-H*.05-ag*H*.1,H*.01+ag*H*.014,0,7);g.fill()}}
+    g.font=`600 ${H*.022}px "Fredoka",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,0,H*.03);g.fillStyle='#fff';g.fillText(p.name,0,H*.03);g.restore()});
+  /* Peff's line, in a speech bubble beside him */
+  const pn=u=>esc(players[u]?.name||'?');let line='';
+  if(tr.stage==='talk')line=ph==='final'?'Welcome to the final Tribal Council.':'Welcome to Tribal Council. Let\u2019s talk about what\u2019s been going on out there.';
+  else if(tr.stage==='idols')line='If anybody has a hidden immunity idol, now would be the time to play it.';
+  else if(tr.stage==='vote'||tr.stage==='revote'||tr.stage==='jury')line=ph==='final'?'Jury, it\u2019s time to vote.':'It\u2019s time to vote. Come on up.';
+  else if(tr.stage==='tie')line='We have a tie. We\u2019re going to vote again.';
+  else if(tr.stage==='deadlock')line=tr.rocks?'Deadlock. Time to draw rocks.':'We\u2019re deadlocked. I\u2019ll settle this.';
+  else if(tr.stage==='read')line='Once the votes are read, the decision is final.';
+  else if(tr.stage==='result'&&tr.winner)line='The jury has spoken. Your Sole Screwvivor is '+(players[tr.winner]?.name||'?')+'!';
+  else if(outing)line=resT<2?(players[tr.out]?.name||'?')+', bring me your torch.':resT<3.4?'The tribe has spoken.':'It\u2019s time for you to go.';
+  if(line){const bw=W*.24,bh=H*.12,bx0=W*.63,by0=H*.2,words=line.split(' ');g.font=`600 ${H*.024}px "Fredoka",sans-serif`;
+    const lines=[];let cur='';words.forEach(wd=>{const t=cur?cur+' '+wd:wd;if(g.measureText(t).width>bw-H*.03&&cur){lines.push(cur);cur=wd}else cur=t});if(cur)lines.push(cur);
+    const hh=Math.max(bh*.6,lines.length*H*.03+H*.03);g.fillStyle='#f6ead0';g.strokeStyle='#3a2410';g.lineWidth=3;g.beginPath();g.moveTo(bx0+H*.01,by0+hh*.5);g.lineTo(W*.5+H*.14,by0+hh*.5+H*.02);g.lineTo(bx0+H*.01,by0+hh*.5+H*.03);g.closePath();g.fill();
+    rrect(g,bx0,by0,bw,hh,H*.016);g.fill();g.stroke();g.fillStyle='#3a2410';g.textAlign='left';g.textBaseline='middle';lines.forEach((l,i)=>g.fillText(l,bx0+H*.015,by0+H*.03+i*H*.03));g.textBaseline='alphabetic'}
 };
 
-let last=performance.now();
+let last=performance.now(),lastPh='',phT=0,peffTxt='',peffDrawn=false;
 const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   const ph=st.phase||'lobby',tr=st.tribal||{};
   if(st.arcade)$('ph').textContent=({lobby:'Arcade · join in!',prechallenge:'Next game',challenge:'Mini game',results:'Results'}[ph]||'Arcade')+(st.played||ph==='challenge'||ph==='prechallenge'?' · Game '+((st.played||0)+(ph==='results'?0:1)):'');else
@@ -149,6 +181,14 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
       <p>Jury gifts: ${(R.gifts||[]).map(x=>`${nm(x.by)} gave ${nm(x.to)} ${x.what==='credit'?'a credit':'a hint'}`).join(', ')||'none'}${st.buyback?` · <b>${nm(st.buyback.u)}</b> bought back in on day ${st.buyback.round}`:''}</p>
       <p>Screws: ${(R.screws||[]).map(x=>`${nm(x.by)} screwed ${nm(x.v)} (${{late:'late start',fog:'fog',freeze:'frozen job',mute:'muted'}[x.type]}, day ${x.round})`).join(', ')||'none'}</p>
       <p>Advantages found: ${(R.finds||[]).map(f=>`${nm(f.u)} (${{idol:'idol',steal:'steal a vote',extra:'extra vote'}[f.type]}, day ${f.round})`).join(', ')||'none'}</p>`}
+  /* Peff host card during challenges and results */
+  {if(ph!==lastPh){lastPh=ph;phT=0}phT+=dt;let pl='';const c=st.challenge||{},gm=c.id?G.gameById(c.id):null,res=st.results||[];
+    if(gm&&ph==='prechallenge')pl=st.arcade?`Next up: <b>${esc(gm.name)}</b>. Come on in, guys!`:`Come on in, guys! Today\u2019s challenge: <b>${esc(gm.name)}</b>. Win it and you\u2019re safe at tribal.`;
+    else if(gm&&ph==='challenge'&&phT<5)pl='Survivors ready? Go!';
+    else if(gm&&ph==='results'){if(st.arcade){if(res[0]&&players[res[0]])pl=`<b>${esc(nameOf(res[0]))}</b> takes the win!`}
+      else{const im=Object.keys(st.immune||{}).filter(u=>players[u]);if(im.length)pl=`<b>${im.map(nameOf).map(esc).join(', ')}</b>, come on over. Immunity is yours. You\u2019re safe tonight.`}}
+    if(pl!==peffTxt){peffTxt=pl;const pe=$('peff');if(pl){$('peffsay').innerHTML=pl;pe.classList.remove('pop');void pe.offsetWidth;pe.classList.add('pop')}pe.style.display=pl?'flex':'none'}
+    if(!peffDrawn){const hs=isl.CH.survivorhost,pc=$('peffpic');if(hs&&hs.img.complete){const g2=pc.getContext('2d'),cw=pc.width,sc=cw/(hs.w*.62);g2.clearRect(0,0,cw,cw);g2.imageSmoothingEnabled=false;g2.drawImage(hs.img,0,0,hs.w,hs.h*.62,(cw-hs.w*sc)/2,0,hs.w*sc,hs.h*.62*sc);peffDrawn=true}}}
   /* previously on: the first 15 seconds of a new day */
   const rc=st.recap;if(ph==='camp'&&rc&&st.round===rc.round+1&&st.campI===0&&st.campStart&&S.now()-st.campStart<15000){
     const n=esc(nameOf(rc.out));

@@ -159,7 +159,7 @@ const renderJoin=()=>{
     if(!name){$('jErr').textContent='Type your name.';return}if(!sel){$('jErr').textContent='Pick an avatar.';return}
     if(Object.values(players).some(p=>p.ch===sel)){$('jErr').textContent='Someone just took that avatar. Pick another.';return}
     $('jGo').disabled=true;$('jErr').textContent='';
-    try{await S.set('joinkeys/'+ME,pass);await S.set('players/'+ME,{name,ch:sel,status:'alive',joinedAt:S.TS()});}
+    if(sel==='survivorhost'){alert('Peff is the host. Pick another castaway.');$('jGo').disabled=false;return}try{await S.set('joinkeys/'+ME,pass);await S.set('players/'+ME,{name,ch:sel,status:'alive',joinedAt:S.TS()});}
     catch(e){$('jErr').textContent='That join code did not work.';$('jGo').disabled=false;return}
     const i=Object.keys(players).length;const [x,y]=isl.campSpot(i);myP.x=x;myP.y=y;sendPos(true)};
 };
