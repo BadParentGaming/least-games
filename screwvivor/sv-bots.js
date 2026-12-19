@@ -2,6 +2,7 @@
 // so a game with bots exercises the real rules. Add them from the Players box; remove them before a real game.
 import * as S from './sv-core.js';
 import * as G from './sv-games.js';
+import { SH } from './sv-shared.js';
 
 const NAMES = ['Bot Bustin', 'Bot Otipel', 'Bot Jaime', 'Bot Matt', 'Bot Valkyrie', 'Bot Viking', 'Bot Twisty', 'Bot Gremlin', 'Bot BST', 'Bot Arigato', 'Bot Rillos', 'Bot Puppet', 'Bot Shad', 'Bot Duke'];
 const CHAT = ['I think we should stick together.', 'Who are you voting for?', 'Trust me, it is not you.', 'Did you find anything out there?', 'I heard your name today...', 'Let\'s work the well together.', 'I am with you all the way.', 'Watch out for the quiet ones.', 'Lol no', 'Keep this between us.'];
@@ -121,6 +122,7 @@ export function createBots(E, island) {
     const c = E.eng.challenge, sx = E.sx; if (!sx || sx.seed !== c.seed || !sx.cs) return; const t = sx.t(), cs = sx.cs; if (t < 0) return;
     const send = (m) => E.input(b.u, Object.assign({ k: 'cg', seed: c.seed }, m));
     b.sh = b.sh && b.sh.seed === c.seed ? b.sh : { seed: c.seed, next: 0, x: 40 + Math.random() * 280 };
+    { const H2 = SH[c.id]; if (H2 && H2.bot) { H2.bot(b, sx, send, dt, now, (x) => S.set('live/' + b.u, Object.assign({ seed: c.seed }, x))); return; } }
     if (c.id === 'face-off') { if (cs.phase === 'ask' && !(cs.picked || {})[b.u] && Math.random() < dt * 0.5) { const fav = cs.us[(cs.q * 7) % cs.us.length]; send({ q: cs.q, pick: Math.random() < 0.55 ? fav : rnd(cs.us) }); } }
     if (c.id === 'plinko') { if (cs.phase === 'aim' && (cs.alive || []).includes(b.u) && !(cs.drops || {})[b.u] && Math.random() < dt * 0.6) send({ round: cs.round, aim: 40 + Math.random() * 280 }); }
     if (c.id === 'cookies') { if (now() > b.sh.next) { b.sh.next = now() + 500 + Math.random() * 900; const pl = sx.plate || [], tk = cs.taken || {};

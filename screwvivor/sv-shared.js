@@ -356,3 +356,6 @@ SH['snack-attack'] = {
     };
   }
 };
+
+import { install } from './sv-shared2.js';
+install(SH, { colOf, strip, tieKey, hashStr, shortName });

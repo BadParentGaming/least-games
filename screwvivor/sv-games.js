@@ -1653,9 +1653,18 @@ const BEARS={
   }
 };
 
-export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS];
+
+/* ---- shared-board games added later (their boards live in sv-shared2.js) ---- */
+const sharedMeta=(id,name,rules,settings,limitFor)=>({id,name,rules,settings,noTime:true,limitFor,score:s=>s.sc||0,label:(p,s)=>s.lab||(s.pts||0)+' pts',endText:y=>y.lab||'Done',makeBot:n=>({n}),bot:botLive,mount(){return{frame(){}}}});
+const QDRAW=sharedMeta('quick-draw','Quick Draw','Everyone watches the same screen. When the signal says FIRE, tap as fast as you can. First tap wins 3 points, second 2, third 1. Tap before the signal and you lose a point and sit the round out. Most points after all the rounds wins.',[{id:'n',label:'Number of rounds',type:'number',def:8,min:3,max:20}],o=>(clamp(Number(o.n)||8,3,20))*13+20);
+const DBLINK=sharedMeta('dont-blink','Don\u2019t Blink','The screen starts red. Wait for it to turn green, then tap as fast as you can. Yellow and blue flashes are fakes: tapping on those counts as jumping the gun. First tap wins 3 points, second 2, third 1. Jump the gun and you lose a point. Most points after all the rounds wins.',[{id:'n',label:'Number of rounds',type:'number',def:8,min:3,max:20}],o=>(clamp(Number(o.n)||8,3,20))*15+20);
+const TUG=sharedMeta('tug-of-war','Tug of War','Everyone is split into two teams, orange and blue, and teams are shuffled every round. Tap as fast as you can to pull the rope your way. Pull it all the way over to win the round, or have it on your side when time runs out. Most round wins takes the game, and taps break ties.',[{id:'rounds',label:'Rounds',type:'number',def:3,min:1,max:7},{id:'secs',label:'Seconds per round',type:'number',def:20,min:8,max:60},{id:'adv',label:'Advantage: your taps pull 40% harder',type:'check',def:false}],o=>(clamp(Number(o.rounds)||3,1,7))*(clamp(Number(o.secs)||20,8,60)+7)+15);
+const ISLANDP=sharedMeta('island-push','Get Off My Island','Everyone starts on the same small island, and it keeps shrinking. Drag to move and press Push to shove a nearby player toward the water. Fall in and you are out. The last player standing wins. If time runs out, whoever landed the most pushes is on top.',[{id:'time',label:'Time limit (seconds)',type:'number',def:80,min:30,max:240}]);
+const BOMBS=sharedMeta('bombs-away','Bombs Away','Everyone is in the same arena of crates and pillars. Drop a bomb (one at a time): after two seconds it blasts two squares in each direction and blows up crates and chains into other bombs. Stand in a blast and you are out. Last player standing wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:120,min:40,max:300}]);
+const FISHY=sharedMeta('fishy-business','Fishy Business','Everyone fishes the same pond. Tap a fish to hook it, then keep tapping to reel it in before it gets away. Minnows are 1 point, perch 2, bass 4 and the golden fish 10, but the bigger ones take more taps. Reel in a boot and you lose 3. Once you hook a fish nobody else can take it. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
+export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,TUG,ISLANDP,BOMBS,FISHY];
 /* these four put everyone on one shared board; they need a live multiplayer version, coming next */
-export const SHARED=new Set(['snack-attack','plinko','face-off','cookies']);
+export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','tug-of-war','island-push','bombs-away','fishy-business']);
 export const LIVE_WRITERS=new Set(['snack-attack']);
 export const gameById=id=>GAMES.find(g=>g.id===id);
 export const defaults=gm=>{const o={};gm.settings.forEach(s=>o[s.id]=s.def);return o};
@@ -1670,7 +1679,7 @@ export const rankKey=(gm,o,s,limit)=>{if(!s)return-1e9;CUR.opts=o;
   if(gm.survival)return s.done?2:(s.p||0);
   return s.done?2-(s.at||0)/(limit||1):(s.p||0)};
 export const labelOf=(gm,o,s)=>{CUR.opts=o;try{return gm.label((s&&s.p)||0,Object.assign({len:String(o.word||'').length,total:9},s||{}))}catch(e){return''}};
-export {unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ};
+export {unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ,drawAv};
 
 /* run one challenge on this device. t0 is the start time in performance.now() terms. */
 export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,seed,t0,adv,head=0,fog=false,onReport,onEnd,mount,extra,avatar}){
