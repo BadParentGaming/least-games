@@ -715,7 +715,7 @@ const SNACK={
 /* =========================================================== TIKI DRUMS */
 const DRUMS={
   id:'tiki-drums',name:'Tiki Drums',
-  rules:'Notes fall down four lanes. Hit the matching drum (or the D, F, J and K keys) as each note crosses the line. Perfect timing scores most, and a streak of hits builds a combo bonus. In Score mode the most points wins. In Elimination mode you are out after too many misses, and the notes keep speeding up.',
+  rules:'Notes fall down four lanes. Hit the matching drum (or the D, F, J and K keys) as each note crosses the line. Perfect timing scores most, and a streak of hits builds a combo bonus. Hit a drum when no note is there and you lose points and your combo (in Elimination it counts as a miss). In Score mode the most points wins. In Elimination mode you are out after too many misses, and the notes keep speeding up.',
   settings:[
     {id:'time',label:'Round length (seconds)',type:'number',def:60,min:20,max:300},
     {id:'mode',label:'Mode',type:'select',def:'score',opts:['score','elimination']},
@@ -743,7 +743,7 @@ const DRUMS={
     const missOne=()=>{st.combo=0;if(st.free>0){st.free--;st.pops.push({x:W/2,y:300,txt:'Forgiven',c:'#7fe08a',l:.8});return}st.miss++;if(elim&&st.miss>Number(o.lives||5)){SFX.bad();api.fail()}};
     const hit=lane=>{if(!api.live())return;const t=api.t();st.flash[lane]=.15;tone(330+lane*110,.08,'triangle',.06);
       let best=null,bd=.15;for(const n of notes){if(n.hit||n.lane!==lane)continue;const d=Math.abs(n.t-t);if(d<bd){bd=d;best=n}if(n.t>t+.2)break}
-      if(!best)return;const perfect=bd<.07;best.hit=perfect?'p':'g';st.combo++;const m=Math.min(3,1+Math.floor(st.combo/10)*.5),gain=Math.round((perfect?100:50)*m);st.pts+=gain;
+      if(!best){st.pops.push({x:Math.max(LX(lane),52),y:HY-30,txt:'Wrong! -30',c:'#ff6b5b',l:.7});SFX.bad();st.flash[lane]=0;if(elim)missOne();else{st.combo=0;st.pts=Math.max(0,st.pts-30);report()}return}const perfect=bd<.07;best.hit=perfect?'p':'g';st.combo++;const m=Math.min(3,1+Math.floor(st.combo/10)*.5),gain=Math.round((perfect?100:50)*m);st.pts+=gain;
       st.pops.push({x:LX(lane),y:HY-30,txt:perfect?'Perfect':'Good',c:perfect?'#ffd34a':'#fff',l:.6});report()};
     COL.forEach((c,i)=>{const b=$('dr'+i);b.addEventListener('pointerdown',e=>{e.preventDefault();hit(i)});b.addEventListener('contextmenu',e=>e.preventDefault())});
     api.on('pointerdown',e=>{const [x,y]=local(e);if(y>360)hit(clamp(Math.floor((x)/90),0,3))});
@@ -1333,10 +1333,11 @@ const MEMORY={
         if(st.phase==='show'){while(st.q.length&&t>=st.q[0].t){const q=st.q.shift();if(q.i<0){st.phase='input';st.pos=0;st.msg='Your turn'}else{st.lit[q.i]=q.on;tone(MT_NOTE[q.i],q.on,'triangle',.08)}}}
         sky(g,'#1d3b2a','#0e2418');
         for(let i=0;i<9;i++){const [x,y,w,h]=cell(i);st.lit[i]=Math.max(0,st.lit[i]-dt);const on=st.lit[i]>0;
-          g.fillStyle='rgba(0,0,0,.35)';rrect(g,x+3,y+5,w,h,14);g.fill();g.fillStyle=on?MT_COL[i]:'#5f6b5a';rrect(g,x,y,w,h,14);g.fill();
-          g.strokeStyle=on?'#fff':'rgba(255,255,255,.12)';g.lineWidth=on?4:2;rrect(g,x,y,w,h,14);g.stroke();
-          g.fillStyle=on?'rgba(255,255,255,.55)':MT_COL[i]+'66';g.beginPath();g.arc(x+w/2,y+h/2,16,0,7);g.fill();
-          if(on){g.shadowColor=MT_COL[i];g.shadowBlur=24;g.fillStyle=MT_COL[i]+'55';rrect(g,x,y,w,h,14);g.fill();g.shadowBlur=0}}
+          const hc=MT_COL[i];
+          if(on){g.shadowColor=hc;g.shadowBlur=30}
+          g.fillStyle=on?hc:'#17110f';rrect(g,x,y,w,h,16);g.fill();g.shadowBlur=0;
+          if(!on){g.globalAlpha=.24;g.fillStyle=hc;rrect(g,x,y,w,h,16);g.fill();g.globalAlpha=1}
+          else{g.fillStyle='rgba(255,255,255,.22)';rrect(g,x+6,y+6,w-12,h*.36,12);g.fill()}}
         hud(g,'Level '+st.lv,st.free?'1 free miss':'');
         st.msgT=Math.max(0,st.msgT-dt);
         g.fillStyle='#f6ead0';g.font='24px "Lilita One",sans-serif';g.textAlign='center';g.textBaseline='middle';
