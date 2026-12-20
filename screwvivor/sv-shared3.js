@@ -95,7 +95,8 @@ export function install(SH, U) {
       const stepTry = (d) => { const m = S.mz, x = S.cell % m.C, y = (S.cell / m.C) | 0; if (!(S.open[S.cell] & (1 << d))) return false; S.cell = (y + DIR[d][1]) * m.C + x + DIR[d][0]; return true; };
       return {
         frame(t, dt) {
-          const g = api.g, cs = api.cs(), now = api.now(); if (!cs.N) { sky(g, '#223', '#111'); return; }
+          const g = api.g, cs0 = api.cs(), now = api.now(); if (!cs0.N) { sky(g, '#223', '#111'); return; }
+          const cs = Object.assign({}, cs0, { pts: cs0.pts || {}, fin: cs0.fin || {}, order: cs0.order || [], res: cs0.res ? { order: cs0.res.order || [], miss: cs0.res.miss || [] } : null });
           if (cs.round !== S.round) setup(cs);
           const m = S.mz, gm = geom(), { cz, ox, oy } = gm, el = now - cs.rs, running = cs.phase === 'run' && el >= 0 && !cs.fin[api.me] && api.live();
           if (cs.done && !api.over()) api.finish();
@@ -142,7 +143,7 @@ export function install(SH, U) {
   };
 
   /* ===================================================== SNAKE IN THE GRASS */
-  const SN = { C: 18, R: 24, T: 20, OY: 56 };
+  const SN = { C: 24, R: 32, T: 15, OY: 56 };
   const SN_START = 3;
   function snSpawns(seed, us) {
     const r = mkRng(hashStr(seed + ':sn')), pts = [], out = {};
@@ -154,11 +155,27 @@ export function install(SH, U) {
     });
     return out;
   }
+  function snStep(c) {
+          const cs = c.cs; if (cs.done) return; const t = c.t(); if (t < 0) return;
+          if (t >= c.limit - 0.2) { cs.done = true; c.pub(); return; }
+          const us = cs.us.filter((u) => cs.sn[u].a), nh = {}, grow = {}, foods = cs.foods.slice(), C = SN.C, R = SN.R;
+          us.forEach((u) => { const s = cs.sn[u], q = c.q[u]; if (q && q.length) { const d = q.shift(); if (d !== (s.d + 2) % 4) s.d = d; } let x = s.b[0] + DIR[s.d][0], y = s.b[1] + DIR[s.d][1]; if (c.wrap) { x = (x + C) % C; y = (y + R) % R; } nh[u] = [x, y]; const fi = foods.findIndex((f) => f[0] === x && f[1] === y); grow[u] = 0; });
+          const taken = new Map(); /* cell -> owner after this step */
+          us.forEach((u) => { const s = cs.sn[u]; const last = s.b.length - 2; for (let k = 0; k < s.b.length; k += 2) { if (k === last && !snWillGrow(c, u, nh, foods, cs)) continue; taken.set(s.b[k] + ',' + s.b[k + 1], u); } });
+          const dead = [];
+          us.forEach((u) => { const [x, y] = nh[u], key = x + ',' + y; if (x < 0 || y < 0 || x >= C || y >= R || taken.has(key) || us.some((v) => v !== u && nh[v][0] === x && nh[v][1] === y)) dead.push(u); });
+          dead.forEach((u) => { const s = cs.sn[u]; s.a = 0; s.len = s.b.length / 2; c.dieAt[u] = c.now(); cs.out = cs.out.concat(u); for (let k = 2; k < s.b.length; k += 4) if (!foods.some((f) => f[0] === s.b[k] && f[1] === s.b[k + 1])) foods.push([s.b[k], s.b[k + 1], 0]); s.x = s.b[0]; s.y = s.b[1]; s.b = []; });
+          us.forEach((u) => { if (dead.includes(u)) return; const s = cs.sn[u], [x, y] = nh[u], fi = foods.findIndex((f) => f[0] === x && f[1] === y); let gr = 0; if (fi >= 0) { gr = foods[fi][2] ? 3 : 1; foods.splice(fi, 1); (c.at = c.at || {})[u] = c.now(); } if (c.tk % 28 === 27) gr += 1; s.pend = (s.pend || 0) + gr; s.b.unshift(x, y); if (s.pend > 0) s.pend--; else { s.b.pop(); s.b.pop(); } });
+          const alive = cs.us.filter((u) => cs.sn[u].a).length; const want = Math.max(4, alive + 3); let tries = 0; while (foods.length < want && tries++ < 50) snFood(c, foods);
+          cs.foods = foods; cs.tk = ++c.tk; if (cs.us.length > 1 && alive <= 1) cs.done = true; if (cs.us.length === 1 && alive === 0) cs.done = true; c.pub();
+        }
+  
   SH['snake-grass'] = {
+    tickMs: 40,
     host: {
       init(c) {
-        c.rnd = mkRng(hashStr(c.seed + ':snf')); c.q = {}; c.dieAt = {}; c.tk = 0; c.wrap = c.o.walls === 'wrap'; c.lastTick = 0;
-        const sn = snSpawns(c.seed, c.us); c.cs = { us: c.us, tk: 0, sn, foods: [], out: [], done: false, wrap: c.wrap };
+        c.rnd = mkRng(hashStr(c.seed + ':snf')); c.stepMs = 125; c.nextStep = 0; c.q = {}; c.dieAt = {}; c.tk = 0; c.wrap = c.o.walls === 'wrap'; c.lastTick = 0;
+        const sn = snSpawns(c.seed, c.us); c.cs = { us: c.us, tk: 0, sm: 125, sn, foods: [], out: [], done: false, wrap: c.wrap };
         const foods = []; for (let k = 0; k < Math.max(4, c.us.length + 2); k++) snFood(c, foods); c.cs.foods = foods;
       },
       input(c, u, m) {
@@ -167,18 +184,9 @@ export function install(SH, U) {
         if (d === last || d === (last + 2) % 4 || q.length >= 2) return; q.push(d);
       },
       tick(c) {
-        const cs = c.cs; if (cs.done) return; const t = c.t(); if (t < 0) return;
-        if (t >= c.limit - 0.2) { cs.done = true; c.pub(); return; }
-        const us = cs.us.filter((u) => cs.sn[u].a), nh = {}, grow = {}, foods = cs.foods.slice(), C = SN.C, R = SN.R;
-        us.forEach((u) => { const s = cs.sn[u], q = c.q[u]; if (q && q.length) { const d = q.shift(); if (d !== (s.d + 2) % 4) s.d = d; } let x = s.b[0] + DIR[s.d][0], y = s.b[1] + DIR[s.d][1]; if (c.wrap) { x = (x + C) % C; y = (y + R) % R; } nh[u] = [x, y]; const fi = foods.findIndex((f) => f[0] === x && f[1] === y); grow[u] = 0; });
-        const taken = new Map(); /* cell -> owner after this step */
-        us.forEach((u) => { const s = cs.sn[u]; const last = s.b.length - 2; for (let k = 0; k < s.b.length; k += 2) { if (k === last && !snWillGrow(c, u, nh, foods, cs)) continue; taken.set(s.b[k] + ',' + s.b[k + 1], u); } });
-        const dead = [];
-        us.forEach((u) => { const [x, y] = nh[u], key = x + ',' + y; if (x < 0 || y < 0 || x >= C || y >= R || taken.has(key) || us.some((v) => v !== u && nh[v][0] === x && nh[v][1] === y)) dead.push(u); });
-        dead.forEach((u) => { const s = cs.sn[u]; s.a = 0; s.len = s.b.length / 2; c.dieAt[u] = c.now(); cs.out = cs.out.concat(u); for (let k = 2; k < s.b.length; k += 4) if (!foods.some((f) => f[0] === s.b[k] && f[1] === s.b[k + 1])) foods.push([s.b[k], s.b[k + 1], 0]); s.x = s.b[0]; s.y = s.b[1]; s.b = []; });
-        us.forEach((u) => { if (dead.includes(u)) return; const s = cs.sn[u], [x, y] = nh[u], fi = foods.findIndex((f) => f[0] === x && f[1] === y); let gr = 0; if (fi >= 0) { gr = foods[fi][2] ? 3 : 1; foods.splice(fi, 1); (c.at = c.at || {})[u] = c.now(); } if (c.tk % 28 === 27) gr += 1; s.pend = (s.pend || 0) + gr; s.b.unshift(x, y); if (s.pend > 0) s.pend--; else { s.b.pop(); s.b.pop(); } });
-        const alive = cs.us.filter((u) => cs.sn[u].a).length; const want = Math.max(4, alive + 3); let tries = 0; while (foods.length < want && tries++ < 50) snFood(c, foods);
-        cs.foods = foods; cs.tk = ++c.tk; if (cs.us.length > 1 && alive <= 1) cs.done = true; if (cs.us.length === 1 && alive === 0) cs.done = true; c.pub();
+        const cs = c.cs; if (cs.done) return; const n = c.now(); if (c.t() < 0) return; if (!c.nextStep) c.nextStep = n;
+        let k = 0; while (n >= c.nextStep && k++ < 3 && !cs.done) { snStep(c); c.stepMs = Math.max(88, 125 - Math.floor(c.tk / 45) * 3); cs.sm = c.stepMs; c.nextStep += c.stepMs; }
+        if (n - c.nextStep > 400) c.nextStep = n;
       },
       rank(c) {
         const cs = c.cs, k = (u) => { const s = cs.sn[u]; return s.a ? 1000 + s.b.length / 2 : ((c.dieAt[u] || c.startAt) - c.startAt) / 1000 + (s.len || 0) * 0.001; };
@@ -187,44 +195,57 @@ export function install(SH, U) {
     },
     mount(api) {
       const S = { tk: -1, t0: 0, prev: {}, cur: {}, deaths: [], seenOut: 0, dir: -1 };
-      api.ctrl(dpad('snPad') + `<p class="note">Swipe or use the arrows to steer. Eat apples to grow. Do not hit walls or other snakes!</p>`);
+      api.ctrl(dpad('snPad') + `<p class="note">Swipe or use the arrows to steer. Eat baby carrots to grow. Do not hit walls or other carrots!</p>`);
       steer(api, 'snPad', (d) => { if (d >= 0 && api.live() && !api.over()) { api.send({ d }); } });
       const cxy = (x, y) => [x * SN.T + SN.T / 2, SN.OY + y * SN.T + SN.T / 2];
       const bg = document.createElement('canvas'); bg.width = W; bg.height = H; { const g = bg.getContext('2d'), r = mkRng(5);
-        g.fillStyle = '#2f6b2a'; g.fillRect(0, 0, W, H);
-        for (let y = 0; y < SN.R; y++) for (let x = 0; x < SN.C; x++) { g.fillStyle = (x + y) % 2 ? '#3a7d32' : '#357430'; g.fillRect(x * SN.T, SN.OY + y * SN.T, SN.T, SN.T); }
-        for (let i = 0; i < 260; i++) { const x = r() * W, y = SN.OY + r() * SN.R * SN.T; g.strokeStyle = r() < 0.5 ? 'rgba(130,200,90,.5)' : 'rgba(20,70,20,.45)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 2, y - 5, x + (r() - 0.5) * 6, y - 9); g.stroke(); }
-        g.fillStyle = '#d6c27a'; g.fillRect(0, 0, W, SN.OY - 4); g.strokeStyle = '#4a2f14'; g.lineWidth = 5; g.strokeRect(1.5, SN.OY - 1.5, W - 3, SN.R * SN.T + 3); g.fillStyle = '#16301c'; g.fillRect(0, 0, W, SN.OY - 6); }
-      const apple = (g, x, y, t) => { g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x + 1, y + 7, 6, 2.5, 0, 0, 7); g.fill(); g.fillStyle = '#e03a2c'; g.beginPath(); g.arc(x - 2.2, y + 1, 5.6, 0, 7); g.arc(x + 2.2, y + 1, 5.6, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(x - 3, y - 1.5, 2, 1.2, -0.6, 0, 7); g.fill(); g.strokeStyle = '#4a2c14'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x + 1, y - 8); g.stroke(); g.fillStyle = '#4fb04a'; g.beginPath(); g.ellipse(x + 4, y - 7, 3.6, 1.8, -0.5, 0, 7); g.fill(); };
-      const mouse = (g, x, y, t) => { const w = Math.sin(t * 9) * 1.5; g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x, y + 6, 7, 2.4, 0, 0, 7); g.fill(); g.strokeStyle = '#d9a0a0'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 6, y + 2); g.quadraticCurveTo(x - 12, y + 4 + w, x - 13, y - 2); g.stroke(); g.fillStyle = '#9a9aa0'; g.beginPath(); g.ellipse(x, y + 1, 7, 5, 0, 0, 7); g.fill(); g.fillStyle = '#b8b8be'; g.beginPath(); g.arc(x + 5, y - 1, 3.8, 0, 7); g.fill(); g.fillStyle = '#d9a0a0'; g.beginPath(); g.arc(x + 4, y - 4, 2.2, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(x + 6, y - 1.5, 0.9, 0, 7); g.fill(); g.fillStyle = '#e8b4b4'; g.beginPath(); g.arc(x + 8.6, y, 1, 0, 7); g.fill(); };
+        g.fillStyle = '#4a2f1a'; g.fillRect(0, 0, W, H);
+        for (let y = 0; y < SN.R; y++) for (let x = 0; x < SN.C; x++) { g.fillStyle = (x + y) % 2 ? '#5e3d24' : '#593921'; g.fillRect(x * SN.T, SN.OY + y * SN.T, SN.T, SN.T); }
+        g.fillStyle = 'rgba(0,0,0,.14)'; for (let y = 0; y < SN.R; y += 2) g.fillRect(0, SN.OY + y * SN.T + SN.T * 0.45, W, SN.T * 0.1);
+        for (let i = 0; i < 220; i++) { const x = r() * W, y = SN.OY + r() * SN.R * SN.T; g.fillStyle = r() < 0.5 ? 'rgba(255,220,170,.10)' : 'rgba(0,0,0,.16)'; g.beginPath(); g.arc(x, y, 0.8 + r() * 1.6, 0, 7); g.fill(); }
+        for (let i = 0; i < 26; i++) { const x = r() * W, y = SN.OY + r() * SN.R * SN.T; g.fillStyle = 'rgba(150,130,110,.55)'; g.beginPath(); g.ellipse(x, y, 2.5 + r() * 2.5, 1.8 + r() * 1.5, r() * 3, 0, 7); g.fill(); }
+        g.fillStyle = '#16301c'; g.fillRect(0, 0, W, SN.OY - 6); g.strokeStyle = '#7a4a1e'; g.lineWidth = 5; g.strokeRect(1.5, SN.OY - 1.5, W - 3, SN.R * SN.T + 3); g.strokeStyle = '#a8702e'; g.lineWidth = 1.5; g.strokeRect(4.5, SN.OY + 1.5, W - 9, SN.R * SN.T - 3); }
+      const baby = (g, x, y, gold, t) => {
+        g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + 1, y + 6, 5, 2, 0, 0, 7); g.fill();
+        g.strokeStyle = '#4fc23a'; g.lineWidth = 1.7; g.lineCap = 'round'; [[-3, -9], [0, -11], [3, -9]].forEach(([a, c]) => { g.beginPath(); g.moveTo(x, y - 3); g.lineTo(x + a, y + c); g.stroke(); });
+        g.fillStyle = gold ? '#ffd23a' : '#ff9a2a'; g.beginPath(); g.moveTo(x - 4.6, y - 3.5); g.lineTo(x + 4.6, y - 3.5); g.lineTo(x, y + 8.5); g.closePath(); g.fill();
+        g.strokeStyle = gold ? '#b8860b' : '#d9650a'; g.lineWidth = 0.9; [0, 3].forEach((o) => { g.beginPath(); g.moveTo(x - 2.4 + o * 0.2, y + o - 1); g.lineTo(x + 0.8 + o * 0.2, y + o - 1); g.stroke(); });
+        if (gold) { const a = 0.5 + 0.5 * Math.sin(t * 7); g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(x - 2, y - 1, 1.6, 0, 7); g.arc(x + 3, y + 3, 1.1, 0, 7); g.fill(); }
+      };
+      const carrot = (g, P, col, me) => {
+        const segs = P.length, cell = SN.T, wAt = (k) => cell * (segs === 1 ? 0.8 : 0.5 + 0.6 * Math.min(1, k / Math.max(1, Math.min(segs - 1, 9))));
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        const ti = segs - 1; let dx = segs > 1 ? P[ti][0] - P[ti - 1][0] : -1, dy = segs > 1 ? P[ti][1] - P[ti - 1][1] : 0; const dl = Math.hypot(dx, dy) || 1; dx /= dl; dy /= dl;
+        [-0.6, 0, 0.6].forEach((a, k) => { const ca = Math.cos(a), sa = Math.sin(a), ex = dx * ca - dy * sa, ey = dx * sa + dy * ca; g.strokeStyle = k === 1 ? '#3fae35' : '#2c8a28'; g.lineWidth = Math.max(2, cell * 0.2); g.beginPath(); g.moveTo(P[ti][0], P[ti][1]); g.lineTo(P[ti][0] + ex * cell * 1.0, P[ti][1] + ey * cell * 1.2); g.stroke(); });
+        if (me) for (let k = segs - 1; k >= 1; k--) { g.strokeStyle = '#fff'; g.lineWidth = Math.min(wAt(k), wAt(k - 1)) + 3.2; g.beginPath(); g.moveTo(P[k][0], P[k][1]); g.lineTo(P[k - 1][0], P[k - 1][1]); g.stroke(); }
+        for (let k = segs - 1; k >= 1; k--) { g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = Math.min(wAt(k), wAt(k - 1)) + 1.6; g.beginPath(); g.moveTo(P[k][0] + 1, P[k][1] + 2); g.lineTo(P[k - 1][0] + 1, P[k - 1][1] + 2); g.stroke(); }
+        for (let k = segs - 1; k >= 1; k--) { g.strokeStyle = col; g.lineWidth = Math.min(wAt(k), wAt(k - 1)) * 1.02; g.beginPath(); g.moveTo(P[k][0], P[k][1]); g.lineTo(P[k - 1][0], P[k - 1][1]); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(P[k][0], P[k][1], wAt(k) / 2, 0, 7); g.fill(); }
+        g.fillStyle = col; g.beginPath(); g.arc(P[0][0], P[0][1], wAt(0) / 2, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1; for (let k = 1; k < segs; k++) { const px = P[k][0], py = P[k][1]; let ax = P[k - 1][0] - px, ay = P[k - 1][1] - py; const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al; const hw = wAt(k) * 0.34; g.beginPath(); g.moveTo(px - ay * hw, py + ax * hw); g.lineTo(px - ay * hw * 0.2, py + ax * hw * 0.2); g.stroke(); }
+        g.fillStyle = 'rgba(255,255,255,.22)'; for (let k = 1; k < segs; k += 2) { g.beginPath(); g.arc(P[k][0] - 1.5, P[k][1] - 1.5, wAt(k) * 0.14, 0, 7); g.fill(); }
+        let hx = segs > 1 ? P[0][0] - P[1][0] : 1, hy = segs > 1 ? P[0][1] - P[1][1] : 0; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl; const hw = wAt(0) / 2;
+        g.fillStyle = col; g.beginPath(); g.moveTo(P[0][0] - hy * hw, P[0][1] + hx * hw); g.lineTo(P[0][0] + hx * cell * 0.62, P[0][1] + hy * cell * 0.62); g.lineTo(P[0][0] + hy * hw, P[0][1] - hx * hw); g.closePath(); g.fill();
+        g.fillStyle = '#2a170b'; g.beginPath(); g.arc(P[0][0] - hy * hw * 0.5 + hx * 1.2, P[0][1] + hx * hw * 0.5 + hy * 1.2, 1.5, 0, 7); g.arc(P[0][0] + hy * hw * 0.5 + hx * 1.2, P[0][1] - hx * hw * 0.5 + hy * 1.2, 1.5, 0, 7); g.fill();
+      };
       const lerpPt = (a, b, k) => (a && Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.6 ? [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] : b);
       return {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.us || !cs.sn) { sky(g, '#223', '#111'); return; }
           if (cs.tk !== S.tk) { S.tk = cs.tk; S.t0 = performance.now(); S.prev = S.cur; S.cur = {}; cs.us.forEach((u) => { const s = cs.sn[u]; S.cur[u] = s.a ? s.b.slice() : []; }); (cs.out || []).slice(S.seenOut).forEach((u) => { const s = cs.sn[u], p = S.prev[u]; if (p && p.length) S.deaths.push({ x: p[0], y: p[1], l: 1.4, col: colOf(cs.us, u) }); if (u === api.me) { SFX.bad(); } }); S.seenOut = (cs.out || []).length; }
-          const k = Math.min(1, (performance.now() - S.t0) / 150); if (cs.done && !api.over()) api.finish();
+          const k = Math.min(1, (performance.now() - S.t0) / (cs.sm || 125)); if (cs.done && !api.over()) api.finish();
           g.drawImage(bg, 0, 0);
-          (cs.foods || []).forEach(([x, y, ty]) => { const [px, py] = cxy(x, y); (ty ? mouse : apple)(g, px, py, performance.now() / 1000 + x); });
+          (cs.foods || []).forEach(([x, y, ty]) => { const [px, py] = cxy(x, y); baby(g, px, py, !!ty, performance.now() / 1000 + x); });
           const order = cs.us.slice().sort((a, b) => (a === api.me) - (b === api.me));
           order.forEach((u) => {
             const s = cs.sn[u]; if (!s.a || !s.b.length) return; const cur = S.cur[u], pv = S.prev[u] || cur, pts = []; for (let i = 0; i < cur.length; i += 2) pts.push([cur[i], cur[i + 1]]);
             if (pv.length) { pts[0] = lerpPt([pv[0], pv[1]], pts[0], k); const li = pts.length - 1; if (pts.length > 1) pts[li] = lerpPt([pv[pv.length - 2], pv[pv.length - 1]], pts[li], k); }
-            const col = colOf(cs.us, u), me = u === api.me, P = pts.map(([x, y]) => cxy(x, y)), tw = SN.T * (me ? 0.78 : 0.7);
-            g.lineCap = 'round'; g.lineJoin = 'round'; const path = () => { g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
-            g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = tw + 2; g.save(); g.translate(1.5, 2.5); path(); g.stroke(); g.restore();
-            if (me) { g.strokeStyle = '#fff'; g.lineWidth = tw + 4; path(); g.stroke(); }
-            g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = tw + 2; path(); g.stroke(); g.strokeStyle = col; g.lineWidth = tw; path(); g.stroke();
-            g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = tw * 0.32; g.save(); g.translate(-1, -1.5); path(); g.stroke(); g.restore();
-            g.fillStyle = 'rgba(0,0,0,.18)'; for (let i = 2; i < P.length; i += 2) { g.beginPath(); g.arc(P[i][0], P[i][1], tw * 0.2, 0, 7); g.fill(); }
-            const h = P[0], d = P.length > 1 ? Math.atan2(h[1] - P[1][1], h[0] - P[1][0]) : 0; g.save(); g.translate(h[0], h[1]); g.rotate(d);
-            if (Math.sin(performance.now() / 180 + u.length) > 0.6) { g.strokeStyle = '#e8453c'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(tw * 0.5, 0); g.lineTo(tw * 0.9, 0); g.lineTo(tw * 1.15, -3); g.moveTo(tw * 0.9, 0); g.lineTo(tw * 1.15, 3); g.stroke(); }
-            g.fillStyle = '#fff'; g.beginPath(); g.arc(tw * 0.12, -tw * 0.26, tw * 0.2, 0, 7); g.arc(tw * 0.12, tw * 0.26, tw * 0.2, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(tw * 0.2, -tw * 0.26, tw * 0.1, 0, 7); g.arc(tw * 0.2, tw * 0.26, tw * 0.1, 0, 7); g.fill(); g.restore();
-            if (cs.us.length > 1) { T(g, me ? 'You' : shortName(api.name(u)).slice(0, 7), h[0], h[1] - tw * 0.95 - 3, '700 10px "Fredoka",sans-serif', '#fff'); }
+            const col = colOf(cs.us, u), me = u === api.me, P = pts.map(([x, y]) => cxy(x, y)); carrot(g, P, col, me);
+            if (cs.us.length > 1) { const h = P[0]; T(g, me ? 'You' : shortName(api.name(u)).slice(0, 7), h[0], h[1] - 16, '700 10px "Fredoka",sans-serif', '#fff'); }
           });
           S.deaths.forEach((d) => { d.l -= dt; const [px, py] = cxy(d.x, d.y); g.globalAlpha = Math.max(0, Math.min(1, d.l)); g.fillStyle = d.col; for (let q = 0; q < 8; q++) { const a = q * 0.785 + d.l * 2, r = (1.4 - d.l) * 24; g.beginPath(); g.arc(px + Math.cos(a) * r, py + Math.sin(a) * r, 3, 0, 7); g.fill(); } T(g, '\u2620', px, py - (1.4 - d.l) * 14, '22px sans-serif', '#fff'); g.globalAlpha = 1; }); S.deaths = S.deaths.filter((d) => d.l > 0);
           const alive = cs.us.filter((u) => cs.sn[u].a), mine = cs.sn[api.me];
           g.fillStyle = 'rgba(10,32,25,.88)'; rrect(g, 8, 8, W - 16, 38, 10); g.fill();
-          T(g, t < 0 ? 'Get ready' : `${alive.length} snake${alive.length === 1 ? '' : 's'} left \u00b7 ${mine && mine.a ? 'length ' + mine.b.length / 2 : 'you are out'}`, W / 2, 27, '700 15px "Fredoka",sans-serif', '#f6ead0');
+          T(g, t < 0 ? 'Get ready' : `${alive.length} carrot${alive.length === 1 ? '' : 's'} left \u00b7 ${mine && mine.a ? 'length ' + mine.b.length / 2 : 'you are out'}`, W / 2, 27, '700 15px "Fredoka",sans-serif', '#f6ead0');
           if (t < 0) { T(g, 'Swipe to steer', W / 2, 520, '24px ' + L, '#ffd77a'); }
           else if (mine && !mine.a && cs.us.includes(api.me) && !cs.done) T(g, 'You got caught! Watching\u2026', W / 2, 536, '22px ' + L, '#ffd77a');
           if (cs.done) T(g, alive.length === 1 ? ((alive[0] === api.me ? 'You' : api.name(alive[0])) + ' won!') : 'Time!', W / 2, 536, '28px ' + L, '#ffd77a');
@@ -233,7 +254,7 @@ export function install(SH, U) {
     },
     bot(b, sx, send, dt, now) {
       const cs = sx.cs, s = b.sh; if (cs.done || sx.t() < 0) return; const me = cs.sn[b.u]; if (!me || !me.a || !me.b.length) return;
-      if (now() < (s.next || 0)) return; s.next = now() + 90 + Math.random() * 90;
+      if (now() < (s.next || 0)) return; s.next = now() + 30 + Math.random() * 60;
       const C = SN.C, R = SN.R, occ = new Set(); cs.us.forEach((u) => { const q = cs.sn[u]; if (!q.a) return; for (let k = 0; k < q.b.length - 2; k += 2) occ.add(q.b[k] + ',' + q.b[k + 1]); });
       const hx = me.b[0], hy = me.b[1], foods = cs.foods; let best = -1, bs = -1e9;
       for (let d = 0; d < 4; d++) { if (d === (me.d + 2) % 4) continue; let x = hx + DIR[d][0], y = hy + DIR[d][1]; if (sx.wrap) { x = (x + C) % C; y = (y + R) % R; } if (x < 0 || y < 0 || x >= C || y >= R || occ.has(x + ',' + y)) continue;

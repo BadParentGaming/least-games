@@ -34,8 +34,9 @@ export async function hostLogin(email, pw) { SV.uid = await impl.hostLogin(email
 export async function hostLogout() { await impl.logout(); SV.uid = null; }
 /* Firebase turns objects with number keys into arrays. These keep such maps as maps. */
 const isNumKey = (k) => /^\d+$/.test(k);
-export const enc = (v) => { if (Array.isArray(v)) return v.map(enc); if (!v || typeof v !== 'object') return v; const ks = Object.keys(v), num = ks.length && ks.every(isNumKey); const o = {}; ks.forEach((k) => { o[num ? 'n' + k : k] = enc(v[k]); }); return o; };
-export const dec = (v) => { if (Array.isArray(v)) return v.map(dec); if (!v || typeof v !== 'object') return v; const ks = Object.keys(v), num = ks.length && ks.every((k) => k[0] === 'n' && isNumKey(k.slice(1))); const o = {}; ks.forEach((k) => { o[num ? k.slice(1) : k] = dec(v[k]); }); return o; };
+/* Firebase also deletes empty lists and empty objects, so those are saved as small markers and put back on the way out. */
+export const enc = (v) => { if (Array.isArray(v)) return v.length ? v.map(enc) : { _e: 1 }; if (!v || typeof v !== 'object') return v; const ks = Object.keys(v); if (!ks.length) return { _o: 1 }; const num = ks.every(isNumKey); const o = {}; ks.forEach((k) => { o[num ? 'n' + k : k] = enc(v[k]); }); return o; };
+export const dec = (v) => { if (Array.isArray(v)) return v.map(dec); if (!v || typeof v !== 'object') return v; const ks = Object.keys(v); if (ks.length === 1 && ks[0] === '_e') return []; if (ks.length === 1 && ks[0] === '_o') return {}; const num = ks.length && ks.every((k) => k[0] === 'n' && isNumKey(k.slice(1))); const o = {}; ks.forEach((k) => { o[num ? k.slice(1) : k] = dec(v[k]); }); return o; };
 export const pairKey = (a, b) => (a < b ? a + '__' + b : b + '__' + a);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };

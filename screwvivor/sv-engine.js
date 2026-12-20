@@ -492,7 +492,7 @@ export function createEngine(ui) {
     S.on('players', (v) => { players = v || {}; ui.refresh(); });
     S.on('pos', (v) => { pos = v || {}; });
     S.on('live', (v) => { live = v || {}; const n = Date.now(); if (n - sxRankT > 500) { sxRankT = n; ui.refresh(); } });
-    setInterval(() => { if (sx && eng.phase === 'challenge') { SH[sx.id].host.tick(sx); if (sx.cs.done && !eng.allEndAt) eng.allEndAt = now() + 2500; } }, 150);
+    setInterval(() => { if (sx && eng.phase === 'challenge') { const sh = SH[sx.id], n = now(); if (n - (sx.lastTk || 0) < (sh.tickMs || 150) - 8) return; sx.lastTk = n; sh.host.tick(sx); if (sx.cs.done && !eng.allEndAt) eng.allEndAt = now() + 2500; } }, 40);
     S.on('dm', (v) => { dm = v || {}; Object.keys(dm).forEach((p) => onDM(p, dm[p])); ui.refreshDM && ui.refreshDM(); });
     S.on('inputs', (v) => { Object.keys(v || {}).forEach((u) => Object.keys(v[u] || {}).forEach((k) => onInput(u, k, v[u][k]))); });
     setInterval(tick, 1000);

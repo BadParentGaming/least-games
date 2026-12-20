@@ -131,7 +131,9 @@ async function start(){
   if(!st.arcade){st.buyLen=10}
   Object.assign(st,{arcade:1,seq:'challenge',juryPlays:0});E.setSetting('arcade',1);
   const B=createBots(E,island);B.start();
-  $('botAdd').onclick=async()=>{if(!['lobby','results'].includes(E.eng.phase)){say('Add bots between games.');return}await B.add(Math.max(1,Math.min(14,Number($('botN').value)||4)));say('Bots added.')};
+  let botQ=0;const botOk=()=>['lobby','results'].includes(E.eng.phase);
+  $('botAdd').onclick=async()=>{const n=Math.max(1,Math.min(14,Number($('botN').value)||4));if(!botOk()){botQ+=n;say(botQ+' bot'+(botQ===1?'':'s')+' will join when this game ends.');return}await B.add(n);say('Bots added.')};
+  setInterval(async()=>{if(botQ&&botOk()){const n=botQ;botQ=0;await B.add(n);say(n+' bot'+(n===1?'':'s')+' joined.')}},1500);
   $('botDel').onclick=async()=>{if(confirm('Remove every bot?')){await B.removeAll();say('Bots removed.')}};
   const pass=await S.get('hostonly/joinPass');$('passIn').value=pass||'';
   if(!pass){const p=Math.random().toString(36).slice(2,7);await S.set('hostonly/joinPass',p);$('passIn').value=p}
