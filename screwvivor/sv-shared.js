@@ -1,7 +1,8 @@
 // SCREWVIVOR shared-board challenges: everyone plays on the same board at the same time.
 // Each game has a host half (runs inside the host page and settles who got what)
 // and a phone half (draws the board and sends this player's moves).
-import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ } from './sv-games.js';
+import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ, drawAv } from './sv-games.js';
+import { beachBG, basket, snack as snackArt, cookie as cookieArt, cookieTable } from './sv-art.js';
 
 export const SH = {};
 const COL = ['#ff8a2a', '#ff6b5b', '#7fe08a', '#4fb3ff', '#ffd34a', '#c07aff', '#5fe0d0', '#ff9ad0', '#a0d040', '#e8e8e8', '#ff7040', '#60a0ff', '#f0a060', '#80f0b0', '#d080ff', '#ffe080'];
@@ -238,14 +239,7 @@ SH.cookies = {
       if (ckCovered(plate, taken, top)) { SFX.bad(); pops.push({ x, y: y - 10, txt: 'Covered!', c: '#ff6b5b', l: 0.6 }); return; }
       pend[top.i] = api.me; api.send({ i: top.i }); SFX.tap();
     });
-    const draw = (g, c, x, y, s, free) => { const K = CK_KIND[c.kind], R = c.rad * s;
-      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.arc(x + 3 * s, y + 4 * s, R, 0, 7); g.fill(); g.fillStyle = K.base; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
-      g.fillStyle = 'rgba(120,70,20,.35)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.arc(x, y, R * 0.82, 0, 7, true); g.fill();
-      if (K.kind === 'chip') { g.fillStyle = K.top; c.dots.forEach(([dx, dy]) => { g.beginPath(); g.arc(x + dx * s, y + dy * s, 3 * s, 0, 7); g.fill(); }); }
-      else if (K.kind === 'sprinkle') { c.dots.forEach(([dx, dy, h]) => { g.fillStyle = ['#ff6b5b', '#4fb3ff', '#7fe08a', '#ffd34a', '#ff5fd2'][Math.floor(h * 5)]; g.save(); g.translate(x + dx * s, y + dy * s); g.rotate(h * 6); g.fillRect(-3 * s, -1 * s, 6 * s, 2 * s); g.restore(); }); }
-      else if (K.kind === 'straw') { g.fillStyle = K.top; g.beginPath(); g.arc(x, y, R * 0.45, 0, 7); g.fill(); }
-      else { g.fillStyle = K.top; g.beginPath(); g.arc(x - R * 0.25, y - R * 0.25, R * 0.3, 0, 7); g.fill(); }
-      if (!free) { g.fillStyle = 'rgba(30,15,5,.35)'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); } };
+    const draw = (g, c, x, y, s, free) => cookieArt(g, c, x, y, s, free);
     let seen = {};
     return {
       frame(t, dt) {
@@ -254,9 +248,7 @@ SH.cookies = {
         Object.keys(cs.taken || {}).forEach((i) => { if (!seen[i]) { seen[i] = 1; const u = cs.taken[i], c = plate[i]; fly[i] = { u, k: 0 }; if (u === api.me) { SFX.good(); pops.push({ x: c.x, y: c.y - 10, txt: '+' + CK_KIND[c.kind].pts, c: '#ffd77a', l: 0.9 }); } else if (pend[i] === api.me) { pops.push({ x: c.x, y: c.y - 10, txt: shortName(api.name(u)) + ' got it', c: '#ff6b5b', l: 0.9 }); } delete pend[i]; } });
         Object.keys(pend).forEach((i) => { if (!pend[i]) delete pend[i]; });
         const taken = Object.assign({}, cs.taken);
-        g.fillStyle = '#5a3a2a'; g.fillRect(0, 0, W, H); g.fillStyle = '#6b4834'; for (let y = 0; y < H; y += 46) g.fillRect(0, y, W, 3);
-        g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(CK.CX + 5, CK.CY + 8, CK.PR + 14, 0, 7); g.fill();
-        g.fillStyle = '#f4f4f0'; g.beginPath(); g.arc(CK.CX, CK.CY, CK.PR + 12, 0, 7); g.fill(); g.fillStyle = '#e2e2da'; g.beginPath(); g.arc(CK.CX, CK.CY, CK.PR - 6, 0, 7); g.fill();
+        cookieTable(g, CK.CX, CK.CY, CK.PR);
         plate.forEach((c) => { if (taken[c.i] != null) return; g.globalAlpha = pend[c.i] ? 0.5 : 1; draw(g, c, c.x, c.y, 1, !ckCovered(plate, taken, c)); g.globalAlpha = 1; });
         Object.keys(fly).forEach((i) => { const f = fly[i], c = plate[i]; f.k += dt * 2.2; if (f.k >= 1) { delete fly[i]; return; } const tx = f.u === api.me ? W / 2 : (f.u.charCodeAt(5) % 2 ? W + 30 : -30), ty = f.u === api.me ? H : 300; draw(g, c, c.x + (tx - c.x) * f.k, c.y + (ty - c.y) * f.k, 1 - f.k * 0.5, true); });
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '18px "Lilita One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
@@ -316,13 +308,14 @@ SH['snack-attack'] = {
       if (type === 'coco' || type === 'gold') { g.fillStyle = type === 'gold' ? '#ffd34a' : '#6b4423'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = type === 'gold' ? '#fff4b0' : '#8a5a2b'; g.beginPath(); g.arc(x - 3, y - 3, 4, 0, 7); g.fill(); return; }
       if (type === 'banana') { g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 8, 12, 0.4, 2.7); g.stroke(); return; }
       g.fillStyle = '#4fb3ff'; g.beginPath(); g.ellipse(x, y, 13, 7, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(x + 10, y); g.lineTo(x + 19, y - 7); g.lineTo(x + 19, y + 7); g.fill(); };
-    const cup = (g, x, lf, col, label, dim, shield) => {
+    const cup = (g, x, lf, col, label, dim, shield, mine) => {
       if (lf) { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, SN.CY + 30, SN.CW * (1 - lf / 140), 5, 0, 0, 7); g.fill(); }
-      g.save(); g.translate(x, SN.CY - lf); g.globalAlpha = dim;
-      g.fillStyle = '#6b4423'; g.beginPath(); g.moveTo(-SN.CW, 0); g.quadraticCurveTo(-SN.CW, 28, 0, 28); g.quadraticCurveTo(SN.CW, 28, SN.CW, 0); g.closePath(); g.fill();
-      g.fillStyle = col; g.fillRect(-SN.CW, -4, SN.CW * 2, 7);
-      if (shield) { g.strokeStyle = 'rgba(127,224,138,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 8, SN.CW + 8, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
-      g.globalAlpha = 1; g.fillStyle = col; g.font = '700 11px "Fredoka",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, 0, 42); g.restore(); };
+      g.save(); g.globalAlpha = dim;
+      if (mine) drawAv(g, x, SN.CY - lf + 79, 50, { pose: 'cheer' });
+      basket(g, x, SN.CY - lf, SN.CW * 0.95, col);
+      g.restore();
+      if (shield) { g.strokeStyle = 'rgba(127,224,138,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(x, SN.CY - lf + 8, SN.CW + 8, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
+      g.fillStyle = col; g.font = '700 11px "Fredoka",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(30,20,8,.6)'; g.fillStyle = '#fff'; g.strokeText(label, x, SN.CY - lf + 17); g.fillText(label, x, SN.CY - lf + 17); };
     return {
       frame(t, dt) {
         const g = api.g, cs = api.cs(); if (!cs.us) return;
@@ -346,10 +339,10 @@ SH['snack-attack'] = {
           api.pub({ sx: Math.round(me.x), sl: Math.round(lift(me)) });
         }
         if (cs.done && !api.over()) api.finish();
-        sky(g, '#7ec8e8', '#f3e2b0'); g.fillStyle = '#3aa0c4'; g.fillRect(0, 360, W, 50); g.fillStyle = '#ecd08a'; g.fillRect(0, 410, W, H - 410);
-        if (t >= 0) for (const d of drops) { if (t < d.t || (cs.taken || {})[d.i] != null || pend[d.i]) continue; const y = snY(d, t); if (y < -20 || y > H + 20) continue; icon(g, d.type, d.x, y); }
+        beachBG(g, t);
+        if (t >= 0) for (const d of drops) { if (t < d.t || (cs.taken || {})[d.i] != null || pend[d.i]) continue; const y = snY(d, t); if (y < -20 || y > H + 20) continue; snackArt(g, d.type, d.x, y, t, d.x * 0.37); }
         us.forEach((u) => { if (u === api.me) return; const p = others[u]; if (!p) return; cup(g, p.x, p.lift || 0, colOf(us, u), shortName(api.name(u)), ((cs.stun || {})[u] || 0) > t ? 0.5 : 0.85, false); });
-        cup(g, me.x, lift(me), '#ff8a2a', 'You', stunned() ? 0.5 + 0.3 * Math.sin(t * 20) : 1, (cs.adv || {})[api.me] && !(cs.blocked || {})[api.me]);
+        cup(g, me.x, lift(me), '#ff8a2a', 'You', stunned() ? 0.5 + 0.3 * Math.sin(t * 20) : 1, (cs.adv || {})[api.me] && !(cs.blocked || {})[api.me], true);
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '20px "Lilita One",sans-serif'; g.textAlign = 'center'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
       }
@@ -359,3 +352,5 @@ SH['snack-attack'] = {
 
 import { install } from './sv-shared2.js';
 install(SH, { colOf, strip, tieKey, hashStr, shortName });
+import { install as install3 } from './sv-shared3.js';
+install3(SH, { colOf, strip, tieKey, hashStr, shortName });
