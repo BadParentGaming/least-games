@@ -354,3 +354,5 @@ import { install } from './sv-shared2.js';
 install(SH, { colOf, strip, tieKey, hashStr, shortName });
 import { install as install3 } from './sv-shared3.js';
 install3(SH, { colOf, strip, tieKey, hashStr, shortName });
+import { install as install4 } from './sv-shared4.js';
+install4(SH, { colOf, strip, tieKey, hashStr, shortName });

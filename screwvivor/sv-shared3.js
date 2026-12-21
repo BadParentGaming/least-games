@@ -1,6 +1,6 @@
 // SCREWVIVOR shared-board challenges, part 3: Maze Craze and Snake in the Grass.
 // Each has a host half (the referee), a phone half (draws the board, sends this player's moves) and a bot half for testing.
-import { W, H, clamp, SFX, mkRng, rrect, sky, local } from './sv-games.js';
+import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
 
 export function install(SH, U) {
   const { colOf, strip, hashStr, shortName } = U;
@@ -74,7 +74,7 @@ export function install(SH, U) {
       rank(c) { const cs = c.cs, k = (u) => (cs.pts[u] || 0) + 0.9 * (1 - Math.min(1, ((c.tt || {})[u] || 0) / (cs.N * (c.limitMs || 50000)))); return cs.us.slice().sort((a, b) => k(b) - k(a)).map((u) => ({ u, key: k(u), lab: (cs.pts[u] || 0) + ' pts', p: (cs.pts[u] || 0) / (cs.N * 5), done: !!cs.done })); }
     },
     mount(api) {
-      const S = { round: -1, mz: null, open: null, cutK: 0, px: 0, py: 0, cell: 0, dir: -1, nextStep: 0, sent: false, fx: [], cache: null, cacheK: -1, trail: [], shown: -1 };
+      const S = { round: -1, mz: null, open: null, cutK: 0, px: 0, py: 0, cell: 0, dir: -1, nextStep: 0, sent: false, fx: [], cache: null, cacheK: -1, trail: [], shown: -1, lx: 0, fxm: 1 };
       api.ctrl(dpad('mzPad') + `<p class="note">Drag on the maze or use the arrows. Hold a direction to keep going. Walls crumble every few seconds!</p>`);
       steer(api, 'mzPad', (d) => { S.dir = d; if (d >= 0) S.nextStep = 0; });
       const setup = (cs) => { S.round = cs.round; S.mz = mzBuild(api.seed, cs.round, (cs.secs || 50) + 6 * cs.round); S.open = S.mz.open.slice(); S.cutK = 0; S.cell = S.mz.start; S.px = S.mz.start % S.mz.C; S.py = (S.mz.start / S.mz.C) | 0; S.sent = false; S.fx = []; S.cache = null; S.trail = []; S.dir = -1; };
@@ -102,8 +102,8 @@ export function install(SH, U) {
           if (cs.done && !api.over()) api.finish();
           const nk = mzApply(m, S.open, Math.max(0, el / 1000), S.cutK); if (nk !== S.cutK) { for (let k = S.cutK; k < nk; k++) { const c = m.cuts[k]; S.fx.push({ x: c.i % m.C + (c.d === 1 ? 1 : 0.5), y: ((c.i / m.C) | 0) + (c.d === 2 ? 1 : 0.5), l: 0.9 }); } S.cutK = nk; S.cache = null; SFX.tap && SFX.tap(); }
           if (!S.cache) S.cache = build(gm);
-          if (running && S.dir >= 0 && performance.now() >= S.nextStep) { if (stepTry(S.dir)) { S.nextStep = performance.now() + 95; S.trail.push([S.cell % m.C, (S.cell / m.C) | 0]); if (S.trail.length > 9) S.trail.shift(); } else S.nextStep = performance.now() + 40; }
-          const tx = S.cell % m.C, ty = (S.cell / m.C) | 0; S.px += (tx - S.px) * Math.min(1, dt * 22); S.py += (ty - S.py) * Math.min(1, dt * 22);
+          if (running && S.dir >= 0 && performance.now() >= S.nextStep) { if (stepTry(S.dir)) { S.nextStep = performance.now() + 68; S.trail.push([S.cell % m.C, (S.cell / m.C) | 0]); if (S.trail.length > 9) S.trail.shift(); } else S.nextStep = performance.now() + 22; }
+          const tx = S.cell % m.C, ty = (S.cell / m.C) | 0; S.px += (tx - S.px) * Math.min(1, dt * 34); S.py += (ty - S.py) * Math.min(1, dt * 34);
           if (running && S.cell === m.exit && !S.sent) { S.sent = true; api.send({ r: cs.round, fin: 1 }); SFX.good(); }
           g.fillStyle = '#16301c'; g.fillRect(0, 0, W, H); g.drawImage(S.cache, 0, 0);
           /* exit gate and start flag */
@@ -112,10 +112,10 @@ export function install(SH, U) {
           const fx = ox + cz * 0.5, fy = oy + (m.R - 1) * cz + cz * 0.5; g.strokeStyle = '#5a3a1a'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx - cz * 0.2, fy + cz * 0.3); g.lineTo(fx - cz * 0.2, fy - cz * 0.35); g.stroke(); g.fillStyle = '#e8453c'; g.beginPath(); g.moveTo(fx - cz * 0.2, fy - cz * 0.35); g.lineTo(fx + cz * 0.25, fy - cz * 0.2); g.lineTo(fx - cz * 0.2, fy - cz * 0.05); g.fill();
           S.fx.forEach((f) => { f.l -= dt; const a = Math.max(0, f.l); g.fillStyle = `rgba(230,210,160,${a * 0.7})`; for (let k = 0; k < 5; k++) { const an = k * 1.26 + f.l * 3, r = (0.9 - f.l) * cz * 0.8; g.beginPath(); g.arc(ox + f.x * cz + Math.cos(an) * r, oy + f.y * cz + Math.sin(an) * r, cz * 0.14 * a + 1, 0, 7); g.fill(); } }); S.fx = S.fx.filter((f) => f.l > 0);
           /* everyone else */
-          const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.mx == null) return; const o = S.o || (S.o = {}), p = o[u] || (o[u] = { x: q.mx, y: q.my }); p.x += (q.mx - p.x) * Math.min(1, dt * 14); p.y += (q.my - p.y) * Math.min(1, dt * 14); const col = colOf(cs.us, u); disc(g, ox + (p.x + 0.5) * cz, oy + (p.y + 0.5) * cz, col, cz * 0.3, false); if (cz > 18) T(g, shortName(api.name(u)).slice(0, 6), ox + (p.x + 0.5) * cz, oy + (p.y + 0.5) * cz - cz * 0.5, '700 10px "Fredoka",sans-serif', '#fff'); });
+          const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.mx == null) return; const o = S.o || (S.o = {}), p = o[u] || (o[u] = { x: q.mx, y: q.my }); p.x += (q.mx - p.x) * Math.min(1, dt * 14); p.y += (q.my - p.y) * Math.min(1, dt * 14); const col = colOf(cs.us, u); if (Math.abs(q.mx - p.x) > 0.05) p.fx = q.mx - p.x; const avo = api.av && api.av(u); if (!(avo && drawAvFor(avo, g, ox + (p.x + 0.5) * cz, oy + (p.y + 1) * cz - 1, cz * 1.7, { flip: !(p.fx > 0), shadow: true }))) disc(g, ox + (p.x + 0.5) * cz, oy + (p.y + 0.5) * cz, col, cz * 0.3, false); if (cz > 18) T(g, shortName(api.name(u)).slice(0, 6), ox + (p.x + 0.5) * cz, oy + (p.y + 0.5) * cz - cz * 0.5, '700 10px "Fredoka",sans-serif', '#fff'); });
           /* me, with a short glowing trail */
           S.trail.forEach((p, i) => { g.fillStyle = `rgba(255,170,60,${(i + 1) / S.trail.length * 0.4})`; g.beginPath(); g.arc(ox + (p[0] + 0.5) * cz, oy + (p[1] + 0.5) * cz, cz * 0.18, 0, 7); g.fill(); });
-          if (!cs.fin[api.me]) disc(g, ox + (S.px + 0.5) * cz, oy + (S.py + 0.5) * cz, '#ff8a2a', cz * 0.34, true);
+          if (!cs.fin[api.me]) { if (S.px - S.lx > 0.02) S.fxm = 1; else if (S.px - S.lx < -0.02) S.fxm = -1; S.lx = S.px; if (!drawAv(g, ox + (S.px + 0.5) * cz, oy + (S.py + 1) * cz - 1, cz * 1.7, { flip: !(S.fxm > 0), shadow: true, walk: running && S.dir >= 0 ? performance.now() / 70 : undefined })) disc(g, ox + (S.px + 0.5) * cz, oy + (S.py + 0.5) * cz, '#ff8a2a', cz * 0.34, true); }
           if (running || cs.phase === 'run') api.pub({ mx: Math.round(S.px * 10) / 10, my: Math.round(S.py * 10) / 10 });
           /* header and banners */
           strip(g, api, cs.pts || {});
@@ -134,11 +134,21 @@ export function install(SH, U) {
     },
     bot(b, sx, send, dt, now, put) {
       const cs = sx.cs, s = b.sh; if (cs.done || cs.phase !== 'run' || !sx.mz) return;
-      if (s.mzr !== cs.round) { s.mzr = cs.round; const m = sx.mz, d = mzBfs(m, sx.full), path = [m.exit]; let cur = m.exit; /* walk back down the distance map */ while (cur !== m.start && path.length < 999) { const x = cur % m.C, y = (cur / m.C) | 0; let nx = null; DIR.forEach(([dx, dy], k) => { if (!(sx.full[cur] & (1 << k))) return; const j = (y + dy) * m.C + x + dx; if (d[j] >= 0 && d[j] === d[cur] - 1 && nx == null) nx = j; }); if (nx == null) break; path.push(nx); cur = nx; } s.path = path.reverse(); s.i = 0; s.sp = 0.8 + Math.random() * 1.1; s.at = 0; s.sent = false; }
+      if (s.mzr !== cs.round) { s.mzr = cs.round; s.cell = sx.mz.start; s.sp = 0.8 + Math.random() * 1.1; s.at = 0; s.sent = false; s.pt = 0; }
       const el = now() - cs.rs; if (el < 0 || s.sent) return; const m = sx.mz;
-      if (s.i < s.path.length - 1) { if (el > (s.at || 0)) { s.i++; s.at = el + (150 + Math.random() * 120) * s.sp * (Math.random() < 0.06 ? 3 : 1); } }
-      else if (!s.sent) { s.sent = true; send({ r: cs.round, fin: 1 }); }
-      const c = s.path[s.i]; if (!s.pt || now() - s.pt > 150) { s.pt = now(); put({ mx: c % m.C, my: (c / m.C) | 0 }); }
+      if (el > (s.at || 0)) {
+        /* walls as they are right now, then step toward the door through open walls only */
+        const o = m.open.slice(); mzApply(m, o, el / 1000, 0);
+        const d = new Int16Array(m.C * m.R).fill(-1), q = [m.exit]; d[m.exit] = 0;
+        for (let h = 0; h < q.length; h++) { const i = q[h], x = i % m.C, y = (i / m.C) | 0; DIR.forEach(([dx, dy], k) => { if (!(o[i] & (1 << k))) return; const j = (y + dy) * m.C + x + dx; if (d[j] < 0) { d[j] = d[i] + 1; q.push(j); } }); }
+        const x = s.cell % m.C, y = (s.cell / m.C) | 0, opts = [], good = [];
+        DIR.forEach(([dx, dy], k) => { if (!(o[s.cell] & (1 << k))) return; const j = (y + dy) * m.C + x + dx; opts.push(j); if (d[j] >= 0 && d[j] < d[s.cell]) good.push(j); });
+        const pick = (Math.random() < 0.07 && opts.length) ? opts[Math.floor(Math.random() * opts.length)] : (good[0] != null ? good[0] : opts[0]);
+        if (pick != null) s.cell = pick;
+        s.at = el + (100 + Math.random() * 90) * s.sp * (Math.random() < 0.06 ? 3 : 1);
+        if (s.cell === m.exit) { s.sent = true; send({ r: cs.round, fin: 1 }); }
+      }
+      const c = s.cell; if (!s.pt || now() - s.pt > 100) { s.pt = now(); put({ mx: c % m.C, my: (c / m.C) | 0 }); }
     }
   };
 
@@ -174,8 +184,8 @@ export function install(SH, U) {
     tickMs: 40,
     host: {
       init(c) {
-        c.rnd = mkRng(hashStr(c.seed + ':snf')); c.stepMs = 125; c.nextStep = 0; c.q = {}; c.dieAt = {}; c.tk = 0; c.wrap = c.o.walls === 'wrap'; c.lastTick = 0;
-        const sn = snSpawns(c.seed, c.us); c.cs = { us: c.us, tk: 0, sm: 125, sn, foods: [], out: [], done: false, wrap: c.wrap };
+        c.rnd = mkRng(hashStr(c.seed + ':snf')); c.stepMs = 112; c.nextStep = 0; c.q = {}; c.dieAt = {}; c.tk = 0; c.wrap = c.o.walls === 'wrap'; c.lastTick = 0;
+        const sn = snSpawns(c.seed, c.us); c.cs = { us: c.us, tk: 0, sm: 112, sn, foods: [], out: [], done: false, wrap: c.wrap };
         const foods = []; for (let k = 0; k < Math.max(4, c.us.length + 2); k++) snFood(c, foods); c.cs.foods = foods;
       },
       input(c, u, m) {
@@ -185,7 +195,7 @@ export function install(SH, U) {
       },
       tick(c) {
         const cs = c.cs; if (cs.done) return; const n = c.now(); if (c.t() < 0) return; if (!c.nextStep) c.nextStep = n;
-        let k = 0; while (n >= c.nextStep && k++ < 3 && !cs.done) { snStep(c); c.stepMs = Math.max(88, 125 - Math.floor(c.tk / 45) * 3); cs.sm = c.stepMs; c.nextStep += c.stepMs; }
+        let k = 0; while (n >= c.nextStep && k++ < 3 && !cs.done) { snStep(c); c.stepMs = Math.max(80, 112 - Math.floor(c.tk / 45) * 3); cs.sm = c.stepMs; c.nextStep += c.stepMs; }
         if (n - c.nextStep > 400) c.nextStep = n;
       },
       rank(c) {
@@ -196,7 +206,7 @@ export function install(SH, U) {
     mount(api) {
       const S = { tk: -1, t0: 0, prev: {}, cur: {}, deaths: [], seenOut: 0, dir: -1 };
       api.ctrl(dpad('snPad') + `<p class="note">Swipe or use the arrows to steer. Eat baby carrots to grow. Do not hit walls or other carrots!</p>`);
-      steer(api, 'snPad', (d) => { if (d >= 0 && api.live() && !api.over()) { api.send({ d }); } });
+      steer(api, 'snPad', (d) => { if (d >= 0 && api.live() && !api.over()) { S.pd = d; S.pdTk = S.tk; api.send({ d }); } });
       const cxy = (x, y) => [x * SN.T + SN.T / 2, SN.OY + y * SN.T + SN.T / 2];
       const bg = document.createElement('canvas'); bg.width = W; bg.height = H; { const g = bg.getContext('2d'), r = mkRng(5);
         g.fillStyle = '#4a2f1a'; g.fillRect(0, 0, W, H);
@@ -238,7 +248,11 @@ export function install(SH, U) {
           const order = cs.us.slice().sort((a, b) => (a === api.me) - (b === api.me));
           order.forEach((u) => {
             const s = cs.sn[u]; if (!s.a || !s.b.length) return; const cur = S.cur[u], pv = S.prev[u] || cur, pts = []; for (let i = 0; i < cur.length; i += 2) pts.push([cur[i], cur[i + 1]]);
-            if (pv.length) { pts[0] = lerpPt([pv[0], pv[1]], pts[0], k); const li = pts.length - 1; if (pts.length > 1) pts[li] = lerpPt([pv[pv.length - 2], pv[pv.length - 1]], pts[li], k); }
+            /* no render lag: the head runs ahead along its heading (my own heading is predicted the instant I steer), the body follows */
+            { let dd = s.d; if (u === api.me && S.pd != null) { if (S.pd !== (s.d + 2) % 4) dd = S.pd; if (cs.tk >= S.pdTk + 2) S.pd = null; }
+              const hd = pts[0], nh = [hd[0] + DIR[dd][0], hd[1] + DIR[dd][1]], kk = Math.min(1, k * 1.15), np = pts.map((p, i) => i === 0 ? lerpPt(hd, nh, kk) : lerpPt(p, pts[i - 1], kk));
+              if (cs.wrap) np.forEach((p) => { p[0] = (p[0] + SN.C) % SN.C; p[1] = (p[1] + SN.R) % SN.R; });
+              pts.length = 0; np.forEach((p) => pts.push(p)); }
             const col = colOf(cs.us, u), me = u === api.me, P = pts.map(([x, y]) => cxy(x, y)); carrot(g, P, col, me);
             if (cs.us.length > 1) { const h = P[0]; T(g, me ? 'You' : shortName(api.name(u)).slice(0, 7), h[0], h[1] - 16, '700 10px "Fredoka",sans-serif', '#fff'); }
           });

@@ -1,7 +1,7 @@
 // SCREWVIVOR shared-board challenges, part 2: Quick Draw, Don't Blink, Tug of War,
 // Get Off My Island, Bombs Away and Fishy Business. Each has a host half (the referee) and a
 // phone half (draws the board, sends this player's moves) and a bot half for testing.
-import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv } from './sv-games.js';
+import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv, drawAvFor } from './sv-games.js';
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
@@ -14,6 +14,7 @@ export function install(SH, U) {
     g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.1, r * 0.09, 0, 7); g.arc(x + r * 0.3, y - r * 0.1, r * 0.09, 0, 7); g.fill();
     if (label) T(g, label, x, y - r - 8, '700 11px "Fredoka",sans-serif', '#fff'); g.globalAlpha = 1;
   };
+  const avOther = (api, g, u, o, y, label, a, size) => { const av = api.av && api.av(u); if (!av) return false; g.globalAlpha = a; const ok = drawAvFor(av, g, o.x, y, size, { flip: !(o.fx > 0), shadow: true }); if (ok && label) T(g, label, o.x, y - size - 6, '700 11px "Fredoka",sans-serif', '#fff'); g.globalAlpha = 1; return ok; };
   const hostPubSoon = (c) => { c.dirty = 1; };
   const flush = (c) => { if (c.dirty && c.now() - (c.lp || 0) > 220) { c.dirty = 0; c.lp = c.now(); c.pub(); } };
 
@@ -77,6 +78,7 @@ export function install(SH, U) {
           g.fillStyle = '#7a5a3a'; for (let i = 0; i < 6; i++) { g.fillRect(14 + i * 66, 368, 6, 34); } g.fillRect(8, 376, W - 16, 5); g.fillRect(8, 390, W - 16, 5);
           g.fillStyle = '#9a8a7a'; [[120, 500, 14], [250, 520, 10], [60, 540, 8]].forEach(([x, y, r]) => { g.beginPath(); g.ellipse(x, y, r, r * 0.6, 0, 0, 7); g.fill(); });
         });
+        let TW = null;
         const outlaw = (g, x, y, h, mode, t) => {
           const u = h / 170; g.save(); g.translate(x, y); g.scale(u, u);
           g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(0, 2, 42, 7, 0, 0, 7); g.fill();
@@ -122,7 +124,16 @@ export function install(SH, U) {
             if (!BL) {
               g.save(); if (ph === 'go' && since < 0.3 && !st.sent) g.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
               g.drawImage(duelBG, 0, 0);
-              const wx = ((tm * 38) % 460) - 50; g.save(); g.translate(wx, 508); g.rotate(tm * 5); g.strokeStyle = '#8a6a3a'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 15, 0, 7); g.stroke(); for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(k * 1.26) * 15, Math.sin(k * 1.26) * 15); g.stroke(); } g.restore();
+              {
+                const sp = 46, wx = ((tm * sp) % 480) - 60, R = 19, hop = Math.abs(Math.sin(tm * 2.3)) * 9, wy = 512 - hop;
+                if (!TW) { TW = []; let q = 7; const rn = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 26; i++) { const a0 = rn() * 6.283, r0 = R * (0.15 + rn() * 0.5), a1 = a0 + (rn() - 0.5) * 3.4, r1 = R * (0.8 + rn() * 0.25), cx = (rn() - 0.5) * R * 1.2, cy = (rn() - 0.5) * R * 1.2; TW.push([a0, r0, a1, r1, cx, cy, rn() < 0.4]); } }
+                g.fillStyle = 'rgba(0,0,0,' + (0.22 - hop * 0.012) + ')'; g.beginPath(); g.ellipse(wx, 514, R * (1 - hop * 0.02), 4, 0, 0, 7); g.fill();
+                g.save(); g.translate(wx, wy); g.rotate(wx / R); g.lineCap = 'round';
+                g.fillStyle = 'rgba(120,88,44,.35)'; g.beginPath(); g.arc(0, 0, R * 0.8, 0, 7); g.fill();
+                TW.forEach(([a0, r0, a1, r1, cx, cy, lt]) => { g.strokeStyle = lt ? '#c9a566' : '#8a6a3a'; g.lineWidth = lt ? 1.3 : 1.7; g.beginPath(); g.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0); g.quadraticCurveTo(cx, cy, Math.cos(a1) * r1, Math.sin(a1) * r1); g.stroke(); });
+                g.strokeStyle = '#6e5230'; g.lineWidth = 1.6; g.beginPath(); g.arc(0, 0, R * 0.95, 0.2, 2.4); g.stroke(); g.beginPath(); g.arc(0, 0, R * 0.7, 3.4, 5.6); g.stroke();
+                g.restore();
+              }
               const mode = ph === 'go' ? 'draw' : (rs && first !== api.me && first != null ? 'idle' : 'idle');
               const OX = 270, OY = 440, MX = 92, MY = 440, hh = 176, fell = rs && first === api.me, shotSince = (performance.now() - st.shotAt) / 1000;
               outlaw(g, OX, OY, hh, fell ? 'fall' : (ph === 'go' || (rs && first !== api.me && rs.order.length) ? 'draw' : 'idle'), fell ? Math.min(2, (tm - (st.fallT || (st.fallT = tm)))) : tm);
@@ -292,7 +303,7 @@ export function install(SH, U) {
             if (Math.hypot(me.x - IS.CX, me.y - IS.CY) > R + 6 && t > 1) { me.fall = 0.0001; if (!me.sent) { me.sent = true; api.send({ out: 1 }); SFX.bad(); } }
           } else if (me.fall) me.fall += dt;
           api.pub({ ix: Math.round(me.x), iy: Math.round(me.y), f: me.fall ? 1 : 0 });
-          cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.ix == null) return; const o = others[u] || (others[u] = { x: q.ix, y: q.iy, fall: 0 }); const k = Math.min(1, dt * 10); o.x += (q.ix - o.x) * k; o.y += (q.iy - o.y) * k; o.fall = (cs.alive || []).includes(u) ? 0 : (o.fall || 0.0001) + dt; });
+          cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.ix == null) return; const o = others[u] || (others[u] = { x: q.ix, y: q.iy, fall: 0 }); const k = Math.min(1, dt * 10); if (Math.abs(q.ix - o.x) > 1.5) o.fx = q.ix - o.x; o.x += (q.ix - o.x) * k; o.y += (q.iy - o.y) * k; o.fall = (cs.alive || []).includes(u) ? 0 : (o.fall || 0.0001) + dt; });
           /* draw */
           sky(g, '#3a9ac8', '#1c5a88'); g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(IS.CX, IS.CY, 175 + i * 18 + Math.sin(t * 1.4 + i) * 4, 0, 7); g.stroke(); }
           g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(IS.CX + 4, IS.CY + 8, R + 8, 0, 7); g.fill();
@@ -300,7 +311,7 @@ export function install(SH, U) {
           if (R <= IS.R0 - 1 && cs.alive) { g.strokeStyle = 'rgba(255,90,70,.7)'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.arc(IS.CX, IS.CY, R + 6, 0, 7); g.stroke(); g.setLineDash([]); }
           const draw = (u, o, isMe) => { const fell = o.fall; const sc = fell ? Math.max(0, 1 - fell * 1.6) : 1; if (sc <= 0) return; g.save(); g.translate(o.x, o.y); g.scale(sc, sc); g.rotate(fell ? fell * 6 : 0); g.translate(-o.x, -o.y);
             if (isMe) { const ok = drawAv(g, o.x, o.y + 16, 40, { flip: me.fx > 0 ? false : true, pose: me.lunge ? 'axswing' : undefined, walk: me.vx || me.vy ? 0 : undefined, shadow: true }); if (!ok) disc(g, o.x, o.y, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', o.x, o.y - 32, '700 11px "Fredoka",sans-serif', '#ffd77a'); }
-            else disc(g, o.x, o.y, colOf(cs.us, u), shortName(api.name(u)), 0.95, false, 13); g.restore(); };
+            else if (!avOther(api, g, u, o, o.y + 16, shortName(api.name(u)), 0.95, 40)) disc(g, o.x, o.y, colOf(cs.us, u), shortName(api.name(u)), 0.95, false, 13); g.restore(); };
           cs.us.forEach((u) => { if (u !== api.me && others[u]) draw(u, others[u], false); }); if (isAlive || me.fall) draw(api.me, me, true);
           ring.forEach((r) => { r.l -= dt; g.strokeStyle = `rgba(255,255,255,${Math.max(0, r.l * 2)})`; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, 30 * (1 - r.l * 2), 0, 7); g.stroke(); }); for (let i = ring.length - 1; i >= 0; i--) if (ring[i].l <= 0) ring.splice(i, 1);
           const nAl = (cs.alive || []).length; g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 40, 10); g.fill();
@@ -386,7 +397,7 @@ export function install(SH, U) {
             (cs.expl || []).forEach((e) => { if (now - e.at < BM.FLAME && now >= e.at - 200 && e.cells.some(([x, y]) => x === me.x && y === me.y) && me.sent !== e.id) { me.sent = e.id; api.send({ dead: e.id }); SFX.bad(); } });
           }
           api.pub({ gx: me.x, gy: me.y });
-          const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.gx == null) return; const o = others[u] || (others[u] = { x: cx(q.gx), y: cy(q.gy) }); o.x += (cx(q.gx) - o.x) * Math.min(1, dt * 14); o.y += (cy(q.gy) - o.y) * Math.min(1, dt * 14); });
+          const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.gx == null) return; const o = others[u] || (others[u] = { x: cx(q.gx), y: cy(q.gy) }); if (Math.abs(cx(q.gx) - o.x) > 1.5) o.fx = cx(q.gx) - o.x; o.x += (cx(q.gx) - o.x) * Math.min(1, dt * 14); o.y += (cy(q.gy) - o.y) * Math.min(1, dt * 14); });
           (cs.expl || []).forEach((e) => { if (!seenE[e.id]) { seenE[e.id] = 1; SFX.bad && tone(120, 0.2, 'sawtooth', 0.08, 0.6); } });
           sky(g, '#2a3a2a', '#1a2a1a');
           for (let y = 0; y < BM.R; y++) for (let x = 0; x < BM.C; x++) { const id = y * BM.C + x, X = x * BM.T, Y = BM.OY + y * BM.T; g.fillStyle = (x + y) % 2 ? '#5a8a4a' : '#528244'; g.fillRect(X, Y, BM.T, BM.T);
@@ -394,7 +405,7 @@ export function install(SH, U) {
             else if (lay.block.has(id) && !(cs.gone || []).includes(id)) { g.fillStyle = '#9a6a3a'; g.fillRect(X + 3, Y + 3, BM.T - 6, BM.T - 6); g.strokeStyle = '#6a4220'; g.lineWidth = 2; g.strokeRect(X + 5, Y + 5, BM.T - 10, BM.T - 10); g.beginPath(); g.moveTo(X + 5, Y + 5); g.lineTo(X + BM.T - 5, Y + BM.T - 5); g.moveTo(X + BM.T - 5, Y + 5); g.lineTo(X + 5, Y + BM.T - 5); g.stroke(); } }
           (cs.bombs || []).forEach((b) => { const left = (BM.FUSE - (now - b.at)) / 1000, pulse = 1 + Math.sin(now / (left < 0.8 ? 40 : 110)) * 0.1; g.fillStyle = '#16161a'; g.beginPath(); g.arc(cx(b.x), cy(b.y) + 2, 13 * pulse, 0, 7); g.fill(); g.fillStyle = '#555'; g.beginPath(); g.arc(cx(b.x) - 4, cy(b.y) - 3, 4, 0, 7); g.fill(); g.strokeStyle = '#ffd34a'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx(b.x) + 4, cy(b.y) - 9); g.lineTo(cx(b.x) + 9, cy(b.y) - 16); g.stroke(); g.fillStyle = '#ff6a2a'; g.beginPath(); g.arc(cx(b.x) + 9, cy(b.y) - 16, 3 + Math.sin(now / 50), 0, 7); g.fill(); });
           (cs.expl || []).forEach((e) => { const age = now - e.at; if (age > BM.FLAME || age < -200) return; const a = 1 - age / BM.FLAME; e.cells.forEach(([x, y]) => { g.fillStyle = `rgba(255,${120 + Math.floor(a * 100)},40,${0.55 + a * 0.4})`; g.fillRect(x * BM.T + 3, BM.OY + y * BM.T + 3, BM.T - 6, BM.T - 6); g.fillStyle = `rgba(255,240,160,${a * 0.8})`; g.fillRect(x * BM.T + 11, BM.OY + y * BM.T + 11, BM.T - 22, BM.T - 22); }); });
-          cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o || !(cs.alive || []).includes(u)) return; disc(g, o.x, o.y - 2, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), 0.95, false, 13); });
+          cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o || !(cs.alive || []).includes(u)) return; if (!avOther(api, g, u, o, o.y + 14, shortName(api.name(u)).slice(0, 7), 0.95, 38)) disc(g, o.x, o.y - 2, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), 0.95, false, 13); });
           if (isAlive) { const ok = drawAv(g, cx(me.x), cy(me.y) + 16, 38, { flip: me.face > 0 ? false : true, shadow: true }); if (!ok) disc(g, cx(me.x), cy(me.y) - 2, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', cx(me.x), cy(me.y) - 22, '700 10px "Fredoka",sans-serif', '#ffd77a'); }
           g.fillStyle = 'rgba(10,32,25,.88)'; rrect(g, 8, 8, W - 16, 48, 10); g.fill(); const nAl = (cs.alive || []).length;
           T(g, t < 0 ? 'Get ready' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive ? '#7fe08a' : '#ff6b5b'); T(g, 'One bomb at a time. Blocks hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');

@@ -524,10 +524,43 @@ const POLE={
           api.report({p:clamp(t/api.limit,0,1)});
         }
         if(st.fell){st.fallT+=dt;st.w+=Math.sign(st.th)*4*dt;st.th+=st.w*dt;if(Math.abs(st.th)>1.5){st.th=Math.sign(st.th)*1.5;st.w=0}}
-        /* scene */
-        sky(g,'#7ec8e8','#cdeff2');
-        g.fillStyle='#2b8fb8';g.fillRect(0,420,W,H-420);g.fillStyle='#5fc0dc';for(let y=430;y<H;y+=16)for(let x=((y/16)%2)*20;x<W;x+=40)g.fillRect(x+(t*20%40),y,18,2);
-        g.fillStyle='#6b4a2b';g.fillRect(170,330,20,H-330);g.fillStyle='#8a6239';g.fillRect(170,330,6,H-330);g.fillStyle='#5a3a20';rrect(g,150,322,60,12,4);g.fill();
+        /* scene: sky, sea and sea life. Everything drifts the way the wind blows. */
+        if(!st.sc){st.sc=1;st.wd=0;st.off=0;st.birds=[];st.nextBird=2;st.clouds=[{x:40,y:150,s:1},{x:200,y:215,s:.75},{x:310,y:120,s:.9},{x:120,y:290,s:.6}]}
+        const wdT=api.live()&&!st.fell?clamp((st.gust||0)/.9,-1,1):0;st.wd+=(wdT-st.wd)*Math.min(1,dt*1.3);const wd=st.wd;st.off+=wd*dt*70;
+        const hz=388,tm=Math.max(0,t);
+        {const sg=g.createLinearGradient(0,0,0,hz);sg.addColorStop(0,'#4aa9e0');sg.addColorStop(1,'#cdeef6');g.fillStyle=sg;g.fillRect(0,0,W,hz+2);
+         const gl=g.createRadialGradient(272,300,6,272,300,110);gl.addColorStop(0,'rgba(255,250,200,.95)');gl.addColorStop(.25,'rgba(255,240,170,.45)');gl.addColorStop(1,'rgba(255,240,170,0)');g.fillStyle=gl;g.fillRect(150,180,220,220);
+         g.fillStyle='#fffbe0';g.beginPath();g.arc(272,300,26,0,7);g.fill();
+         g.strokeStyle='rgba(255,255,255,.22)';g.lineWidth=2;g.lineCap='round';const sw=Math.abs(wd);if(sw>.12)for(let i=0;i<7;i++){const yy=70+((i*53)%300),L2=28+sw*60,xx=(((i*91+tm*wd*150)%(W+120))+W+120)%(W+120)-60;g.globalAlpha=Math.min(.55,sw*.7);g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+(wd>0?1:-1)*L2,yy+Math.sin(i)*2);g.stroke()}g.globalAlpha=1;
+         st.clouds.forEach(c=>{c.x+=(wd*20+3)*dt*c.s;if(c.x>W+90)c.x=-90;if(c.x<-90)c.x=W+90;g.fillStyle='rgba(255,255,255,.9)';[[0,0,24],[22,6,18],[-22,7,17],[10,-10,16]].forEach(([dx,dy,r])=>{g.beginPath();g.arc(c.x+dx*c.s,c.y+dy*c.s,r*c.s,0,7);g.fill()});g.fillStyle='rgba(180,210,230,.45)';g.beginPath();g.ellipse(c.x,c.y+14*c.s,34*c.s,6*c.s,0,0,7);g.fill()});
+         /* birds fly with the wind */
+         if(tm>=st.nextBird){const dir=Math.abs(wd)>.1?Math.sign(wd):(Math.random()<.5?-1:1),n=1+Math.floor(Math.random()*4),by=110+Math.random()*190;for(let i=0;i<n;i++)st.birds.push({x:(dir>0?-20:W+20)-dir*i*26,y:by+(Math.random()-.5)*40+i*6,v:dir*(55+Math.random()*30)+wd*35,ph:Math.random()*6,s:.8+Math.random()*.5});st.nextBird=tm+5+Math.random()*8}
+         g.strokeStyle='#22364a';g.lineWidth=2;g.lineCap='round';g.lineJoin='round';
+         st.birds.forEach(b=>{b.x+=b.v*dt;b.ph+=dt*9;const f=Math.sin(b.ph)*6*b.s;g.beginPath();g.moveTo(b.x-9*b.s,b.y-f);g.quadraticCurveTo(b.x-4*b.s,b.y-4*b.s,b.x,b.y);g.quadraticCurveTo(b.x+4*b.s,b.y-4*b.s,b.x+9*b.s,b.y-f);g.stroke()});
+         st.birds=st.birds.filter(b=>b.x>-60&&b.x<W+60);
+         const sea=g.createLinearGradient(0,hz,0,H);sea.addColorStop(0,'#62cde6');sea.addColorStop(.3,'#2f9cc8');sea.addColorStop(1,'#0a3f6e');g.fillStyle=sea;g.fillRect(0,hz,W,H-hz);
+         g.fillStyle='rgba(255,255,255,.35)';g.fillRect(0,hz,W,2);
+         for(let i=0;i<16;i++){const yy=hz+5+i*i*.85,xx=272+Math.sin(tm*2.1+i*2.7)*(3+i*2.2),ww=4+i*2.4;g.fillStyle=`rgba(255,250,210,${.55-i*.028})`;g.fillRect(xx-ww/2,yy,ww,1.6+i*.12)}
+         const wave=(b,x,u,amp,wl,sp)=>b+Math.sin((x-sp)/wl*6.283+u*40)*amp+Math.sin((x*1.7-sp*1.3)/wl*6.283+u*11)*amp*.4;
+         for(let bi=0;bi<24;bi++){const u=bi/23,y0=hz+8+Math.pow(u,1.75)*(H-hz-14),amp=1+u*5.5,wl=30+u*80,sp=st.off*(.35+u*1.1);
+          g.strokeStyle=`rgba(255,255,255,${.07+u*.17})`;g.lineWidth=1+u*2.2;g.beginPath();for(let x=-10;x<=W+10;x+=8){const yy=wave(y0,x,u,amp,wl,sp);x===-10?g.moveTo(x,yy):g.lineTo(x,yy)}g.stroke();
+          if(bi%2===0){g.fillStyle=`rgba(255,255,255,${.3+u*.4})`;for(let k=0;k<5;k++){const fx=((((k*97+bi*53+sp*(1+u*.5))%(W+80))+W+80)%(W+80))-40,yy=wave(y0,fx,u,amp,wl,sp);g.fillRect(fx,yy-1.5,8+u*16,1.5+u*2.2)}}}
+         /* whales and dolphins breach out of the water */
+         const slot=Math.floor(tm/9),rr=mkRng(((api.seed|0)*31+slot*7919)>>>0);
+         if(rr()<.8){const kind=rr()<.35?'whale':'dolphin',n=kind==='dolphin'?1+Math.floor(rr()*3):1,t0=slot*9+rr()*5,dir=rr()<.5?-1:1,x0=50+rr()*200,yw=430+rr()*50;
+          for(let k=0;k<n;k++){const T0=t0+k*.38,dur=kind==='whale'?2.8:1.4,Lx=kind==='whale'?190:120,Hh=kind==='whale'?125:72,sx=x0+dir*k*34,age=tm-T0;if(age<-.1||age>dur+1)continue;
+           const u=clamp(age/dur,0,1);
+           if(age>=0&&age<=dur){const px=sx+dir*Lx*u,py=yw-Hh*4*u*(1-u),ang=Math.atan2(-Hh*4*(1-2*u),Lx),sc=kind==='whale'?1.05:.95;g.save();g.beginPath();g.rect(0,0,W,yw+3);g.clip();g.translate(px,py);g.scale(dir,1);g.rotate(ang);g.scale(sc,sc);
+            if(kind==='whale'){g.fillStyle='#34526b';g.beginPath();g.moveTo(60,2);g.quadraticCurveTo(48,-26,10,-26);g.quadraticCurveTo(-34,-24,-64,-6);g.lineTo(-86,-28);g.quadraticCurveTo(-76,-8,-80,0);g.quadraticCurveTo(-76,10,-86,30);g.lineTo(-64,8);g.quadraticCurveTo(-30,26,10,26);g.quadraticCurveTo(46,26,60,2);g.closePath();g.fill();
+             g.fillStyle='#d6e6ee';g.beginPath();g.moveTo(56,6);g.quadraticCurveTo(40,24,6,24);g.quadraticCurveTo(-28,24,-58,8);g.quadraticCurveTo(-28,13,8,13);g.quadraticCurveTo(38,13,56,6);g.fill();
+             g.strokeStyle='rgba(60,90,115,.45)';g.lineWidth=1.2;for(let q=0;q<5;q++){g.beginPath();g.moveTo(-30+q*14,14);g.lineTo(-24+q*14,22);g.stroke()}
+             g.fillStyle='#2c465c';g.beginPath();g.moveTo(14,15);g.quadraticCurveTo(2,42,-24,46);g.quadraticCurveTo(-8,28,-6,15);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(40,-4,3.2,0,7);g.fill();g.fillStyle='#111';g.beginPath();g.arc(41,-4,1.6,0,7);g.fill()}
+            else{g.fillStyle='#5d7f99';g.beginPath();g.moveTo(30,0);g.quadraticCurveTo(14,-10,-6,-9);g.quadraticCurveTo(-18,-7,-30,-3);g.lineTo(-38,-11);g.lineTo(-35,-2);g.lineTo(-39,7);g.lineTo(-30,2);g.quadraticCurveTo(-16,7,-4,9);g.quadraticCurveTo(14,9,30,0);g.closePath();g.fill();
+             g.fillStyle='#dbe8ef';g.beginPath();g.moveTo(26,2);g.quadraticCurveTo(10,9,-6,8);g.quadraticCurveTo(10,3,26,2);g.fill();g.fillStyle='#5d7f99';g.beginPath();g.moveTo(2,-9);g.lineTo(-7,-20);g.lineTo(-10,-8);g.closePath();g.fill();g.fillStyle='#4a6a82';g.beginPath();g.moveTo(8,5);g.lineTo(-1,15);g.lineTo(-3,5);g.closePath();g.fill();g.fillStyle='#fff';g.beginPath();g.arc(19,-3,2,0,7);g.fill();g.fillStyle='#111';g.beginPath();g.arc(19.6,-3,1,0,7);g.fill()}
+            g.restore()}
+           [[sx,0],[sx+dir*Lx,dur]].forEach(([ex,off])=>{const a2=age-off;if(a2<0||a2>.9)return;g.fillStyle=`rgba(255,255,255,${.85*(1-a2/.9)})`;const big=kind==='whale'?1.8:1;for(let q=0;q<10;q++){const an=-Math.PI/2+(q-4.5)*.3;g.beginPath();g.arc(ex+Math.cos(an)*a2*60*big,yw+Math.sin(an)*a2*85*big+a2*a2*150,(2.5+(q%3))*big,0,7);g.fill()}g.strokeStyle=`rgba(255,255,255,${.6*(1-a2/.9)})`;g.lineWidth=2;g.beginPath();g.ellipse(ex,yw+2,12*big+a2*50*big,3+a2*10,0,0,7);g.stroke()})}}
+        }
+        g.fillStyle='#6b4a2b';g.fillRect(170,330,20,140);g.fillStyle='#8a6239';g.fillRect(170,330,6,140);g.fillStyle='#4a2f19';g.fillRect(170,462,20,8);g.fillStyle='#5a3a20';rrect(g,150,322,60,12,4);g.fill();
         /* castaway */
         const drop=st.fell?Math.min(260,st.fallT*st.fallT*300):0;
         g.save();g.translate(180,322+drop);g.rotate(st.th);
@@ -543,14 +576,16 @@ const POLE={
         g.fillStyle='#e8b088';g.beginPath();g.arc(0,-114,15,0,7);g.fill();g.fillStyle='#3b2410';g.beginPath();g.arc(0,-120,15,Math.PI,0);g.fill();g.fillStyle='#ff6b5b';g.fillRect(-16,-122,32,5);
         g.fillStyle='#2a1406';g.fillRect(-6,-115,3,3);g.fillRect(4,-115,3,3);}
         g.restore();
-        if(st.fell&&drop>=90){g.fillStyle='rgba(255,255,255,.8)';for(let i=0;i<10;i++){g.beginPath();g.arc(180+(i-5)*9,420-Math.abs(Math.sin(i+st.fallT*6))*16,4,0,7);g.fill()}}
+        {const fy=470,fg=g.createLinearGradient(0,fy,0,H);fg.addColorStop(0,'rgba(40,150,196,.62)');fg.addColorStop(1,'rgba(8,60,110,.78)');g.fillStyle=fg;g.fillRect(0,fy,W,H-fy);
+         g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=2;g.beginPath();for(let x=-6;x<=W+6;x+=8){const yy=fy+Math.sin((x-st.off*1.4)/30*6.283)*2.2+Math.sin((x*1.7-st.off*1.8)/30*6.283)*1;x===-6?g.moveTo(x,yy):g.lineTo(x,yy)}g.stroke();
+         for(let i=0;i<3;i++){const q=((tm*.5+i/3)%1);g.strokeStyle=`rgba(255,255,255,${.5*(1-q)})`;g.lineWidth=2;g.beginPath();g.ellipse(180,fy+3,16+q*34,4+q*8,0,0,7);g.stroke()}}
+        if(st.fell&&drop>=140){g.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<12;i++){g.beginPath();g.arc(180+(i-6)*8,470-Math.abs(Math.sin(i+st.fallT*6))*22,4,0,7);g.fill()}}
         /* meter */
         const L=lim(Math.max(0,t)),cx=W/2,cy=110,R=76;
         g.fillStyle='rgba(10,32,25,.8)';rrect(g,cx-100,42,200,86,14);g.fill();
         g.lineWidth=12;g.lineCap='butt';g.strokeStyle='#ff6b5b';g.beginPath();g.arc(cx,cy,R-20,-Math.PI/2-1.1,-Math.PI/2+1.1);g.stroke();
         g.strokeStyle='#7fe08a';g.beginPath();g.arc(cx,cy,R-20,-Math.PI/2-L*1.1/.82,-Math.PI/2+L*1.1/.82);g.stroke();
         const a=-Math.PI/2+clamp(st.th/.82*1.1,-1.3,1.3);g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(a)*(R-10),cy+Math.sin(a)*(R-10));g.stroke();
-        if(st.gust&&api.live()){g.fillStyle='rgba(255,255,255,.85)';g.font='700 14px "Fredoka",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(st.gust>0?'Wind  ➜':'⬅  Wind',cx,cy+8)}
         if(o.adv&&t<30&&t>=0&&api.live()){g.fillStyle='#ffd77a';g.font='700 13px "Fredoka",sans-serif';g.fillText('Wide zone: '+Math.ceil(30-t)+'s',cx,148)}
       }
     };
@@ -1179,7 +1214,8 @@ const CHOP={
         st.chips.forEach(c=>{c.vy+=500*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.l-=dt;g.fillStyle=`rgba(232,200,144,${Math.max(0,c.l)})`;g.fillRect(c.x,c.y,4,3)});st.chips=st.chips.filter(c=>c.l>0);
         /* castaway with an axe */
         const px=112,py=458;
-        const cp=drawAv(g,px-4,py+17,86,{flip:true,pf:false,pose:st.fall>0?'cheer':st.swing>.45?'axswing':st.rate.length?'axup':'axdown'});
+        const cpn=st.fall>0?'cheer':st.swing>.45?'axswing':st.rate.length?'axup':'axdown',AXL=['tuxedo','mushroom','vamp','racer','beach','bodybuilder','flannel','cheese'];
+        const cp=drawAv(g,px-4,py+17,86,{flip:true,pf:cpn==='axup'&&!!(CUR.av&&AXL.indexOf(CUR.av.k)>=0),pose:cpn});
         if(!cp){g.fillStyle='#2f6ea8';g.fillRect(px-8,py-10,16,26);g.fillStyle='#ff8a2a';rrect(g,px-11,py-36,22,28,6);g.fill();
         g.fillStyle='#e8b088';g.beginPath();g.arc(px,py-48,11,0,7);g.fill();g.fillStyle='#3b2410';g.beginPath();g.arc(px,py-52,11,Math.PI,0);g.fill();}
         if(cp!=='pose'){g.save();g.translate(px+6,py-30);g.rotate(-1.6+(1-st.swing)*1.5);g.fillStyle='#6b4423';g.fillRect(0,-3,46,6);g.fillStyle='#b8c0c8';g.beginPath();g.moveTo(40,-4);g.lineTo(56,-14);g.lineTo(58,8);g.lineTo(40,4);g.fill();g.restore()}
@@ -1745,9 +1781,12 @@ const BOMBS=sharedMeta('bombs-away','Bombs Away','Everyone is in the same arena 
 const FISHY=sharedMeta('fishy-business','Fishy Business','Everyone fishes the same pond. Tap a fish to hook it, then keep tapping to reel it in before it gets away. Minnows are 1 point, perch 2, bass 4 and the golden fish 10, but the bigger ones take more taps. Reel in a boot and you lose 3. Once you hook a fish nobody else can take it. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
 const MAZEC=sharedMeta('maze-craze','Maze Craze','Everyone starts in the same hedge maze and races for the golden door. Drag, swipe or use the arrows to run; hold a direction to keep going. Every few seconds two walls crumble, so shortcuts keep opening up. First out gets 5 points, second 3, third 2, and everyone else who escapes gets 1. The mazes get bigger each round. Most points wins.',[{id:'rounds',label:'Rounds',type:'number',def:3,min:1,max:7},{id:'secs',label:'Seconds to escape (round 1)',type:'number',def:50,min:20,max:180}],o=>{const n=clamp(Number(o.rounds)||3,1,7),s=clamp(Number(o.secs)||50,20,180);return n*(s+6*(n-1)+8)+20});
 const SNAKEG=sharedMeta('snake-grass','Carrot Patch Showdown','Everyone is a carrot growing in the same garden bed. Swipe or use the arrows to steer. Eat baby carrots to grow longer, and golden carrots grow you even more. Hit a wall, any other carrot, or yourself and you are out, and your body turns into baby carrots for everyone else. Last carrot standing wins. If time runs out, the longest carrot wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:100,min:30,max:300},{id:'walls',label:'Walls',type:'select',def:'deadly',opts:['deadly','wrap']}]);
-export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,TUG,ISLANDP,BOMBS,FISHY,MAZEC,SNAKEG];
+const CONVC=sharedMeta('conveyor-chaos','Conveyor Chaos','Crates ride five conveyor belts, and each one carries a player\u2019s face. Tap the crates with YOUR face for 2 points (3 once you are on a streak). Gold crates are worth 3 to whoever taps first. Tap a crate with someone else\u2019s face and it is wrecked: you lose a point, but they lose the crate. Bombs cost 3 points. The belts speed up as time goes on. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:60,min:30,max:240}]);
+const TOWERT=sharedMeta('tower-trouble','Tower of Trouble','Everyone stacks their own tower at the same time. Tap to drop the swinging block: any overhang is chopped off, so line it up! Miss the tower completely and yours falls and you are done. A nearly perfect drop keeps your block full size and sends TROUBLE to whoever is winning, making their next block swing much faster. Tallest tower wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
+const JUNKD=sharedMeta('defend-junk','Defend Your Junk','The whole group is guarding one precious junk pile. Rats, raccoons and seagulls charge in from every side: tap them to bonk them away before they reach it. Raccoons take two bonks and the Trash Goblin takes a whole crowd. Golden raccoons heal the pile, and stray cats are friends, so do not bonk them! Whoever lands the last bonk gets the points and helpers get 1. If the pile is destroyed the game ends. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:60,min:30,max:240},{id:'hp',label:'Pile toughness',type:'number',def:12,min:4,max:40}]);
+export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,TUG,ISLANDP,BOMBS,FISHY,MAZEC,SNAKEG,CONVC,TOWERT,JUNKD];
 /* these four put everyone on one shared board; they need a live multiplayer version, coming next */
-export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','tug-of-war','island-push','bombs-away','fishy-business','maze-craze','snake-grass']);
+export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','tug-of-war','island-push','bombs-away','fishy-business','maze-craze','snake-grass','conveyor-chaos','tower-trouble','defend-junk']);
 export const LIVE_WRITERS=new Set(['snack-attack']);
 export const gameById=id=>GAMES.find(g=>g.id===id);
 export const defaults=gm=>{const o={};gm.settings.forEach(s=>o[s.id]=s.def);return o};
@@ -1762,7 +1801,8 @@ export const rankKey=(gm,o,s,limit)=>{if(!s)return-1e9;CUR.opts=o;
   if(gm.survival)return s.done?2:(s.p||0);
   return s.done?2-(s.at||0)/(limit||1):(s.p||0)};
 export const labelOf=(gm,o,s)=>{CUR.opts=o;try{return gm.label((s&&s.p)||0,Object.assign({len:String(o.word||'').length,total:9},s||{}))}catch(e){return''}};
-export {unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ,drawAv};
+const drawAvFor=(av,g,x,y,h,o)=>{if(!av)return false;const s=CUR.av;CUR.av=av;try{return drawAv(g,x,y,h,o)}finally{CUR.av=s}};
+export {unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ,drawAv,drawAvFor};
 
 /* run one challenge on this device. t0 is the start time in performance.now() terms. */
 export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,seed,t0,adv,head=0,fog=false,onReport,onEnd,mount,extra,avatar}){

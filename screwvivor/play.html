@@ -375,7 +375,7 @@ const renderChal=()=>{
   if(chal)chal.stop();
   const t0=performance.now()+(c.startAt-S.now());
   const shared=SH[c.id];let pubT=0,pubLast='';
-  const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,
+  const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,av:u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null},
     send:m=>inp(Object.assign({k:'cg',seed:c.seed},m)),
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
   chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
