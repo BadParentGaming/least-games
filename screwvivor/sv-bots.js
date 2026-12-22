@@ -174,6 +174,7 @@ export function createBots(E, island) {
         if (writePos && (ph === 'lobby' || ph === 'camp')) S.set('pos/' + u, { x: Math.round(b.x), y: Math.round(b.y), f: b.f, m: b.tx != null && !b.work ? 1 : 0, w: b.work || '', t: S.TS() });
       } else if (p.status === 'jury') {
         if (ph === 'challenge' && e.challenge && (e.challenge.jury || []).includes(u)) soloSim(b, dt);
+        if (ph === 'challenge' && e.challenge && e.challenge.predict && b.predSeed !== e.challenge.seed) { b.predSeed = e.challenge.seed; const al = E.alive(); if (al.length) setTimeout(() => E.input(u, { k: 'predict', seed: e.challenge.seed, to: rnd(al) }), 3000 + Math.random() * 6000); }
         if (ph === 'final') tribal(b);
         jury(b);
       }

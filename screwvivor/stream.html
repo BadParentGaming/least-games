@@ -60,6 +60,7 @@ table.rev td,table.rev th{border-bottom:1px solid #1d5058;padding:.4vh .6vw;text
 </head>
 <body>
 <canvas id="cv"></canvas>
+<canvas id="gcv" style="position:fixed;inset:0;width:100%;height:100%;display:none"></canvas>
 <div class="title" id="title"><img src="sv-logo.webp" alt="Screwvivor"><div class="tl" id="tl"></div></div>
 <div class="layer" id="layer">
   <div class="top"><img src="sv-logo.webp" alt=""><span class="ph" id="ph"></span><span class="clk" id="clk"></span></div>
@@ -78,12 +79,19 @@ import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
 import {createIsland} from './sv-world.js';
 import * as G from './sv-games.js';
+import {SH} from './sv-shared.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
 const isl=createIsland({...SPR,...SPR2});
 let st={},players={},pos={},live={};
 S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{}}); S.on('live',v=>{live=v||{}});
 const nameOf=u=>players[u]?.name||'?';
+/* live view of the shared-board games that have one */
+let wat=null;const avOf=u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null};
+const watching=ph=>{const c=st.challenge;return ph==='challenge'&&c&&c.startAt&&SH[c.id]&&SH[c.id].watch&&csNow.us};
+const drawWatch=dt=>{const c=st.challenge,cv2=$('gcv');if(!wat||wat.seed!==c.seed)wat={seed:c.seed,draw:SH[c.id].watch()};const w=Math.min(1920,innerWidth),h=Math.round(w*innerHeight/innerWidth);if(cv2.width!==w||cv2.height!==h){cv2.width=w;cv2.height=h}
+  const gm=G.gameById(c.id),o=Object.assign(G.defaults(gm),c.opts||{}),lv={};Object.keys(live).forEach(u=>{if(live[u]&&live[u].seed===c.seed)lv[u]=live[u]});
+  wat.draw(cv2.getContext('2d'),w,h,{me:null,seed:c.seed,opts:o,limit:c.limit||G.limitOf(gm,o),cs:()=>csNow,lv:()=>lv,av:avOf,name:nameOf},(S.now()-c.startAt)/1000,dt)};
 const pics={};const pic=k=>{if(pics[k])return pics[k];const c=document.createElement('canvas');c.width=c.height=72;const ch=isl.CH[k];if(ch){const d=()=>{const g=c.getContext('2d'),sc=Math.min(66/ch.w,66/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,36-ch.w*sc/2,70-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d)}return pics[k]=c};
 const picClone=k=>{const c=document.createElement('canvas');c.width=c.height=72;const src=pic(k);const d=()=>c.getContext('2d').drawImage(src,0,0);d();setTimeout(d,400);return c};
 const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
@@ -120,7 +128,7 @@ const drawTribal=(dt,who)=>{const dpr=Math.min(2,devicePixelRatio||1),W=cv.clien
       if(resT<2){const k=ease(resT/2);x=bx+(tx-bx)*k;y=by+(ty-by)*k;bob=Math.abs(Math.sin(resT*11))*H*.008}
       else{x=tx;y=ty;if(resT<3.4)fl=Math.max(0,1-(resT-2)/.7);else{fl=0;const d=resT-3.4,dir=bx<W/2?-1:1;x=tx+dir*d*W*.1;y=ty;bob=Math.abs(Math.sin(d*11))*H*.008;al=Math.max(0,1-d/2.6)}}}
     if(al<=0)return;
-    g.save();g.globalAlpha=al;g.translate(x,y-bob);const fx=(bx<W/2)?-1:1;g.save();g.scale(fx,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
+    g.save();g.globalAlpha=al;g.translate(x,y-bob);const fx=(bx<W/2)?1:-1;g.save();g.scale(fx,1);g.drawImage(ch.img,0,0,ch.w,ch.h,-w/2,-h,w,h);g.restore();
     ptorch(w*.5+H*.012,-h*.32,H*.03,fl);
     if(outing&&u===tr.out&&resT>2&&resT<4.4){for(let k=0;k<6;k++){const ag=resT-2-k*.18;if(ag<0||ag>1.6)continue;g.fillStyle=`rgba(200,200,205,${.5*(1-ag/1.6)})`;g.beginPath();g.arc(w*.5+H*.012+Math.sin(ag*5+k)*H*.01,-h*.32-H*.05-ag*H*.1,H*.01+ag*H*.014,0,7);g.fill()}}
     g.font=`600 ${H*.022}px "Fredoka",sans-serif`;g.textAlign='center';g.lineWidth=4;g.strokeStyle='#000';g.strokeText(p.name,0,H*.03);g.fillStyle='#fff';g.fillText(p.name,0,H*.03);g.restore()});
@@ -148,13 +156,15 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clk').textContent=left!=null&&left>0&&(!(ph==='tribal'||ph==='final')||(tr.stage==='talk'))?fmt(left):'';
   const atTribal=ph==='tribal'||ph==='final';
   /* map or tribal backdrop */
-  if(atTribal)drawTribal(dt,(ph==='final'?(tr.finalists||[]):tr.allAlive||alive()));
+  const wOn=watching(ph);$('gcv').style.display=wOn?'block':'none';if(!wOn)wat=null;
+  if(wOn)drawWatch(dt);else if(atTribal)drawTribal(dt,(ph==='final'?(tr.finalists||[]):tr.allAlive||alive()));
   else{const list=[];Object.keys(pos).forEach(u=>{const q=pos[u],p=players[u];if(!p||p.status!=='alive')return;let s=people[u];if(!s)s=people[u]={x:q.x,y:q.y,walk:0};const dx=q.x-s.x,dy=q.y-s.y,d=Math.hypot(dx,dy);if(d>200){s.x=q.x;s.y=q.y}else{const k=Math.min(1,dt*8);s.x+=dx*k;s.y+=dy*k}s.walk+=(d>1.5||q.m)?dt*10:0;
       list.push({ch:p.ch,x:s.x,y:s.y,face:q.f,moving:d>1.5||!!q.m,walk:s.walk,work:q.w||null,name:p.name})});
     let v=st.view||{mode:'zone',z:4};if(v.mode==='title')v={mode:'all'};
     isl.render(cv,v.mode==='all'?{mode:'all'}:{mode:'zone',z:v.z??4},list,{});zoneName=v.mode==='all'?'The island':isl.zones[v.z??4].name}
   /* credits (everyone can see these) */
-  if(st.arcade){const B=st.board||{},ids=Object.keys(B).filter(u=>players[u]).sort((a,b)=>B[b].pts-B[a].pts||B[b].wins-B[a].wins),sh=ids.length>0&&ph!=='challenge';show('creds',sh);
+  if(wOn){show('creds',true);const rk=csNow.rank||[];setHTML('creds',`<div style="font:700 2.4vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">${esc(G.gameById(st.challenge.id).name)}</div>`+rk.slice(0,12).map((r,i)=>`<div data-u="${r.u}" style="${r.fail?'opacity:.45':''}"><span style="width:2.4vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[r.u]?.ch}"></span>${esc(nameOf(r.u))}<b>${esc(r.lab)}</b></div>`).join(''))}
+  else   if(st.arcade){const B=st.board||{},ids=Object.keys(B).filter(u=>players[u]).sort((a,b)=>B[b].pts-B[a].pts||B[b].wins-B[a].wins),sh=ids.length>0&&ph!=='challenge';show('creds',sh);
     if(sh)setHTML('creds',`<div style="font:700 2.2vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">Leaderboard</div>`+ids.slice(0,12).map((u,i)=>`<div data-u="${u}"><span style="width:2.2vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[u].ch}"></span>${esc(nameOf(u))}${ph==='results'&&(st.last||{})[u]?`<span class="tag">+${st.last[u]}</span>`:''}<b>${B[u].pts}</b></div>`).join(''))}
   else{
   const showCred=ph==='camp'||ph==='lobby'||ph==='results';
@@ -169,8 +179,8 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   else if(alertT>0&&st.alert){$('alert').style.background='';$('alert').style.borderColor='';alertT-=dt;$('alert').textContent=`${nameOf(st.alert.uid)}'s name is out there!`;show('alert',true)}else show('alert',false);
   /* panels */
   let panel='';
-  if(ph==='lobby')panel=st.arcade?`<h2>Screwvivor Arcade</h2><p>${alive().length} player${alive().length===1?'':'s'} in. Mini games, back to back. Join link is in the Discord.</p>`:`<h2>Screwvivor</h2><p>${alive().length} castaways on the island so far. Join link is in the Discord.</p>`;
-  if(ph==='prechallenge'||ph==='challenge'||ph==='results'){const c=st.challenge||{},gm=G.gameById(c.id);
+  if(ph==='lobby')panel=st.arcade?`<h2>Screwvivor Arcade</h2><p>${alive().length} player${alive().length===1?'':'s'} in. Mini games, back to back. The link and join code are in the Discord.</p>`:`<h2>Screwvivor</h2><p>${alive().length} castaways on the island so far. The link and join code are in the Discord.</p>`;
+  if(!wOn&&(ph==='prechallenge'||ph==='challenge'||ph==='results')){const c=st.challenge||{},gm=G.gameById(c.id);
     if(gm){const shr=G.SHARED.has(c.id)&&ph!=='prechallenge'&&csNow.rank;const rows=shr?csNow.rank.map((r,i)=>({u:r.u,s:{p:r.p,done:r.done,fail:r.fail},lab:r.lab,key:-i})):alive().map(u=>{const s=live[u]&&live[u].seed===c.seed?live[u]:null;return{u,s,key:G.rankKey(gm,c.opts,s,c.limit)}}).sort((a,b)=>b.key-a.key);
       const res=st.results||[];if(ph==='results')rows.sort((a,b)=>res.indexOf(a.u)-res.indexOf(b.u));
       panel=`<h2>${esc(gm.name)}${ph==='results'?' · results':''}</h2>`+(ph==='prechallenge'?`<p>${esc(gm.rules)}</p>`:'')+
@@ -189,7 +199,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
     else if(gm&&ph==='results'){if(st.arcade){if(res[0]&&players[res[0]])pl=`<b>${esc(nameOf(res[0]))}</b> takes the win!`}
       else{const im=Object.keys(st.immune||{}).filter(u=>players[u]);if(im.length)pl=`<b>${im.map(nameOf).map(esc).join(', ')}</b>, come on over. Immunity is yours. You\u2019re safe tonight.`}}
     if(pl!==peffTxt){peffTxt=pl;const pe=$('peff');if(pl){$('peffsay').innerHTML=pl;pe.classList.remove('pop');void pe.offsetWidth;pe.classList.add('pop')}pe.style.display=pl?'flex':'none'}
-    if(!peffDrawn){const hs=isl.CH.survivorhost,pc=$('peffpic');if(hs&&hs.img.complete){const g2=pc.getContext('2d'),cw=pc.width,sc=cw/(hs.w*.62);g2.clearRect(0,0,cw,cw);g2.imageSmoothingEnabled=false;g2.drawImage(hs.img,0,0,hs.w,hs.h*.62,(cw-hs.w*sc)/2,0,hs.w*sc,hs.h*.62*sc);peffDrawn=true}}}
+    if(!peffDrawn){const hs=isl.CH.survivorhost,pc=$('peffpic');if(hs&&hs.img.complete){const g2=pc.getContext('2d'),cw=pc.width,sc=cw/(hs.w*.62);g2.clearRect(0,0,cw,cw);g2.imageSmoothingEnabled=true;g2.drawImage(hs.img,0,0,hs.w,hs.h*.62,(cw-hs.w*sc)/2,0,hs.w*sc,hs.h*.62*sc);peffDrawn=true}}}
   /* previously on: the first 15 seconds of a new day */
   const rc=st.recap;if(ph==='camp'&&rc&&st.round===rc.round+1&&st.campI===0&&st.campStart&&S.now()-st.campStart<15000){
     const n=esc(nameOf(rc.out));

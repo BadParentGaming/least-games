@@ -79,8 +79,9 @@ button.s{min-height:32px;padding:2px 8px;font-size:14px}
       <section class="box"><h2 id="chH">Now playing</h2><div id="chLive" class="note">No game running.</div></section>
       <section class="box"><h2>Players <small id="pc"></small></h2>
         <table><thead><tr><th></th><th>Name</th><th>Points</th><th>Wins</th><th></th></tr></thead><tbody id="ptab"></tbody></table>
-        <div class="row"><span class="note">Join link for Discord:</span><input class="inp" id="joinLink" readonly style="flex:1;min-width:220px"><button class="s" id="copyLink">Copy</button></div>
-        <div class="row"><span class="note">Join code:</span><input class="inp" id="passIn" style="width:160px"><button class="s" id="setPass">Set code</button></div>
+        <div class="row"><span class="note">Join link:</span><input class="inp" id="joinLink" readonly style="flex:1;min-width:220px"><button class="s" id="copyLink">Copy link</button></div>
+        <div class="row"><span class="note">Join code:</span><input class="inp" id="passIn" maxlength="12" autocomplete="off" spellcheck="false" style="width:130px;text-transform:uppercase;letter-spacing:3px;font-weight:700"><button class="s" id="setPass">Save code</button><button class="s" id="newPass">New code</button><button class="s" id="copyDisc">Copy Discord message</button></div>
+        <p class="note">Players open the link and type the code to join. A new code does not kick out anyone already in.</p>
         <div class="row"><span class="note">Test bots:</span><input class="inp" id="botN" type="number" min="1" max="14" value="4" style="width:70px"><button class="s" id="botAdd">Add bots</button><button class="s" id="botDel">Remove all bots</button></div>
         <p class="note">People can join at any time; they play from the next game on.</p>
       </section>
@@ -135,12 +136,15 @@ async function start(){
   $('botAdd').onclick=async()=>{const n=Math.max(1,Math.min(14,Number($('botN').value)||4));if(!botOk()){botQ+=n;say(botQ+' bot'+(botQ===1?'':'s')+' will join when this game ends.');return}await B.add(n);say('Bots added.')};
   setInterval(async()=>{if(botQ&&botOk()){const n=botQ;botQ=0;await B.add(n);say(n+' bot'+(n===1?'':'s')+' joined.')}},1500);
   $('botDel').onclick=async()=>{if(confirm('Remove every bot?')){await B.removeAll();say('Bots removed.')}};
-  const pass=await S.get('hostonly/joinPass');$('passIn').value=pass||'';
-  if(!pass){const p=Math.random().toString(36).slice(2,7);await S.set('hostonly/joinPass',p);$('passIn').value=p}
+  const pass=await S.get('hostonly/joinPass');const mkPass=()=>Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');let code=String(pass||'').toUpperCase()||mkPass();
+  if(code!==pass)await S.set('hostonly/joinPass',code);$('passIn').value=code;
   const base=(window.LG_CONFIG||{}).siteUrl||location.href.replace(/screwvivor\/.*/,'');
-  const updLink=()=>{$('joinLink').value=base+'screwvivor/play.html?arcade&k='+encodeURIComponent($('passIn').value.trim())+(S.SV.mode==='demo'?'&demo':'')};updLink();
+  const updLink=()=>{$('joinLink').value=base+'screwvivor/play.html?arcade'+(S.SV.mode==='demo'?'&demo':'')};updLink();
   $('strUrl').textContent=base+'screwvivor/stream.html?arcade';
-  $('setPass').onclick=async()=>{const v=$('passIn').value.trim();if(!v)return;await S.set('hostonly/joinPass',v);updLink();say('Join code saved.')};
+  const savePass=async v=>{await S.set('hostonly/joinPass',v);code=v;$('passIn').value=v};
+  $('setPass').onclick=async()=>{const v=$('passIn').value.trim().toUpperCase();if(!v){$('passIn').value=code;return}await savePass(v);say('Join code saved: '+v)};
+  $('newPass').onclick=async()=>{if(!confirm('Make a new join code? The old one stops working for anyone who has not joined yet.'))return;await savePass(mkPass());say('New join code: '+code)};
+  $('copyDisc').onclick=()=>{navigator.clipboard?.writeText(`SCREWVIVOR ARCADE is starting! Join on your phone: ${$('joinLink').value}\nJoin code: ${code} (please don't post it in YouTube chat)`);say('Discord message copied.')};
   $('copyLink').onclick=()=>{navigator.clipboard?.writeText($('joinLink').value);say('Link copied.')};
   $('bNext').onclick=()=>{if(E.eng.phase==='lobby'&&!E.alive().length){say('Nobody has joined yet.');return}E.next()};
   $('bEnd').onclick=()=>E.endNow();

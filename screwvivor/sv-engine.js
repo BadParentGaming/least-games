@@ -17,8 +17,9 @@ export const DEFAULTS = {
   campScrewCost: 2,      // credits to screw another player at camp
   campScrewLen: 60,      // seconds a camp screw lasts
   juryPlays: 1,          // 1 = jurors play the solo challenges for favors
-  juryFavor1: 2,         // favors for the best juror in a challenge
-  juryFavor2: 1,         // favors for the second-best juror (3+ jurors)
+  juryFavor1: 2,         // solo games: favors when a juror's score beats every active player's
+  juryFavor2: 1,         // solo games: favors when it would have placed in the top third (at least top 2) of the active players
+  juryPredict: 2,        // shared-board games: favors for a juror who picks the winner (0 = jurors just watch)
   giftCreditCost: 1,     // favors for a juror to give a player 1 credit
   hintCost: 2,           // favors for a juror to whisper which area an advantage is in
   buybackCost: 6,        // favors for a juror to buy back into the game (only one buyback per game; 0 = off)
@@ -67,9 +68,9 @@ export function createEngine(ui) {
       const s = eng.settings, tr = eng.tribal;
       S.set('state', {
         phase: eng.phase, round: eng.round, campI: eng.campI, endsAt: eng.endsAt, campLen: s.campLen,
-        credits: eng.credits, answerLen: s.answerLen, favors: eng.favors || {}, giftCreditCost: s.giftCreditCost, hintCost: s.hintCost, buybackCost: s.buybackCost, buybackClose: s.buybackClose, buyback: eng.buyback || null, juryPlays: s.juryPlays, juryRank: eng.juryRank || null, cap: s.cap, workPerCredit: s.workPerCredit, hideCost: s.hideCost, advCost: s.advCost, headCost: s.headCost, screwCost: s.screwCost, campScrewCost: s.campScrewCost, campScrewLen: s.campScrewLen, alert: eng.alert,
+        credits: eng.credits, answerLen: s.answerLen, favors: eng.favors || {}, giftCreditCost: s.giftCreditCost, hintCost: s.hintCost, buybackCost: s.buybackCost, buybackClose: s.buybackClose, buyback: eng.buyback || null, juryPlays: s.juryPlays, juryPredict: s.juryPredict, juryRank: eng.juryRank || null, cap: s.cap, workPerCredit: s.workPerCredit, hideCost: s.hideCost, advCost: s.advCost, headCost: s.headCost, screwCost: s.screwCost, campScrewCost: s.campScrewCost, campScrewLen: s.campScrewLen, alert: eng.alert,
         immune: eng.immune, view: eng.view, mode: s.mode, jury: eng.jury, winner: eng.winner, recap: eng.recap || null, campStart: eng.campStart || null,
-        challenge: eng.challenge ? { id: eng.challenge.id, opts: eng.challenge.opts, seed: eng.challenge.seed, startAt: eng.challenge.startAt, limit: eng.challenge.limit, jury: eng.challenge.jury || [], adv: eng.challenge.adv || {}, head: eng.challenge.head || {}, sell: eng.challenge.sell || {}, screwed: Object.fromEntries(Object.entries(eng.challenge.screw || {}).map(([v, x]) => [v, x.type])) } : null,
+        challenge: eng.challenge ? { id: eng.challenge.id, opts: eng.challenge.opts, seed: eng.challenge.seed, startAt: eng.challenge.startAt, limit: eng.challenge.limit, jury: eng.challenge.jury || [], predict: eng.challenge.predict || 0, adv: eng.challenge.adv || {}, head: eng.challenge.head || {}, sell: eng.challenge.sell || {}, screwed: Object.fromEntries(Object.entries(eng.challenge.screw || {}).map(([v, x]) => [v, x.type])) } : null,
         results: eng.results, arcade: s.arcade ? 1 : 0, board: s.arcade ? eng.board || {} : null, played: eng.played || 0, last: s.arcade ? eng.lastPts || null : null,
         tribal: tr ? { stage: tr.stage, seq: tr.seq, voters: tr.voters, cands: tr.cands, allAlive: tr.allAlive, reads: tr.reads.slice(0, tr.readI), idolsPlayed: tr.stage === 'read' || tr.stage === 'result' || tr.stage === 'deadlock' ? Object.keys(tr.idols) : [], out: tr.stage === 'result' ? tr.out : null, outJury: tr.stage === 'result' ? !!tr.outJury : false, tie: tr.tie || null, rocks: tr.rocks || null, winner: tr.winner || null, final: !!tr.final, finalists: tr.finalists || null, nVoted: Object.keys(tr.votes).length, text: s.tribalMode === 'text', qa: (tr.qa || []).map((x) => ({ q: x.q, to: x.to, by: x.by || null, a: x.hid ? null : x.a, hid: !!x.hid, t: x.t, open: x.a == null && !x.hid && now() - x.t < s.answerLen * 1000 })) } : null,
         reveal: eng.phase === 'over' ? { history: eng.history, finds: eng.finds, uses: eng.uses, outOrder: eng.outOrder, screws: eng.screws, gifts: eng.gifts } : null
@@ -145,9 +146,9 @@ export function createEngine(ui) {
   function startPreChallenge() {
     const g = pickGame(), gm = G.gameById(g.id), o = Object.assign(G.defaults(gm), g.opts || {}); delete o.adv;
     const sell = eng.settings.arcade ? { own: false, head: false, late: false, fog: false } : Object.assign({ own: gm.settings.some((s) => s.id === 'adv'), head: false, late: false, fog: false }, g.sell || {}); if (!G.headAllowed(gm, o)) { sell.head = false; sell.late = false; } if (!gm.settings.some((s) => s.id === 'adv')) sell.own = false;
-    eng.challenge = { id: g.id, opts: o, seed: Math.floor(Math.random() * 1e9), adv: {}, head: {}, screw: {}, sell, jury: Number(eng.settings.juryPlays) && !G.SHARED.has(g.id) ? (eng.jury || []).slice() : [], limit: G.limitOf(gm, o), startAt: null };
+    eng.challenge = { id: g.id, opts: o, seed: Math.floor(Math.random() * 1e9), adv: {}, head: {}, screw: {}, sell, jury: Number(eng.settings.juryPlays) && !G.SHARED.has(g.id) ? (eng.jury || []).slice() : [], predict: G.SHARED.has(g.id) && Number(eng.settings.juryPredict) && (eng.jury || []).length ? 1 : 0, limit: G.limitOf(gm, o), startAt: null };
     alive().concat(eng.jury || []).forEach((u) => S.remove('live/' + u));
-    eng.results = null; eng.juryRank = null; sx = null; eng.sxSave = null; S.remove('cs');
+    eng.results = null; eng.juryRank = null; eng.pred = {}; sx = null; eng.sxSave = null; S.remove('cs');
     setPhase('prechallenge', now() + eng.settings.buyLen * 1000);
   }
   function startChallenge() {
@@ -160,7 +161,7 @@ export function createEngine(ui) {
   function makeSx(c, us) {
     sx = { id: c.id, o: Object.assign({}, c.opts), seed: c.seed, us, adv: c.adv || {}, startAt: c.startAt, limit: c.limit, now, name, t: () => (now() - c.startAt) / 1000, cs: null };
     sx.pub = () => { clearTimeout(sxPubT); sxPubT = setTimeout(() => { if (!sx) return; const rk = SH[sx.id].host.rank(sx); sx.cs.rank = rk.map((r) => ({ u: r.u, lab: r.lab, p: r.p, done: !!r.done, fail: !!r.fail })); sx.cs.adv = sx.adv;
-      S.set('cs', S.enc(sx.cs)); const keep = { us: sx.us }; SX_KEEP.forEach((k) => { if (sx[k] !== undefined) keep[k] = sx[k]; }); eng.sxSave = S.enc(JSON.parse(JSON.stringify(keep))); save(); }, 70); };
+      S.set('cs', S.enc(sx.cs)); const keep = { us: sx.us }; SX_KEEP.forEach((k) => { if (sx[k] !== undefined) keep[k] = sx[k]; }); eng.sxSave = S.enc(JSON.parse(JSON.stringify(keep))); save(); }, SH[sx.id].pubMs || 70); };
     return sx;
   }
   function resumeSx() {
@@ -178,11 +179,15 @@ export function createEngine(ui) {
     return (c.jury || []).filter((u) => players[u]).map((u) => { const s = live[u] && live[u].seed === c.seed ? live[u] : null; return { u, s, key: G.rankKey(gm, c.opts, s, c.limit) }; }).sort((a, b) => b.key - a.key);
   }
   function endChallenge() {
-    const rk = rankChallenge();
+    const c = eng.challenge, rk = rankChallenge();
     /* the jury's own race: the best jurors earn favors to hand out to players */
-    const jr = rankJury().filter((r) => r.s); eng.juryRank = jr.map((r) => r.u);
-    if (jr.length) { eng.favors = eng.favors || {}; const award = (u, n) => { if (!n) return; eng.favors[u] = (eng.favors[u] || 0) + n; log('favor', { u, n }); };
-      award(jr[0].u, Number(eng.settings.juryFavor1) || 0); if (jr.length >= 3 && jr[1]) award(jr[1].u, Number(eng.settings.juryFavor2) || 0); }
+    const jr = rankJury().filter((r) => r.s); eng.juryRank = jr.map((r) => r.u); eng.favors = eng.favors || {};
+    const award = (u, n) => { if (!n) return; eng.favors[u] = (eng.favors[u] || 0) + n; log('favor', { u, n }); };
+    /* solo games: a juror earns favors by where the score would have landed among the active players (jurors never affect the real result) */
+    jr.forEach((j) => { const pos = 1 + rk.filter((r) => r.key >= j.key).length, n = rk.length, top = Math.max(2, Math.ceil(n / 3));
+      const got = pos === 1 ? Number(eng.settings.juryFavor1) || 0 : pos <= top ? Number(eng.settings.juryFavor2) || 0 : 0; award(j.u, got); privSet(j.u, 'jres', { seed: c.seed, pos, n, got, t: Date.now() }); });
+    /* shared-board games: jurors who picked the winner earn favors */
+    if (c.predict && eng.pred && rk[0]) { const win = rk[0].u, fv = Number(eng.settings.juryPredict) || 0; Object.keys(eng.pred).forEach((u) => { const ok = eng.pred[u] === win; if (ok) award(u, fv); privSet(u, 'predRes', { seed: c.seed, to: eng.pred[u], win, ok, got: ok ? fv : 0, t: Date.now() }); }); }
     eng.results = rk.map((r) => r.u);
     if (eng.settings.arcade) { /* leaderboard: last place gets 1 point, each place above gets one more, the winner a bonus point */
       const played = rk.filter((r) => r.s), n = played.length; eng.board = eng.board || {}; eng.lastPts = {}; eng.played = (eng.played || 0) + 1;
@@ -334,6 +339,11 @@ export function createEngine(ui) {
       if ((tr2.qa || []).filter((x) => x.by === u).length >= 2) return;
       const q = String(m.q || '').trim().slice(0, 160); if (!q) return;
       tr2.qa.push({ q, to: m.to, by: u, a: null, t: now() }); log('ask', { u, to: m.to, q }); publish(); return;
+    }
+    if (m.k === 'predict') {
+      const c = eng.challenge; if (!c || !c.predict || eng.phase !== 'prechallenge' && eng.phase !== 'challenge' || players[u]?.status !== 'jury' || !eng.jury.includes(u) || m.seed !== c.seed || !alive().includes(m.to)) return;
+      if (c.startAt && now() > c.startAt + 15000) return; /* picks lock 15 seconds into the game */
+      eng.pred = eng.pred || {}; eng.pred[u] = m.to; privSet(u, 'pred', { seed: c.seed, to: m.to }); log('predict', { u, to: m.to }); return;
     }
     if (m.k === 'buyback') {
       const cost = Number(eng.settings.buybackCost) || 0; eng.favors = eng.favors || {};

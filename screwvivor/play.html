@@ -149,19 +149,19 @@ const renderJoin=()=>{
   if(!S.ARCADE&&st.phase&&st.phase!=='lobby'&&!players[ME]){jb.innerHTML=`<p>The game has already started. Watch along on stream!</p>`;return}
   if(jb.dataset.built==='1'){[...jb.querySelectorAll('.pick')].forEach(b=>{b.disabled=taken.has(b.dataset.k)&&b.dataset.k!==sel});return}
   jb.dataset.built='1';
-  jb.innerHTML=`<div class="field"><label for="jName">Your name</label><input id="jName" maxlength="20" autocomplete="nickname" placeholder="Your YouTube name"></div>
-  <div class="field" id="passF"><label for="jPass">Join code</label><input id="jPass" autocomplete="off" placeholder="From Discord"></div>
+  jb.innerHTML=`<div class="field"><label for="jPass">Join code</label><input id="jPass" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="From the Discord" style="text-transform:uppercase;letter-spacing:4px;font-weight:700"><span class="err" id="pErr" role="alert" style="min-height:0"></span></div>
+  <div class="field"><label for="jName">Your name</label><input id="jName" maxlength="20" autocomplete="nickname" placeholder="Your YouTube name"></div>
   <p style="margin:6px 0 2px">Pick your avatar</p><div class="grid" id="picks"></div>
   <p class="err" id="jErr"></p><button class="big" id="jGo" style="width:100%">Join the island</button>`;
-  if(qp.get('k')){$('jPass').value=qp.get('k');$('passF').hidden=true}
+  if(S.SV.mode==='demo'&&qp.get('k'))$('jPass').value=qp.get('k'); /* practice mode only: real links never carry the code */
   CHK.forEach(k=>{if(k==='survivorhost')return;const b=document.createElement('button');b.className='pick';b.dataset.k=k;b.append(avatarPic(k));b.append(isl.CH[k].name);b.onclick=()=>{sel=k;[...$('picks').children].forEach(x=>x.setAttribute('aria-pressed',x===b))};$('picks').append(b)});
   renderJoin();
-  $('jGo').onclick=async()=>{const name=$('jName').value.trim(),pass=$('jPass').value.trim();
-    if(!name){$('jErr').textContent='Type your name.';return}if(!sel){$('jErr').textContent='Pick an avatar.';return}
+  $('jGo').onclick=async()=>{const name=$('jName').value.trim(),pass=$('jPass').value.trim().toUpperCase();
+    if(!pass){$('jErr').textContent='Enter the join code from the Discord.';$('jPass').focus();return}if(!name){$('jErr').textContent='Type your name.';return}if(!sel){$('jErr').textContent='Pick an avatar.';return}
     if(Object.values(players).some(p=>p.ch===sel)){$('jErr').textContent='Someone just took that avatar. Pick another.';return}
-    $('jGo').disabled=true;$('jErr').textContent='';
-    if(sel==='survivorhost'){alert('Peff is the host. Pick another castaway.');$('jGo').disabled=false;return}try{await S.set('joinkeys/'+ME,pass);await S.set('players/'+ME,{name,ch:sel,status:'alive',joinedAt:S.TS()});}
-    catch(e){$('jErr').textContent='That join code did not work.';$('jGo').disabled=false;return}
+    $('jGo').disabled=true;$('jErr').textContent='';$('pErr').textContent='';
+    if(sel==='survivorhost'){alert('Peff is the host. Pick another castaway.');$('jGo').disabled=false;return}try{if(S.SV.mode==='demo'){const real=await S.get('hostonly/joinPass');if(real&&real!==pass)throw new Error('PERMISSION_DENIED')}await S.set('joinkeys/'+ME,pass);await S.set('players/'+ME,{name,ch:sel,status:'alive',joinedAt:S.TS()});}
+    catch(e){const bad=/permission/i.test(String(e&&(e.code||'')+' '+e.message));$('jErr').textContent=bad?'That code didn\u2019t work. Check the Discord for the right one.':'Could not connect. Try again.';$('pErr').textContent=bad?'That code didn\u2019t work. Check the Discord.':'';if(bad){$('jPass').select();$('jPass').scrollIntoView({block:'center'})}$('jGo').disabled=false;return}
     const i=Object.keys(players).length;const [x,y]=isl.campSpot(i);myP.x=x;myP.y=y;sendPos(true)};
 };
 let sel=null;
@@ -327,9 +327,10 @@ const renderOver=()=>{
     if(ph==='final'&&stage==='result'&&tr.winner)say(`<b style="font-size:24px;color:#ffd77a">${esc(nameOf(tr.winner))} is the Sole Screwvivor!</b>`);
     return}
   if(ph==='over'){const key='over'+JSON.stringify(st.winner);if(key===lastOverKey)return;lastOverKey=key;showOver(true);overIn.innerHTML=`<h2>Game over</h2><p style="font-size:22px"><b style="color:#ffd77a">${esc(nameOf(st.winner))}</b> is the Sole Screwvivor!</p><p>Watch the stream for the full reveal of votes and advantages.</p>`;return}
-  if(me.status==='jury'&&ph!=='lobby'){const fv=(st.favors||{})[ME]||0,key='jury'+ph+fv+alive().join()+JSON.stringify(st.credits||{})+JSON.stringify(st.buyback||null)+st.buybackClose+st.buybackCost;if(key===lastOverKey)return;lastOverKey=key;showOver(true);
+  if(me.status==='jury'&&ph!=='lobby'){const fv=(st.favors||{})[ME]||0,key='jury'+ph+fv+JSON.stringify(priv.jres||null)+JSON.stringify(priv.predRes||null)+alive().join()+JSON.stringify(st.credits||{})+JSON.stringify(st.buyback||null)+st.buybackClose+st.buybackCost;if(key===lastOverKey)return;lastOverKey=key;showOver(true);
     const gc=st.giftCreditCost||1,hc=st.hintCost||2,camp=ph==='camp';
-    overIn.innerHTML=`<h2>You're on the jury</h2><p>You'll vote for the winner at the final tribal council. Until then, play the challenges: the best juror earns favors to give to players still in the game.</p>
+    overIn.innerHTML=`<h2>You're on the jury</h2><p>You'll vote for the winner at the final tribal council. Until then, earn favors: in solo challenges, post a score that would have beaten the active players. In shared-board challenges, pick who will win. Spend favors on gifts for players or to buy back in.</p>
+     ${(()=>{const a=priv.jres,b=priv.predRes,use=a&&(!b||(a.t||0)>=(b.t||0))?a:b;if(!use)return'';return use===a?`<p style="border:2px solid #ffd77a;border-radius:12px;padding:8px 10px">Last challenge: your score would have placed <b>${a.pos}</b> of ${a.n} active players. ${a.got?`<b style="color:#7fe08a">+${a.got} favor${a.got>1?'s':''}!</b>`:'No favors this time.'}</p>`:`<p style="border:2px solid #c07aff;border-radius:12px;padding:8px 10px">Last challenge: you picked <b>${esc(nameOf(b.to))}</b>. ${b.ok?`<b style="color:#7fe08a">Right! +${b.got} favor${b.got>1?'s':''}!</b>`:`The winner was <b>${esc(nameOf(b.win))}</b>. No favors.`}</p>`})()}
      <p style="font-size:20px">Your favors: <b style="color:#ffd77a">${fv}</b></p>
      <div style="border:2px solid #ffd77a;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ffd77a">Give a gift</b> ${camp?'':'<span style="color:var(--soft)">(during camp only)</span>'}<br>Nobody but the player hears about it until the game ends.
       <div class="row">${nameSelect('jgTo',ME)}</div>
@@ -345,7 +346,16 @@ const renderOver=()=>{
   if(me.status!=='alive'&&ph!=='lobby'){const key='out'+me.status+ph;if(key===lastOverKey)return;lastOverKey=key;showOver(true);overIn.innerHTML=`<h2>You're out</h2><p>Thanks for playing! Keep watching the stream.</p>`;return}
   lastOverKey='';showOver(false);
 };
-const stopChal=()=>{if(chal){chal.stop();chal=null}chalKey=''};
+let jwT=null,jwKey='';
+const stopChal=()=>{if(chal){chal.stop();chal=null}chalKey='';clearInterval(jwT);jwKey=''};
+/* jurors can't play shared-board games: they pick the winner for favors, then watch the standings */
+const predictCard=c=>{const mine=priv.pred&&priv.pred.seed===c.seed?priv.pred.to:null,fv=st.juryPredict||2,open=!c.startAt||S.now()<c.startAt+15000;
+  return `<div style="border:2px solid #c07aff;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#c07aff">Pick the winner</b> (${fv} favor${fv>1?'s':''} if you're right)<br>${open?'Tap the player you think will win. You can change your pick until 15 seconds into the game.':'Picks are locked.'}<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${alive().map(u=>`<button data-pred="${u}" ${open?'':'disabled'} style="${mine===u?'background:#c07aff;color:#1a0f2a':''}">${esc(nameOf(u))}</button>`).join('')}</div>${mine?`<p>Your pick: <b>${esc(nameOf(mine))}</b></p>`:''}</div>`};
+const bindPred=c=>overIn.querySelectorAll('[data-pred]').forEach(b=>b.onclick=()=>{inp({k:'predict',seed:c.seed,to:b.dataset.pred});toast('You picked '+nameOf(b.dataset.pred)+' to win.');buzz(40,G.SFX.tap)});
+const jurorWatch=(c,gm)=>{
+  const draw=()=>{if(st.phase!=='challenge')return;const open=S.now()<c.startAt+15000,rk=((csNow||{}).rank||[]).slice(0,6),mine=priv.pred&&priv.pred.seed===c.seed?priv.pred.to:'',k=open+'|'+mine+'|'+(open?'':rk.map(r=>r.u+r.lab).join());if(k===jwKey)return;jwKey=k;
+    overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>You're on the jury, so you watch this one.</p>${predictCard(c)}${open?'':`<p><b>Live standings</b></p>${rk.map((r,i)=>`<div class="row" style="${r.u===mine?'color:#c07aff;font-weight:700':''}"><span style="width:26px">${i+1}</span><span style="flex:1">${esc(nameOf(r.u))}</span><span>${esc(r.lab||'')}</span></div>`).join('')||'<p>Waiting for the first scores...</p>'}`}`;bindPred(c)};
+  jwKey='';draw();clearInterval(jwT);jwT=setInterval(draw,800)};
 const renderChal=()=>{
   const c=st.challenge||{},gm=G.gameById(c.id),me=players[ME];if(!gm)return;
   showOver(true);
@@ -354,7 +364,7 @@ const renderChal=()=>{
   const bought=(c.adv||{})[ME];
   if(st.phase==='prechallenge'){
     const cr=(st.credits||{})[ME]||0,sell=c.sell||{},boughtHead=(c.head||{})[ME];
-    const k2=key+bought+boughtHead+cr+JSON.stringify(c.screwed||{});if(chalKey===k2)return;chalKey=k2;
+    const k2=key+bought+boughtHead+cr+JSON.stringify(c.screwed||{})+JSON.stringify(priv.pred||null);if(chalKey===k2)return;chalKey=k2;
     const offer=(what,title,desc,cost,have)=>`<div style="border:2px solid #ffd77a;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ffd77a">${title}:</b> ${esc(desc)}<br>${have?'<b>You bought it.</b>':`<button data-buy="${what}" ${cr<cost?'disabled':''} style="margin-top:8px">Buy it for ${cost} credit${cost>1?'s':''}</button>`}</div>`;
     overIn.innerHTML=`<h2>Challenge: ${esc(gm.name)}</h2><p>${esc(gm.rules)}</p>
      ${inGame&&sell.own?offer('own','Advantage',gm.settings.find(s=>s.id==='adv').label.replace(/^Advantage:\s*/,''),st.advCost||2,bought):''}
@@ -362,13 +372,14 @@ const renderChal=()=>{
      ${inGame&&(sell.late||sell.fog)?(()=>{const sc=st.screwCost||2,open=alive().filter(u=>u!==ME&&!(c.screwed||{})[u]);return `<div style="border:2px solid #ff6b5b;border-radius:12px;padding:10px;margin:10px 0"><b style="color:#ff8a8a">Screw someone</b> (${sc} credit${sc>1?'s':''}). They won't know it was you until the end of the game. Each player can only be screwed once per challenge.
        ${open.length?`<div class="row"><select id="scrV" style="font:16px system-ui;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--deep);color:var(--ink);padding:4px 8px;flex:1">${open.map(u=>`<option value="${u}">${esc(nameOf(u))}</option>`).join('')}</select></div>
        <div class="row">${sell.late?`<button data-screw="late" ${cr<sc?'disabled':''}>Late start (3 seconds)</button>`:''}${sell.fog?`<button data-screw="fog" ${cr<sc?'disabled':''}>Fog their screen (10 seconds)</button>`:''}</div>`:'<p>Everyone has already been screwed.</p>'}</div>`})():''}
-     ${juryPlay?`<p style="border:2px solid #ffd77a;border-radius:12px;padding:10px"><b style="color:#ffd77a">You're playing for the jury.</b> You can't win immunity, but the best juror earns ${st.favors!=null?'favors':'favors'} to give to players still in the game.</p>`:''}
+     ${juryPlay?`<p style="border:2px solid #ffd77a;border-radius:12px;padding:10px"><b style="color:#ffd77a">You're playing for the jury.</b> You can't win immunity. Earn favors by posting a score that would have beaten the active players (${st.juryFavor1||2} favors for beating them all, ${st.juryFavor2||1} for a top-third score).</p>`:''}
+     ${me.status==='jury'&&c.predict?predictCard(c):''}
      <p>Starting soon. Get ready!</p>`;
     overIn.querySelectorAll('[data-screw]').forEach(b=>b.onclick=()=>{const v=$('scrV').value;inp({k:'screw',seed:c.seed,v,type:b.dataset.screw});overIn.querySelectorAll('[data-screw]').forEach(x=>x.disabled=true);toast('You screwed '+nameOf(v)+'. Nobody knows it was you.');buzz(60,G.SFX.tap)});
-    overIn.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{inp({k:'buy',seed:c.seed,what:b.dataset.buy});b.disabled=true});
+    overIn.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{inp({k:'buy',seed:c.seed,what:b.dataset.buy});b.disabled=true});bindPred(c);
     return}
   if(chalKey===key)return;chalKey=key;
-  if(!playing){overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>The challenge is on. Watch the stream!</p>`;return}
+  if(!playing){if(me.status==='jury'&&c.predict){jurorWatch(c,gm);return}overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>The challenge is on. Watch the stream!</p>`;return}
   const scr=priv.screwed&&priv.screwed.seed===c.seed?priv.screwed.type:null;
   overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Fredoka',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span id="chalClk"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
   G.unlock();

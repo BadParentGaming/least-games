@@ -181,7 +181,7 @@ export function install(SH, U) {
         }
   
   SH['snake-grass'] = {
-    tickMs: 40,
+    tickMs: 40, pubMs: 20,
     host: {
       init(c) {
         c.rnd = mkRng(hashStr(c.seed + ':snf')); c.stepMs = 112; c.nextStep = 0; c.q = {}; c.dieAt = {}; c.tk = 0; c.wrap = c.o.walls === 'wrap'; c.lastTick = 0;
@@ -204,7 +204,7 @@ export function install(SH, U) {
       }
     },
     mount(api) {
-      const S = { tk: -1, t0: 0, prev: {}, cur: {}, deaths: [], seenOut: 0, dir: -1 };
+      const S = { tk: -1, t0: 0, prev: {}, cur: {}, deaths: [], seenOut: 0, dir: -1, off: {}, vh: {}, ch: false };
       api.ctrl(dpad('snPad') + `<p class="note">Swipe or use the arrows to steer. Eat baby carrots to grow. Do not hit walls or other carrots!</p>`);
       steer(api, 'snPad', (d) => { if (d >= 0 && api.live() && !api.over()) { S.pd = d; S.pdTk = S.tk; api.send({ d }); } });
       const cxy = (x, y) => [x * SN.T + SN.T / 2, SN.OY + y * SN.T + SN.T / 2];
@@ -241,7 +241,7 @@ export function install(SH, U) {
       return {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.us || !cs.sn) { sky(g, '#223', '#111'); return; }
-          if (cs.tk !== S.tk) { S.tk = cs.tk; S.t0 = performance.now(); S.prev = S.cur; S.cur = {}; cs.us.forEach((u) => { const s = cs.sn[u]; S.cur[u] = s.a ? s.b.slice() : []; }); (cs.out || []).slice(S.seenOut).forEach((u) => { const s = cs.sn[u], p = S.prev[u]; if (p && p.length) S.deaths.push({ x: p[0], y: p[1], l: 1.4, col: colOf(cs.us, u) }); if (u === api.me) { SFX.bad(); } }); S.seenOut = (cs.out || []).length; }
+          if (cs.tk !== S.tk) { { const np0 = performance.now(), sm0 = cs.sm || 112; if (S.tk < 0) S.t0 = np0; else { S.t0 += Math.max(1, cs.tk - S.tk) * sm0; const e0 = (np0 - S.t0) / sm0; if (e0 < -0.5 || e0 > 1.6) S.t0 = np0 - 0.6 * sm0; } S.ch = true; } S.tk = cs.tk; S.prev = S.cur; S.cur = {}; cs.us.forEach((u) => { const s = cs.sn[u]; S.cur[u] = s.a ? s.b.slice() : []; }); (cs.out || []).slice(S.seenOut).forEach((u) => { const s = cs.sn[u], p = S.prev[u]; if (p && p.length) S.deaths.push({ x: p[0], y: p[1], l: 1.4, col: colOf(cs.us, u) }); if (u === api.me) { SFX.bad(); } }); S.seenOut = (cs.out || []).length; }
           const k = Math.min(1, (performance.now() - S.t0) / (cs.sm || 125)); if (cs.done && !api.over()) api.finish();
           g.drawImage(bg, 0, 0);
           (cs.foods || []).forEach(([x, y, ty]) => { const [px, py] = cxy(x, y); baby(g, px, py, !!ty, performance.now() / 1000 + x); });
@@ -250,13 +250,26 @@ export function install(SH, U) {
             const s = cs.sn[u]; if (!s.a || !s.b.length) return; const cur = S.cur[u], pv = S.prev[u] || cur, pts = []; for (let i = 0; i < cur.length; i += 2) pts.push([cur[i], cur[i + 1]]);
             /* no render lag: the head runs ahead along its heading (my own heading is predicted the instant I steer), the body follows */
             { let dd = s.d; if (u === api.me && S.pd != null) { if (S.pd !== (s.d + 2) % 4) dd = S.pd; if (cs.tk >= S.pdTk + 2) S.pd = null; }
-              const hd = pts[0], nh = [hd[0] + DIR[dd][0], hd[1] + DIR[dd][1]], kk = Math.min(1, k * 1.15), np = pts.map((p, i) => i === 0 ? lerpPt(hd, nh, kk) : lerpPt(p, pts[i - 1], kk));
-              if (cs.wrap) np.forEach((p) => { p[0] = (p[0] + SN.C) % SN.C; p[1] = (p[1] + SN.R) % SN.R; });
-              pts.length = 0; np.forEach((p) => pts.push(p)); }
+              const hd = pts[0];
+              if (!cs.wrap) {
+                /* smooth motion: a phase-locked step clock carries the snake along its own path, so late or bunched state updates never make it pause and jump */
+                let ee = Math.max(0, Math.min(1.9, (performance.now() - S.t0) / (cs.sm || 112) + 0.4)); const nx = hd[0] + DIR[dd][0], ny = hd[1] + DIR[dd][1]; if (nx < 0 || ny < 0 || nx >= SN.C || ny >= SN.R) ee = Math.min(ee, 0.3);
+                const path = [[hd[0] + DIR[dd][0] * ee, hd[1] + DIR[dd][1] * ee]].concat(pts), cum = [0]; for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+                const at = (d) => { if (d >= cum[cum.length - 1]) return path[path.length - 1].slice(); let j = 1; while (cum[j] < d) j++; const f = (d - cum[j - 1]) / ((cum[j] - cum[j - 1]) || 1); return [path[j - 1][0] + (path[j][0] - path[j - 1][0]) * f, path[j - 1][1] + (path[j][1] - path[j - 1][1]) * f]; };
+                const out = pts.map((_, i) => at(i));
+                if (S.ch && S.vh[u]) { let ox = S.vh[u][0] - out[0][0], oy = S.vh[u][1] - out[0][1]; const l = Math.hypot(ox, oy); if (l > 1.4) { ox *= 1.4 / l; oy *= 1.4 / l; } S.off[u] = [ox, oy]; }
+                const o = S.off[u] || [0, 0], dk = Math.exp(-Math.min(0.1, dt) * 12); o[0] *= dk; o[1] *= dk; S.off[u] = o;
+                out.forEach((p) => { p[0] += o[0]; p[1] += o[1]; }); S.vh[u] = [out[0][0], out[0][1]];
+                pts.length = 0; out.forEach((p) => pts.push(p));
+              } else {
+                const nh = [hd[0] + DIR[dd][0], hd[1] + DIR[dd][1]], kk = Math.min(1, k * 1.15), np = pts.map((p, i) => i === 0 ? lerpPt(hd, nh, kk) : lerpPt(p, pts[i - 1], kk));
+                np.forEach((p) => { p[0] = (p[0] + SN.C) % SN.C; p[1] = (p[1] + SN.R) % SN.R; });
+                pts.length = 0; np.forEach((p) => pts.push(p));
+              } }
             const col = colOf(cs.us, u), me = u === api.me, P = pts.map(([x, y]) => cxy(x, y)); carrot(g, P, col, me);
             if (cs.us.length > 1) { const h = P[0]; T(g, me ? 'You' : shortName(api.name(u)).slice(0, 7), h[0], h[1] - 16, '700 10px "Fredoka",sans-serif', '#fff'); }
           });
-          S.deaths.forEach((d) => { d.l -= dt; const [px, py] = cxy(d.x, d.y); g.globalAlpha = Math.max(0, Math.min(1, d.l)); g.fillStyle = d.col; for (let q = 0; q < 8; q++) { const a = q * 0.785 + d.l * 2, r = (1.4 - d.l) * 24; g.beginPath(); g.arc(px + Math.cos(a) * r, py + Math.sin(a) * r, 3, 0, 7); g.fill(); } T(g, '\u2620', px, py - (1.4 - d.l) * 14, '22px sans-serif', '#fff'); g.globalAlpha = 1; }); S.deaths = S.deaths.filter((d) => d.l > 0);
+          S.ch = false; S.deaths.forEach((d) => { d.l -= dt; const [px, py] = cxy(d.x, d.y); g.globalAlpha = Math.max(0, Math.min(1, d.l)); g.fillStyle = d.col; for (let q = 0; q < 8; q++) { const a = q * 0.785 + d.l * 2, r = (1.4 - d.l) * 24; g.beginPath(); g.arc(px + Math.cos(a) * r, py + Math.sin(a) * r, 3, 0, 7); g.fill(); } T(g, '\u2620', px, py - (1.4 - d.l) * 14, '22px sans-serif', '#fff'); g.globalAlpha = 1; }); S.deaths = S.deaths.filter((d) => d.l > 0);
           const alive = cs.us.filter((u) => cs.sn[u].a), mine = cs.sn[api.me];
           g.fillStyle = 'rgba(10,32,25,.88)'; rrect(g, 8, 8, W - 16, 38, 10); g.fill();
           T(g, t < 0 ? 'Get ready' : `${alive.length} carrot${alive.length === 1 ? '' : 's'} left \u00b7 ${mine && mine.a ? 'length ' + mine.b.length / 2 : 'you are out'}`, W / 2, 27, '700 15px "Fredoka",sans-serif', '#f6ead0');

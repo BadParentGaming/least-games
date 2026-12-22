@@ -1,4 +1,4 @@
-// SCREWVIVOR shared-board challenges, part 2: Quick Draw, Don't Blink, Tug of War,
+// SCREWVIVOR shared-board challenges, part 2: Quick Draw, Don't Blink,
 // Get Off My Island, Bombs Away and Fishy Business. Each has a host half (the referee) and a
 // phone half (draws the board, sends this player's moves) and a bot half for testing.
 import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv, drawAvFor } from './sv-games.js';
@@ -186,73 +186,6 @@ export function install(SH, U) {
   SH['quick-draw'] = reaction('quick-draw');
   SH['dont-blink'] = reaction('dont-blink');
 
-  /* ===================================================== TUG OF WAR */
-  const TK = 0.08;
-  const tugTeams = (seed, round, us) => { const r = mkRng(hashStr(seed + ':tug:' + round)), a = us.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } const t = {}; a.forEach((u, i) => { t[u] = i % 2; }); return t; };
-  SH['tug-of-war'] = {
-    host: {
-      init(c) {
-        const R = clamp(Number(c.o.rounds) || 3, 1, 7), S = clamp(Number(c.o.secs) || 20, 8, 60); c.R = R; c.S = S; c.tot = {}; c.rt = {};
-        c.cs = { us: c.us, R, round: 0, phase: 'ready', endsAt: c.startAt + 4000, rope: 0, team: tugTeams(c.seed, 0, c.us), won: {}, taps: {}, rw: [], done: false };
-      },
-      input(c, u, m) {
-        const cs = c.cs; if (cs.phase !== 'pull' || m.r !== cs.round || cs.team[u] == null) return;
-        const n = clamp(Math.floor(Number(m.n) || 0), 0, 14); if (!n) return;
-        const tm = cs.team[u], size = Math.max(1, cs.us.filter((x) => cs.team[x] === tm).length), mul = c.adv[u] ? 1.4 : 1;
-        cs.rope = clamp(cs.rope + (tm ? 1 : -1) * n * TK / size * mul, -1.05, 1.05); c.rt[u] = (c.rt[u] || 0) + n; cs.taps = Object.assign({}, cs.taps, { [u]: (cs.taps[u] || 0) + n }); c.tot[u] = (c.tot[u] || 0) + n; hostPubSoon(c);
-      },
-      tick(c) {
-        const cs = c.cs; if (cs.done) return; flush(c); if (c.now() < cs.endsAt && !(cs.phase === 'pull' && Math.abs(cs.rope) >= 1)) return;
-        if (cs.phase === 'ready') { cs.phase = 'pull'; cs.endsAt = c.now() + c.S * 1000; cs.rope = 0; c.rt = {}; c.pub(); return; }
-        if (cs.phase === 'pull') {
-          const tt = [0, 0]; cs.us.forEach((u) => { tt[cs.team[u]] += c.rt[u] || 0; }); const w = Math.abs(cs.rope) < 0.001 ? (tt[1] > tt[0] ? 1 : 0) : (cs.rope < 0 ? 0 : 1);
-          const won = Object.assign({}, cs.won); cs.us.forEach((u) => { if (cs.team[u] === w) won[u] = (won[u] || 0) + 1; }); cs.won = won; cs.rw = cs.rw.concat(w); cs.phase = 'reveal'; cs.endsAt = c.now() + 3600; c.pub(); return;
-        }
-        cs.round++; if (cs.round >= cs.R) { cs.done = true; c.pub(); return; }
-        cs.team = tugTeams(c.seed, cs.round, cs.us); cs.phase = 'ready'; cs.rope = 0; cs.endsAt = c.now() + 3200; c.pub();
-      },
-      rank(c) { const cs = c.cs, tot = c.tot || {}, k = (u) => (cs.won[u] || 0) * 100000 + (tot[u] || 0); return cs.us.slice().sort((a, b) => k(b) - k(a)).map((u) => ({ u, key: k(u), lab: (cs.won[u] || 0) + ' won', p: (cs.won[u] || 0) / cs.R, done: !!cs.done })); }
-    },
-    mount(api) {
-      let pend = 0, sendT = 0, shown = 0, lastRound = -1, lastPh = '', wob = 0;
-      api.ctrl(`<button class="big" id="tgBtn" style="min-height:96px;width:100%">PULL! (tap fast)</button>`);
-      const pull = () => { const cs = api.cs(); if (!api.live() || cs.phase !== 'pull') return; pend++; wob = 1; SFX.tap(); };
-      document.getElementById('tgBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); pull(); }); api.on('pointerdown', pull); api.key((k) => { if (k === ' ' || k === 'Enter' || k.startsWith('Arrow')) pull(); });
-      const TC = ['#ff8a2a', '#4fb3ff'];
-      return {
-        frame(t, dt) {
-          const g = api.g, cs = api.cs(), now = performance.now(); if (!cs.R) { sky(g, '#a8d8e8', '#3a6a5a'); return; }
-          if (cs.done && !api.over()) api.finish();
-          if (cs.round !== lastRound) { lastRound = cs.round; pend = 0; }
-          if (cs.phase !== lastPh) { lastPh = cs.phase; if (cs.phase === 'pull') SFX.good(); if (cs.phase === 'reveal') { const w = cs.rw[cs.rw.length - 1]; (cs.team[api.me] === w ? SFX.win || SFX.good : SFX.bad)(); } }
-          if (pend && now - sendT > 160) { sendT = now; api.send({ r: cs.round, n: pend }); pend = 0; }
-          shown += (cs.rope - shown) * Math.min(1, dt * 9); wob = Math.max(0, wob - dt * 5);
-          const my = cs.team[api.me];
-          sky(g, '#a8d8e8', '#e8d49a'); g.fillStyle = '#c8a860'; g.fillRect(0, 300, W, H);
-          g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 306, W, 18);
-          g.fillStyle = '#6b4a2a'; g.fillRect(W / 2 - 1.5, 270, 3, 70); /* center line */
-          g.fillStyle = 'rgba(255,138,42,.22)'; g.fillRect(0, 270, W / 2 - 70, 70); g.fillStyle = 'rgba(79,179,255,.22)'; g.fillRect(W / 2 + 70, 270, W / 2 - 70, 70);
-          const rx = W / 2 + shown * 120, ry = 308 + (cs.phase === 'pull' ? Math.sin(now / 60) * wob * 2 : 0);
-          g.strokeStyle = '#e8d6a8'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(14, ry); g.lineTo(W - 14, ry); g.stroke();
-          g.fillStyle = '#e03a2a'; g.beginPath(); g.moveTo(rx, ry - 4); g.lineTo(rx - 10, ry - 28); g.lineTo(rx + 10, ry - 28); g.closePath(); g.fill();
-          g.fillStyle = '#fff'; g.fillRect(rx - 1.5, ry - 4, 3, -40);
-          const side = [[], []]; cs.us.forEach((u) => { side[cs.team[u] || 0].push(u); });
-          side.forEach((arr, tm) => { arr.forEach((u, i) => { const col = Math.floor(i / 4), rowI = i % 4, baseX = tm ? W - 36 - col * 30 : 36 + col * 30, off = shown * 40 * (tm ? 1 : 1); const x = baseX + (cs.phase === 'pull' || cs.phase === 'reveal' ? shown * 16 : 0), y = 250 + rowI * 4 - col * 0;
-            const yy = 330 + rowI * 34; disc(g, x, yy, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), u === api.me ? 1 : 0.85, u === api.me, 12); }); });
-          g.fillStyle = TC[0]; T(g, 'ORANGE', 70, 252, '700 14px "Fredoka",sans-serif', TC[0]); T(g, 'BLUE', W - 70, 252, '700 14px "Fredoka",sans-serif', TC[1]);
-          T(g, `Round ${Math.min(cs.round + 1, cs.R)} of ${cs.R}`, W / 2, 62, F, '#3a4a4a');
-          const left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
-          if (cs.phase === 'ready') { T(g, 'Get ready!', W / 2, 150, '38px ' + L, '#fff'); T(g, my == null ? 'Watch the rope' : `You are on the ${my ? 'BLUE' : 'ORANGE'} team`, W / 2, 196, '700 20px "Fredoka",sans-serif', TC[my || 0]); }
-          if (cs.phase === 'pull') { T(g, 'TAP!', W / 2, 150, '52px ' + L, '#fff'); T(g, left + 's', W / 2, 196, '700 22px "Fredoka",sans-serif', '#3a4a4a'); }
-          if (cs.phase === 'reveal') { const w = cs.rw[cs.rw.length - 1]; T(g, (w ? 'BLUE' : 'ORANGE') + ' wins the round!', W / 2, 150, '30px ' + L, TC[w]); T(g, my == null ? '' : (my === w ? 'Your team won!' : 'Your team lost'), W / 2, 194, '700 20px "Fredoka",sans-serif', '#3a4a4a'); }
-          const mt = (cs.taps || {})[api.me] || 0; T(g, `Your taps this round: ${mt}`, W / 2, 440, F, '#3a4a4a');
-          strip(g, api, cs.won || {});
-        }
-      };
-    },
-    bot(b, sx, send, dt) { const cs = sx.cs; if (cs.phase !== 'pull' || cs.done) return; b.sh.tr = b.sh.tr || 3.5 + Math.random() * 3; b.sh.ta = (b.sh.ta || 0) + b.sh.tr * dt; const n = Math.floor(b.sh.ta); if (n >= 1) { b.sh.ta -= n; send({ r: cs.round, n }); } }
-  };
-
   /* ===================================================== GET OFF MY ISLAND */
   const IS = { CX: 180, CY: 300, R0: 160, RMIN: 44 };
   const isR = (t, limit) => { const t0 = 4, t1 = Math.max(t0 + 5, limit * 0.82); return t < t0 ? IS.R0 : Math.max(IS.RMIN, IS.R0 - (IS.R0 - IS.RMIN) * Math.min(1, (t - t0) / (t1 - t0))); };
@@ -263,7 +196,7 @@ export function install(SH, U) {
         const cs = c.cs; if (cs.done || !cs.alive.includes(u) || c.t() < 0) return;
         if (m.out && c.t() > 2) { cs.alive = cs.alive.filter((x) => x !== u); cs.out = cs.out.concat(u); if (cs.us.length > 1 && cs.alive.length <= 1) cs.done = true; c.pub(); return; }
         if (m.push && cs.alive.includes(m.push) && m.push !== u && (c.cd[u] || 0) <= c.now()) {
-          c.cd[u] = c.now() + 800; const prev = cs.hit[m.push] || { id: 0 };
+          c.cd[u] = c.now() + 600; const prev = cs.hit[m.push] || { id: 0 };
           cs.hit = Object.assign({}, cs.hit, { [m.push]: { id: prev.id + 1, dx: clamp(Number(m.dx) || 0, -1, 1), dy: clamp(Number(m.dy) || 0, -1, 1), by: u } });
           cs.push = Object.assign({}, cs.push, { [u]: (cs.push[u] || 0) + 1 }); c.dirty = 1; c.pub();
         }
@@ -276,14 +209,17 @@ export function install(SH, U) {
     },
     mount(api) {
       const cs0 = api.cs(), us0 = cs0.us || [api.me], idx = Math.max(0, us0.indexOf(api.me)), ang0 = (idx / Math.max(1, us0.length)) * 6.283;
-      const me = { x: IS.CX + Math.cos(ang0) * 90, y: IS.CY + Math.sin(ang0) * 90, vx: 0, vy: 0, tx: null, ty: null, fx: 1, fy: 0, cd: 0, lunge: 0, fall: 0, sent: false, hit: 0 };
+      const me = { x: IS.CX + Math.cos(ang0) * 90, y: IS.CY + Math.sin(ang0) * 90, vx: 0, vy: 0, tx: null, ty: null, fx: 1, fy: 0, cd: 0, lunge: 0, fall: 0, sent: false, hit: 0, stun: 0, shk: 0 };
+      const fxs = [], wham = (x, y) => fxs.push({ x, y, l: 0.5 });
+      const IR = (() => { const r = mkRng(77), a = { grass: [], flow: [], rock: [] }; for (let i = 0; i < 70; i++) { const an = r() * 6.283, d = Math.sqrt(r()) * (IS.R0 - 18); a.grass.push({ x: Math.cos(an) * d, y: Math.sin(an) * d, d, s: 0.6 + r() * 0.8, p: r() * 6 }); } for (let i = 0; i < 16; i++) { const an = r() * 6.283, d = 20 + Math.sqrt(r()) * (IS.R0 - 40); a.flow.push({ x: Math.cos(an) * d, y: Math.sin(an) * d, d, c: ['#ff8fb8', '#fff', '#ffd23a', '#ff6b5b'][i % 4] }); } for (let i = 0; i < 14; i++) { const an = r() * 6.283, d = IS.R0 - 8 + r() * 10; a.rock.push({ x: Math.cos(an) * d, y: Math.sin(an) * d, d, s: 2 + r() * 3, k: r() < 0.5 }); } return a; })();
       const others = {}; let drag = false; const keys = {}; const ring = [];
       api.ctrl(`<button class="big" id="ipBtn" style="min-height:84px;width:100%">PUSH!</button><p class="note">Drag to move. Push people off before the island shrinks</p>`);
       const alive = () => (api.cs().alive || []).includes(api.me);
+      const target = () => { let best = null, bd = 72; Object.keys(others).forEach((u) => { const o = others[u]; if (!o || o.fall || !(api.cs().alive || []).includes(u)) return; const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; best = u; } }); return best; };
       const push = () => {
-        if (!api.live() || !alive() || me.cd > 0 || me.fall) return; me.cd = 0.8; me.lunge = 0.25;
-        let best = null, bd = 56; Object.keys(others).forEach((u) => { const o = others[u]; if (!o || o.fall || !(api.cs().alive || []).includes(u)) return; const d = Math.hypot(o.x - me.x, o.y - me.y); if (d < bd) { bd = d; best = u; } });
-        if (best) { const o = others[best], d = Math.hypot(o.x - me.x, o.y - me.y) || 1; api.send({ push: best, dx: Math.round((o.x - me.x) / d * 100) / 100, dy: Math.round((o.y - me.y) / d * 100) / 100 }); SFX.good(); ring.push({ x: o.x, y: o.y, l: .4 }); } else { SFX.tap(); }
+        if (!api.live() || !alive() || me.cd > 0 || me.fall) return; const best = target();
+        if (best) { me.cd = 0.6; me.lunge = 0.28; const o = others[best], d = Math.hypot(o.x - me.x, o.y - me.y) || 1, ux = (o.x - me.x) / d, uy = (o.y - me.y) / d; me.fx = ux; me.fy = uy; me.vx += ux * 200; me.vy += uy * 200; api.send({ push: best, dx: Math.round(ux * 100) / 100, dy: Math.round(uy * 100) / 100 }); SFX.good(); wham(o.x, o.y); o.kvx = ux * 420; o.kvy = uy * 420; o.hid = (o.hid || 0) + 0.5; }
+        else { me.cd = 0.3; me.lunge = 0.2; me.vx += me.fx * 120; me.vy += me.fy * 120; SFX.tap(); ring.push({ x: me.x + me.fx * 28, y: me.y + me.fy * 28, l: 0.3 }); }
       };
       document.getElementById('ipBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); push(); });
       api.on('pointerdown', (e) => { drag = true; [me.tx, me.ty] = local(e); }); api.on('pointermove', (e) => { if (drag) [me.tx, me.ty] = local(e); });
@@ -294,27 +230,48 @@ export function install(SH, U) {
           const g = api.g, cs = api.cs(); if (!cs.us) return; const lv = api.lv(), R = isR(Math.max(0, t), api.limit), isAlive = alive();
           if (cs.done && !api.over()) api.finish();
           me.cd = Math.max(0, me.cd - dt); me.lunge = Math.max(0, me.lunge - dt);
-          const h = (cs.hit || {})[api.me]; if (h && h.id !== me.hit) { me.hit = h.id; me.vx += h.dx * 330; me.vy += h.dy * 330; SFX.bad(); }
+          const h = (cs.hit || {})[api.me]; if (h && h.id !== me.hit) { me.hit = h.id; me.vx += h.dx * 640; me.vy += h.dy * 640; me.stun = 0.3; me.shk = 0.3; wham(me.x, me.y); SFX.bad(); }
+          me.stun = Math.max(0, me.stun - dt); me.shk = Math.max(0, me.shk - dt); { const b0 = document.getElementById('ipBtn'); if (b0) b0.style.opacity = me.cd > 0 ? 0.5 : 1; }
           if (api.live() && isAlive && !me.fall) {
             let dx = 0, dy = 0; if (keys.ArrowLeft || keys.a) dx -= 1; if (keys.ArrowRight || keys.d) dx += 1; if (keys.ArrowUp || keys.w) dy -= 1; if (keys.ArrowDown || keys.s) dy += 1;
             if (me.tx != null) { const ex = me.tx - me.x, ey = me.ty - me.y, d = Math.hypot(ex, ey); if (d > 6) { dx = ex / d; dy = ey / d; } }
-            const m = Math.hypot(dx, dy); if (m) { dx /= m; dy /= m; me.fx = dx; me.fy = dy; }
-            me.x += dx * 118 * dt + me.vx * dt; me.y += dy * 118 * dt + me.vy * dt; const dec = Math.exp(-4 * dt); me.vx *= dec; me.vy *= dec;
+            const m = Math.hypot(dx, dy); if (m) { dx /= m; dy /= m; if (!me.stun) { me.fx = dx; me.fy = dy; } }
+            const sp = me.stun ? 0.12 : 1; me.x += dx * 118 * sp * dt + me.vx * dt; me.y += dy * 118 * sp * dt + me.vy * dt; const dec = Math.exp(-3.2 * dt); me.vx *= dec; me.vy *= dec;
             if (Math.hypot(me.x - IS.CX, me.y - IS.CY) > R + 6 && t > 1) { me.fall = 0.0001; if (!me.sent) { me.sent = true; api.send({ out: 1 }); SFX.bad(); } }
           } else if (me.fall) me.fall += dt;
           api.pub({ ix: Math.round(me.x), iy: Math.round(me.y), f: me.fall ? 1 : 0 });
           cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.ix == null) return; const o = others[u] || (others[u] = { x: q.ix, y: q.iy, fall: 0 }); const k = Math.min(1, dt * 10); if (Math.abs(q.ix - o.x) > 1.5) o.fx = q.ix - o.x; o.x += (q.ix - o.x) * k; o.y += (q.iy - o.y) * k; o.fall = (cs.alive || []).includes(u) ? 0 : (o.fall || 0.0001) + dt; });
           /* draw */
-          sky(g, '#3a9ac8', '#1c5a88'); g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(IS.CX, IS.CY, 175 + i * 18 + Math.sin(t * 1.4 + i) * 4, 0, 7); g.stroke(); }
-          g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(IS.CX + 4, IS.CY + 8, R + 8, 0, 7); g.fill();
-          g.fillStyle = '#e8d08a'; g.beginPath(); g.arc(IS.CX, IS.CY, R + 6, 0, 7); g.fill(); g.fillStyle = '#6aa84a'; g.beginPath(); g.arc(IS.CX, IS.CY, Math.max(4, R - 12), 0, 7); g.fill();
+          cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o) return; const hh = (cs.hit || {})[u]; if (hh) { if (o.hid === undefined) o.hid = hh.id; else if (hh.id > o.hid) { if (!o.kvx) { wham(o.x, o.y); o.kvx = hh.dx * 420; o.kvy = hh.dy * 420; } o.hid = hh.id; } } o.kvx = o.kvx || 0; o.kvy = o.kvy || 0; o.ox = (o.ox || 0) + o.kvx * dt; o.oy = (o.oy || 0) + o.kvy * dt; const dk = Math.exp(-7 * dt), do2 = Math.exp(-2.6 * dt); o.kvx *= dk; o.kvy *= dk; o.ox *= do2; o.oy *= do2; if (Math.abs(o.kvx) < 4) o.kvx = 0; if (Math.abs(o.kvy) < 4) o.kvy = 0; });
+          g.save(); if (me.shk > 0) g.translate((Math.random() - 0.5) * 9 * me.shk * 3, (Math.random() - 0.5) * 9 * me.shk * 3);
+          /* sea */
+          { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#34b3dc'); gr.addColorStop(0.55, '#1b84bd'); gr.addColorStop(1, '#12598f'); g.fillStyle = gr; g.fillRect(-20, -20, W + 40, H + 40);
+            for (let i = 0; i < 12; i++) { const y0 = ((i * 52 + t * 12) % (H + 60)) - 30; g.strokeStyle = `rgba(255,255,255,${0.05 + (i % 3) * 0.02})`; g.lineWidth = 2 + (i % 2); g.beginPath(); for (let x = -10; x <= W + 10; x += 10) { const yy = y0 + Math.sin(x * 0.035 + t * 1.2 + i * 1.7) * 6; x < 0 ? g.moveTo(x, yy) : g.lineTo(x, yy); } g.stroke(); }
+            const sh = g.createRadialGradient(IS.CX, IS.CY, Math.max(0, R - 10), IS.CX, IS.CY, R + 86); sh.addColorStop(0, 'rgba(150,240,235,.75)'); sh.addColorStop(0.5, 'rgba(90,210,225,.38)'); sh.addColorStop(1, 'rgba(60,180,220,0)'); g.fillStyle = sh; g.beginPath(); g.arc(IS.CX, IS.CY, R + 86, 0, 7); g.fill();
+            g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 4; g.setLineDash([16, 12]); g.lineDashOffset = -t * 22; g.beginPath(); g.arc(IS.CX, IS.CY, R + 14 + Math.sin(t * 2) * 2.5, 0, 7); g.stroke(); g.lineDashOffset = t * 17; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(IS.CX, IS.CY, R + 26 + Math.sin(t * 1.6 + 1) * 3, 0, 7); g.stroke(); g.setLineDash([]); }
+          /* island: wet rim, sand, grass */
+          g.fillStyle = 'rgba(0,30,50,.22)'; g.beginPath(); g.arc(IS.CX + 3, IS.CY + 9, R + 9, 0, 7); g.fill();
+          { g.fillStyle = '#d9b873'; g.beginPath(); g.arc(IS.CX, IS.CY, R + 8, 0, 7); g.fill(); const sg = g.createRadialGradient(IS.CX, IS.CY, R * 0.5, IS.CX, IS.CY, R + 6); sg.addColorStop(0, '#f4e2a8'); sg.addColorStop(1, '#ecd08c'); g.fillStyle = sg; g.beginPath(); g.arc(IS.CX, IS.CY, R + 4, 0, 7); g.fill();
+            const gR = Math.max(4, R - 14), gg = g.createRadialGradient(IS.CX - 20, IS.CY - 24, 10, IS.CX, IS.CY, gR); gg.addColorStop(0, '#86cb5a'); gg.addColorStop(1, '#5c9f3b'); g.fillStyle = gg; g.beginPath(); g.arc(IS.CX, IS.CY, gR, 0, 7); g.fill(); g.strokeStyle = '#4a8a30'; g.lineWidth = 2.5; g.beginPath(); g.arc(IS.CX, IS.CY, gR, 0, 7); g.stroke();
+            IR.rock.forEach((k) => { if (k.d > R + 4) return; g.fillStyle = k.k ? '#b8a07a' : '#8c8c94'; g.beginPath(); g.ellipse(IS.CX + k.x, IS.CY + k.y, k.s * 1.3, k.s, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(IS.CX + k.x - 1, IS.CY + k.y - 1, k.s * 0.5, k.s * 0.35, 0, 0, 7); g.fill(); });
+            g.lineWidth = 1.6; g.lineCap = 'round'; IR.grass.forEach((k) => { if (k.d > gR - 6) return; g.strokeStyle = '#3f8a2c'; const sw = Math.sin(t * 2 + k.p) * 1.2; g.beginPath(); g.moveTo(IS.CX + k.x - 2, IS.CY + k.y); g.lineTo(IS.CX + k.x - 2 + sw, IS.CY + k.y - 5 * k.s); g.moveTo(IS.CX + k.x + 1, IS.CY + k.y); g.lineTo(IS.CX + k.x + 1 + sw, IS.CY + k.y - 6.5 * k.s); g.stroke(); });
+            IR.flow.forEach((k) => { if (k.d > gR - 8) return; g.fillStyle = k.c; g.beginPath(); g.arc(IS.CX + k.x, IS.CY + k.y, 2.4, 0, 7); g.fill(); g.fillStyle = '#ffe36a'; g.beginPath(); g.arc(IS.CX + k.x, IS.CY + k.y, 0.9, 0, 7); g.fill(); }); }
+          /* palm tree trunk and shadow (fronds are drawn over the players) */
+          { const px = IS.CX, py = IS.CY + 4, sw = Math.sin(t * 1.3) * 3; g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(px + 16, py + 4, 34, 10, 0, 0, 7); g.fill();
+            g.lineCap = 'round'; g.strokeStyle = '#6e4a24'; g.lineWidth = 11; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px - 8, py - 34, px + sw * 0.4, py - 70); g.stroke(); g.strokeStyle = '#8b6234'; g.lineWidth = 7; g.beginPath(); g.moveTo(px + 1, py); g.quadraticCurveTo(px - 7, py - 34, px + sw * 0.4 + 1, py - 70); g.stroke();
+            g.strokeStyle = 'rgba(60,35,12,.55)'; g.lineWidth = 1.4; for (let i = 1; i < 7; i++) { const f = i / 7, x0 = px - 8 * 2 * f * (1 - f) + sw * 0.4 * f * f, y0 = py - 70 * f + 0; g.beginPath(); g.moveTo(x0 - 5, y0 + 1); g.lineTo(x0 + 5, y0 - 1); g.stroke(); } }
           if (R <= IS.R0 - 1 && cs.alive) { g.strokeStyle = 'rgba(255,90,70,.7)'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.arc(IS.CX, IS.CY, R + 6, 0, 7); g.stroke(); g.setLineDash([]); }
           const draw = (u, o, isMe) => { const fell = o.fall; const sc = fell ? Math.max(0, 1 - fell * 1.6) : 1; if (sc <= 0) return; g.save(); g.translate(o.x, o.y); g.scale(sc, sc); g.rotate(fell ? fell * 6 : 0); g.translate(-o.x, -o.y);
             if (isMe) { const ok = drawAv(g, o.x, o.y + 16, 40, { flip: me.fx > 0 ? false : true, pose: me.lunge ? 'axswing' : undefined, walk: me.vx || me.vy ? 0 : undefined, shadow: true }); if (!ok) disc(g, o.x, o.y, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', o.x, o.y - 32, '700 11px "Fredoka",sans-serif', '#ffd77a'); }
             else if (!avOther(api, g, u, o, o.y + 16, shortName(api.name(u)), 0.95, 40)) disc(g, o.x, o.y, colOf(cs.us, u), shortName(api.name(u)), 0.95, false, 13); g.restore(); };
-          cs.us.forEach((u) => { if (u !== api.me && others[u]) draw(u, others[u], false); }); if (isAlive || me.fall) draw(api.me, me, true);
+          { const tg = target(), list = cs.us.filter((u) => u !== api.me && others[u]).map((u) => ({ u, o: others[u], y: others[u].y + (others[u].oy || 0) })); if (isAlive || me.fall) list.push({ u: api.me, o: me, y: me.y, me: true }); list.sort((a, b) => a.y - b.y);
+            list.forEach((e) => { if (e.me) { draw(e.u, me, true); return; } const o = e.o; if (api.live() && isAlive && e.u === tg && !o.fall) { g.strokeStyle = `rgba(255,80,60,${0.55 + 0.35 * Math.sin(t * 9)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(o.x + (o.ox || 0), o.y + (o.oy || 0) + 14, 20, 8, 0, 0, 7); g.stroke(); } draw(e.u, { x: o.x + (o.ox || 0), y: o.y + (o.oy || 0), fall: o.fall, fx: o.fx }, false); }); }
+          /* palm fronds */
+          { const px = IS.CX, py = IS.CY + 4, sw = Math.sin(t * 1.3) * 3, hx = px + sw * 0.4, hy = py - 70; g.globalAlpha = 0.82; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.3, ln = 46 + (i % 2) * 8, wv = Math.sin(t * 1.8 + i) * 4, ex = hx + Math.cos(a) * ln, ey = hy + Math.sin(a) * ln * 0.55 + 14 + wv; g.fillStyle = i % 2 ? '#2f8f3a' : '#3ea84a'; g.strokeStyle = '#1f6e2c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + ex) / 2 + Math.sin(a) * 9, (hy + ey) / 2 - 16, ex, ey); g.quadraticCurveTo((hx + ex) / 2 - Math.sin(a) * 9, (hy + ey) / 2 - 4, hx, hy); g.closePath(); g.fill(); g.stroke(); }
+            g.globalAlpha = 1; g.fillStyle = '#5a3a1a'; [[-5, 3], [4, 4], [0, 8]].forEach(([dx, dy]) => { g.beginPath(); g.arc(hx + dx, hy + dy, 4.2, 0, 7); g.fill(); }); g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(hx - 6, hy + 2, 1.4, 0, 7); g.fill(); }
+          fxs.forEach((f) => { f.l -= dt; const a = Math.max(0, f.l * 2), r = 10 + (0.5 - f.l) * 62; g.save(); g.translate(f.x, f.y - 10); g.globalAlpha = Math.min(1, a); g.fillStyle = '#fff3a0'; g.strokeStyle = '#ff7a2a'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 16; i++) { const aa = i / 16 * 6.283, rr = i % 2 ? r * 0.5 : r; g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); } g.closePath(); g.fill(); g.stroke(); T(g, 'BONK!', 0, 4, '16px "Lilita One",sans-serif', '#c2410c'); g.restore(); }); for (let i = fxs.length - 1; i >= 0; i--) if (fxs[i].l <= 0) fxs.splice(i, 1);
           ring.forEach((r) => { r.l -= dt; g.strokeStyle = `rgba(255,255,255,${Math.max(0, r.l * 2)})`; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, 30 * (1 - r.l * 2), 0, 7); g.stroke(); }); for (let i = ring.length - 1; i >= 0; i--) if (ring[i].l <= 0) ring.splice(i, 1);
-          const nAl = (cs.alive || []).length; g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 40, 10); g.fill();
+          g.restore(); const nAl = (cs.alive || []).length; g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 40, 10); g.fill();
           T(g, t < 0 ? 'Get ready' : `${nAl} left · pushes ${(cs.push || {})[api.me] || 0}`, W / 2, 28, '700 15px "Fredoka",sans-serif', '#f6ead0');
           if (!isAlive && !me.fall && cs.us.includes(api.me)) T(g, 'You fell in! Watching…', W / 2, 520, '22px ' + L, '#ffd77a');
           if (cs.done) T(g, nAl === 1 ? ((cs.alive[0] === api.me ? 'You' : api.name(cs.alive[0])) + ' won!') : 'Time!', W / 2, 520, '26px ' + L, '#ffd77a');
