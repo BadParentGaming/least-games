@@ -33,6 +33,10 @@ const poseOf=k=>{const P=POSES&&POSES[k];if(!P)return null;let i=PIM[k];if(!i){i
 const drawFace=(g,key,nm,cx,cy,h,flip)=>{const ps=poseOf(key);if(!ps)return false;const f=ps.P.f[nm];if(!f)return false;const sc=h/f[3];g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(cx,cy);if(flip)g.scale(-1,1);g.drawImage(ps.img,f[0],f[1],f[2],f[3],-f[2]*sc/2,-h/2,f[2]*sc,h);g.restore();return true};
 const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
   const ps=poseSet();
+  /* running: the smooth 8-step walk sheet */
+  if(ps&&o.walk!=null&&!o.pose&&a.img&&a.img.complete&&a.img.naturalWidth&&Math.round(a.img.naturalWidth/a.w)===9){const P=ps.P,k=h/P.ref/.8,n=1+((Math.floor(o.walk*1.35)%8)+8)%8,mir=o.pf!=null?o.pf:!o.flip;
+    if(o.shadow!==false){const nw=P.f.neutral[2]*h/P.ref;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
+    g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(mir)g.scale(-1,1);if(o.rot)g.rotate(o.rot);g.drawImage(a.img,n*a.w,0,a.w,a.h,-a.w*k/2,-(a.h-2)*k,a.w*k,a.h*k);g.restore();return 'pose'}
   if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(P.f.run3?['run1','run2','run3','run2'][Math.floor(o.walk/1.1)%4]:(Math.floor(o.walk/1.5)%2?'run2':'run1')):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==(P.L?P.L.indexOf(nm)>=0:(!!PLEFT[nm]&&!P.R));
     if(o.shadow!==false){const nw=P.f.neutral[2]*s;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(pf)g.scale(-1,1);if(o.rot)g.rotate(o.rot);

@@ -159,8 +159,8 @@ function drawHaz(g, h, t) {
   const m = (h.x0 + h.x1) / 2, s = hazAt(h, t); g.fillStyle = '#6f6a66'; g.strokeStyle = OL; g.lineWidth = 2.4; g.beginPath(); g.moveTo(h.x0 - 8, h.y + 2); g.lineTo(h.x0 + 2, h.y - 11); g.lineTo(h.x1 - 2, h.y - 11); g.lineTo(h.x1 + 8, h.y + 2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = s ? '#ff8a2a' : '#2a1a14'; g.beginPath(); g.ellipse(m, h.y - 11, 13, 4, 0, 0, 7); g.fill(); g.stroke(); if (s === 2) flame(g, m, h.y - 10, 100, 15, t); else if (s === 1) { flame(g, m, h.y - 10, 22, 8, t); } }
 /* a player: o = {x,y,face,air,run,walk,stun,dead,fin}. */
 export function drawGuy(g, av, o, h, name, col, me, al = 1) {
-  const pose = o.pose || (o.fin ? 'cheer' : o.stun ? 'stunned' : o.air ? 'jump' : o.run ? (Math.floor(o.walk || 0) % 2 ? 'tiptoe' : 'run1') : 'neutral'); g.globalAlpha = al; const bob = o.run && !o.air ? Math.abs(Math.sin((o.walk || 0) * 1.57)) * 2.4 : 0;
-  if (!(av && drawAvFor(av, g, o.x, o.y - bob, h, { pose, pf: o.face < 0, shadow: false }))) { g.fillStyle = col; g.strokeStyle = OL; g.lineWidth = 2.4; g.beginPath(); g.arc(o.x, o.y - h * 0.45, h * 0.3, 0, 7); g.fill(); g.stroke(); }
+  const pose = o.pose || (o.fin ? 'cheer' : o.stun ? 'stunned' : o.air ? 'jump' : o.run ? null : 'neutral'); g.globalAlpha = al; const bob = 0;
+  if (!(av && drawAvFor(av, g, o.x, o.y - bob, h, { pose, walk: o.run && !pose ? o.walk || 0 : null, pf: o.face < 0, shadow: false }))) { g.fillStyle = col; g.strokeStyle = OL; g.lineWidth = 2.4; g.beginPath(); g.arc(o.x, o.y - h * 0.45, h * 0.3, 0, 7); g.fill(); g.stroke(); }
   if (name) T(g, name, o.x, o.y - h - 8, '700 12px "Fredoka",sans-serif', me ? '#ffd77a' : '#fff', 'center', 3); g.globalAlpha = 1;
 }
 function world(g, L_, cam, vw, t, P, guys) {

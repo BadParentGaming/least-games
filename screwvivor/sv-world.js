@@ -264,11 +264,11 @@ const drawFalls=o=>{const x0=o.x+56,w=64,y0=o.y-34,h=40;
   for(let i=0;i<3;i++){const a=(tm*.45+i/3)%1;ctx.strokeStyle='rgba(255,255,255,'+(.5*(1-a))+')';ctx.lineWidth=.9;ctx.beginPath();ctx.ellipse(x0+w/2,y0+h+3+a*8,w*.5+a*16,3+a*7,0,0,6.29);ctx.stroke()}};
 const drawPlayer=(p,labels,showLook)=>{
   const c=CH[p.ch]||CH[Object.keys(CH)[0]];if(!c||!c.img.complete)return;
-  const h=c.mh,w=c.w*h/c.h,st=(p.walk||0)/(c.n==3?2:1),fr=p.moving&&!c.glide&&c.n>1?1+(Math.floor(st)%(c.n-1)):0;
+  const h=c.mh,w=c.w*h/c.h,st=(p.walk||0)*(c.n==9?1.5:1),fr=p.moving&&!c.glide&&c.n>1?1+(Math.floor(st)%(c.n-1)):0;
   ctx.globalAlpha=p.ghost?.45:1;
   ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(p.x,p.y,h*.27,h*.085,0,0,6.29);ctx.fill();
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.translate(p.x,p.y);if(p.face<0)ctx.scale(-1,1);
-  const bob=p.work?Math.abs(Math.sin(tm*6))*1.2:(c.bounce&&p.moving?Math.abs(Math.sin((p.walk||0)*1.6))*3.2:c.n==3&&p.moving?Math.abs(Math.sin(st*1.5708))*1.4:0);
+  const bob=p.work?Math.abs(Math.sin(tm*6))*1.2:(c.bounce&&p.moving?Math.abs(Math.sin((p.walk||0)*1.6))*3.2:0);
   if(c.bounce&&p.moving)ctx.rotate(Math.sin((p.walk||0)*1.6)*.07);
   if(c.glide&&p.moving)ctx.rotate(Math.sin((p.walk||0)*.8)*.03);
   ctx.drawImage(c.img,fr*c.w,0,c.w,c.h,-w/2,-h+1-bob,w,h);ctx.restore();
