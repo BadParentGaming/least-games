@@ -95,7 +95,7 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
     <div>
       <section class="box"><h2>Stream shows</h2>
         <div class="zg" id="zg"></div>
-        <div class="row"><button class="s" id="vAll">Whole island</button><button class="s" id="vTitle">Title screen</button><span class="note">Challenges and tribal show on stream automatically.</span></div>
+        <div class="row"><button class="s" id="vAll">Whole island</button><button class="s" id="vTitle">Title screen</button><button class="s" id="vMus" title="Plays on the stream page">Play intro music</button><span class="note">Challenges and tribal show on stream automatically.</span></div>
         <canvas id="hostMap"></canvas>
         <label class="row note secret-tog"><input type="checkbox" id="showSpots"> Show where the advantages are hidden (on this screen only)</label>
       </section>
@@ -154,9 +154,10 @@ async function start(){
   $('reset').onclick=async()=>{if(confirm('Reset Screwvivor? Every player, chat and credit is removed.')){await E.reset();say('Reset. New lobby.')}};
   $('modeBtn').onclick=()=>E.setSetting('mode',E.eng.settings.mode==='auto'?'host':'auto');
   /* stream view */
-  island.zones.forEach((z,i)=>{const b=document.createElement('button');b.textContent=z.name;b.id='zb'+i;b.onclick=()=>E.setView({mode:'zone',z:i});$('zg').append(b)});
-  $('vAll').onclick=()=>E.setView({mode:'all'});
-  $('vTitle').onclick=()=>E.setView({mode:'title'});
+  let musT=0;$('vMus').onclick=()=>{const v=E.eng.view||{},on=(v.snd||0)>0&&Date.now()-musT<60000;musT=Date.now();E.setView(Object.assign({},v,{snd:on?-Date.now():Date.now()}));$('vMus').textContent=on?'Play intro music':'Stop music';clearTimeout(window.__mt);if(!on)window.__mt=setTimeout(()=>{$('vMus').textContent='Play intro music'},60000)};
+  island.zones.forEach((z,i)=>{const b=document.createElement('button');b.textContent=z.name;b.id='zb'+i;b.onclick=()=>E.setView({snd:(E.eng.view||{}).snd||0,mode:'zone',z:i});$('zg').append(b)});
+  $('vAll').onclick=()=>E.setView({snd:(E.eng.view||{}).snd||0,mode:'all'});
+  $('vTitle').onclick=()=>E.setView({snd:(E.eng.view||{}).snd||0,mode:'title'});
   $('dlLog').onclick=downloadLog;
   /* challenge picker */
   G.GAMES.forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name+(G.SHARED.has(g.id)?' (everyone on one board)':'');$('gSel').append(o)});

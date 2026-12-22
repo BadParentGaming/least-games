@@ -86,6 +86,16 @@ const isl=createIsland({...SPR,...SPR2});
 let st={},players={},pos={},live={};
 S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{}}); S.on('live',v=>{live=v||{}});
 const nameOf=u=>players[u]?.name||'?';
+/* music and stings. Add ?mute to the address to keep a second copy of this page silent. */
+const SND={};if(!new URLSearchParams(location.search).has('mute'))['intro','start','tribal','snuff'].forEach(n=>{const a=new Audio('snd-'+n+'.mp3');a.preload='auto';SND[n]=a});
+const fades={};const play=n=>{const a=SND[n];if(!a)return;clearInterval(fades[n]);if(n!=='snuff')Object.keys(SND).forEach(k=>{if(k!==n)hush(k)});a.volume=1;a.currentTime=0;a.play().catch(()=>{})};
+const hush=n=>{const a=SND[n];if(!a||a.paused)return;clearInterval(fades[n]);fades[n]=setInterval(()=>{a.volume=Math.max(0,a.volume-.06);if(a.volume<=0){a.pause();clearInterval(fades[n])}},50)};
+let sndWas=null;const sounds=()=>{if(!st.phase)return;const tr=st.tribal||{},now={ph:st.phase,m:(st.view||{}).snd||0,out:tr.stage==='result'&&tr.out&&!tr.winner?tr.out+':'+st.round:'',win:tr.stage==='result'&&tr.winner||''};
+  if(sndWas){const w=sndWas;if(now.m!==w.m){if(now.m>0)play('intro');else{hush('intro');hush('start')}}
+    else if(!st.arcade&&w.ph==='lobby'&&now.ph!=='lobby'&&now.ph!=='over')play('start');
+    if((now.ph==='tribal'||now.ph==='final')&&w.ph!==now.ph)play('tribal');
+    if(now.out&&now.out!==w.out)play('snuff');if(now.win&&now.win!==w.win)play('start')}
+  sndWas=now};
 /* live view of the shared-board games that have one */
 let wat=null;const avOf=u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null};
 const watching=ph=>{const c=st.challenge;return ph==='challenge'&&c&&c.startAt&&SH[c.id]&&SH[c.id].watch&&csNow.us};
@@ -229,6 +239,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   /* title screen on request */
   const ttl=(st.view||{}).mode==='title'&&!atTribal;$('title').style.display=ttl?'flex':'none';$('layer').style.display=ttl?'none':'block';
   if(ttl)setHTML('tl',ph==='lobby'?`Join the island<small>${alive().length} castaways so far · link in the Discord</small>`:ph==='over'?`${esc(nameOf(st.winner))} is the Sole Screwvivor`:`Day ${st.round||1}<small>${alive().length} castaways remain${(st.jury||[]).length?' · '+st.jury.length+' on the jury':''}</small>`);
+  sounds();
   requestAnimationFrame(frame)};
 requestAnimationFrame(frame);
 </script>
