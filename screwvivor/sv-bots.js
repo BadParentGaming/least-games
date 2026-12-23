@@ -57,7 +57,7 @@ export function createBots(E, island) {
       if (b.kind === 'searcher' || Math.random() < 0.25) E.input(b.u, { k: 'look', x: Math.round(b.x), y: Math.round(b.y) });
       return;
     }
-    const moved = island.tryMove(b, (dx / d) * sp, (dy / d) * sp); if (moved < 0.05) b.tx = null; if (Math.abs(dx) > 1) b.f = dx < 0 ? -1 : 1;
+    const moved = island.tryMove(b, (dx / d) * sp, (dy / d) * sp); /* scraping along a wall or a tree looks like jogging in place: after a moment, go somewhere else */ b.slow = moved < sp * 0.6 ? (b.slow || 0) + dt : 0; if (moved < 0.05 || b.slow > 0.25) { b.tx = null; b.slow = 0; } if (Math.abs(dx) > 1) b.f = dx < 0 ? -1 : 1;
   }
   /* claims: each day the bots settle on a target, so the 50% alert gets exercised */
   function talk(b) {
@@ -163,7 +163,7 @@ export function createBots(E, island) {
     const n = performance.now(), dt = Math.min(0.5, (n - last) / 1000); last = n;
     const e = E.eng; if (!e) return; const P = E.players;
     const us = Object.keys(P).filter(isBot); if (!us.length) return;
-    const ph = e.phase, writePos = n - posT > 300; if (writePos) posT = n;
+    const ph = e.phase, writePos = n - posT > 190; if (writePos) posT = n;
     us.forEach((u) => {
       const p = P[u], b = brain(u);
       if (p.status === 'alive') {
@@ -171,7 +171,7 @@ export function createBots(E, island) {
         if (ph === 'prechallenge') prechallenge(b);
         if (ph === 'challenge' && e.challenge) (G.SHARED.has(e.challenge.id) ? sharedSim : soloSim)(b, dt);
         if (ph === 'tribal' || ph === 'final') tribal(b);
-        if (writePos && (ph === 'lobby' || ph === 'camp')) S.set('pos/' + u, { x: Math.round(b.x), y: Math.round(b.y), f: b.f, m: b.tx != null && !b.work ? 1 : 0, w: b.work || '', t: S.TS() });
+        if (writePos && (ph === 'lobby' || ph === 'camp')) S.set('pos/' + u, { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, f: b.f, m: b.tx != null && !b.work ? 1 : 0, w: b.work || '', t: S.TS() });
       } else if (p.status === 'jury') {
         if (ph === 'challenge' && e.challenge && (e.challenge.jury || []).includes(u)) soloSim(b, dt);
         if (ph === 'challenge' && e.challenge && e.challenge.predict && b.predSeed !== e.challenge.seed) { b.predSeed = e.challenge.seed; const al = E.alive(); if (al.length) setTimeout(() => E.input(u, { k: 'predict', seed: e.challenge.seed, to: rnd(al) }), 3000 + Math.random() * 6000); }
@@ -180,6 +180,6 @@ export function createBots(E, island) {
       }
     });
   }
-  function start() { if (!timer) timer = setInterval(tick, 100); }
+  function start() { if (!timer) timer = S.every(100, tick); }
   return { add, removeAll, start, isBot, count: () => Object.keys(E.players).filter(isBot).length };
 }

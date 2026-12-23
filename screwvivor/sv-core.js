@@ -150,3 +150,6 @@ function demoImpl(role) {
   };
 }
 
+
+/* a timer that keeps its pace when the page is in a background tab (browsers slow normal timers to once a second there) */
+export const every = (ms, fn) => { try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),' + ms + ')'], { type: 'text/javascript' }))); w.onmessage = fn; let ok = 0; w.onerror = () => { if (!ok) { ok = 1; setInterval(fn, ms); } }; return w; } catch (e) { return setInterval(fn, ms); } };

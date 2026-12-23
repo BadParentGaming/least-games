@@ -2,6 +2,25 @@
 // The world is built the same way on every device, so only player positions travel over the network.
 import {ALIAS} from './sv-sprites.js';
 import {PROPS} from './sv-map.js';
+/* Other people's movement: every update is stamped with the time it was sent. We draw them a moment in the past and
+   slide exactly between the stamped spots, so network hiccups do not make anyone surge, stall or jitter. */
+export function createTracks(now){
+  const T={};
+  const push=(u,q)=>{let p=T[u];const t=Number(q.t)||now();if(!p)p=T[u]={x:q.x,y:q.y,walk:0,lag:.3,b:[{t,x:q.x,y:q.y,m:0}],lt:0};
+    p.face=q.f;p.work=q.w||null;const z=p.b[p.b.length-1];if(t<=z.t)return;const gap=t-z.t;
+    if(gap<1700&&z.m)p.lag=Math.max(p.lag*.97,Math.min(1.35,(now()-z.t)/1000+.03));
+    /* standing still sends nothing, so a long gap after a stop means they only just set off. A long gap in the middle of a walk is slow internet: keep gliding. */
+    if(gap>420&&(!z.m||gap>=1700))p.b.push({t:t-(q.m||q.x!==z.x||q.y!==z.y?170:1),x:z.x,y:z.y,m:0});
+    if(Math.hypot(q.x-z.x,q.y-z.y)>260)p.b=[];
+    p.b.push({t,x:q.x,y:q.y,m:q.m?1:0});if(p.b.length>14)p.b.shift()};
+  return{T,feed(all){for(const u in all||{})push(u,all[u])},
+    step(u,dt){const p=T[u];if(!p)return null;p.dl=p.dl==null?p.lag:p.dl+(p.lag-p.dl)*Math.min(1,dt*1.5);const t=now()-p.dl*1000,b=p.b;while(b.length>2&&b[1].t<=t)b.shift();
+      const A=b[0],B=b[1];let x=A.x,y=A.y;if(B){const k=Math.max(0,B.t>A.t?(t-A.t)/(B.t-A.t):1),e=k<=1?k:1+(B.m?Math.min(k-1,200/Math.max(60,B.t-A.t)):0);x=A.x+(B.x-A.x)*e;y=A.y+(B.y-A.y)*e}
+      const j=Math.hypot(x-p.x,y-p.y)>200?1:1-Math.exp(-28*dt),ox=p.x,oy=p.y;p.x+=(x-p.x)*j;p.y+=(y-p.y)*j;const v=Math.hypot(p.x-ox,p.y-oy)/Math.max(.004,dt);
+      p.v=(p.v||0)+((j===1?0:v)-(p.v||0))*Math.min(1,dt*14);p.moving=p.v>7;p.walk+=p.moving?p.v*dt*STEP:0;return p}};
+}
+/* how far the legs swing per map unit walked, so feet do not slide */
+export const STEP=.17;
 export function createIsland(SPR){
 const T=16,ZW=40,ZH=26,WT=ZW*3,HT=ZH*3,WW=WT*T,WH=HT*T;
 const GR=0,JG=1,DT=2,SA=3,WA=4,STN=5,PL=6;
@@ -264,7 +283,7 @@ const drawFalls=o=>{const x0=o.x+56,w=64,y0=o.y-34,h=40;
   for(let i=0;i<3;i++){const a=(tm*.45+i/3)%1;ctx.strokeStyle='rgba(255,255,255,'+(.5*(1-a))+')';ctx.lineWidth=.9;ctx.beginPath();ctx.ellipse(x0+w/2,y0+h+3+a*8,w*.5+a*16,3+a*7,0,0,6.29);ctx.stroke()}};
 const drawPlayer=(p,labels,showLook)=>{
   const c=CH[p.ch]||CH[Object.keys(CH)[0]];if(!c||!c.img.complete)return;
-  const h=c.mh,w=c.w*h/c.h,st=(p.walk||0)*(c.n==9?1.5:1),fr=p.moving&&!c.glide&&c.n>1?1+(Math.floor(st)%(c.n-1)):0;
+  const h=c.mh,w=c.w*h/c.h,st=(p.walk||0)*1.5*(c.n-1)/8,fr=p.moving&&!c.glide&&c.n>1?1+(Math.floor(st)%(c.n-1)):0;
   ctx.globalAlpha=p.ghost?.45:1;
   ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(p.x,p.y,h*.27,h*.085,0,0,6.29);ctx.fill();
   ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.translate(p.x,p.y);if(p.face<0)ctx.scale(-1,1);
@@ -280,7 +299,7 @@ const drawPlayer=(p,labels,showLook)=>{
 /* view: {mode:'player',x,y} | {mode:'zone',z} | {mode:'all'}; people: list of drawable players; o: {cams, marks:[{x,y,col}], snap} */
 const render=(canvas,view,people,o={})=>{
   const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;tm+=dt;
-  dpr=Math.min(2,window.devicePixelRatio||1);CW=canvas.clientWidth||canvas.width;CHh=canvas.clientHeight||canvas.height;
+  dpr=Math.min(2,window.devicePixelRatio||1);if(!canvas._sz){canvas._sz=[canvas.clientWidth,canvas.clientHeight];if(window.ResizeObserver)new ResizeObserver(()=>{canvas._sz=[canvas.clientWidth,canvas.clientHeight]}).observe(canvas);else canvas._live=1}else if(canvas._live||!canvas._sz[0])canvas._sz=[canvas.clientWidth,canvas.clientHeight];CW=canvas._sz[0]||canvas.width;CHh=canvas._sz[1]||canvas.height;
   const bw=Math.round(CW*dpr),bh=Math.round(CHh*dpr);if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh}
   ctx=canvas.getContext('2d');
   let t;

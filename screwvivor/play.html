@@ -86,7 +86,7 @@ body[data-ph=tribal] #over,body[data-ph=final] #over{background:linear-gradient(
 #chalCtrl>div[style*="display:flex"]{width:100%}
 #chalCtrl>button.big{flex:1 1 150px;max-width:360px}
 #chalCtrl [id$=Pad]{width:100%;max-width:290px!important}
-#chalStage:has(~#chalCtrl [id$=Pad]),#chalStage:has(~#chalCtrl #bmU){width:min(100%,calc((100vh - 335px) * .643))}
+#chalStage:has(~#chalCtrl .tallctl),#chalStage:has(~#chalCtrl [id$=Pad]),#chalStage:has(~#chalCtrl #bmU){width:min(100%,calc((100vh - 335px) * .643))}
 .top{background:linear-gradient(rgba(255,214,150,.12),rgba(0,0,0,.2)),url(img/sc_woodd.webp) center/700px;border-bottom:3px solid #d9a653;box-shadow:0 3px 0 #160c05}
 .sheet .card{background:linear-gradient(#4a2e1a,#24150b);border-top:3px solid #d9a653;box-shadow:0 -3px 0 #160c05}
 .pick canvas{filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
@@ -130,7 +130,7 @@ body[data-ph=tribal] #over,body[data-ph=final] #over{background:linear-gradient(
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
-import {createIsland} from './sv-world.js';
+import {createIsland,createTracks,STEP} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
 const {esc,fmt}=S;
@@ -144,7 +144,9 @@ const CHK=Object.keys(isl.CH);
 
 /* ---------- shared data ---------- */
 let players={},st={},priv={},posAll={},joined=false;
-const people={};           // uid -> smoothed drawable
+const tracks=createTracks(()=>S.now()),people=tracks.T; // uid -> smoothed drawable
+/* only touch the page when something really changed: rewriting it every frame makes phones stutter */
+const put=(id,v)=>{const e=$(id);if(e._t!==v){e._t=v;e.textContent=v}},wide=(id,v)=>{const e=$(id);if(e._w!==v){e._w=v;e.style.width=v}},off=(id,v)=>{const e=$(id);v=!!v;if(e.disabled!==v)e.disabled=v},disp=(id,v)=>{const e=$(id);if(e._d!==v){e._d=v;e.style.display=v}};
 const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
 const nameOf=u=>players[u]?.name||'Someone';
 const avatarPic=(k,size=56)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=isl.CH[k];const draw=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.clearRect(0,0,c.width,c.height);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};if(ch){if(ch.img.complete)draw();else ch.img.addEventListener('load',draw)}return c};
@@ -183,7 +185,7 @@ let sel=null;
 /* ---------- me + movement ---------- */
 const myP={x:isl.zones[4].cx,y:isl.zones[4].cy,face:-1,walk:0,moving:false,work:null,look:0};
 let posT=0,lastSent='';
-const sendPos=force=>{if(!players[ME])return;const n=performance.now();const o={x:Math.round(myP.x),y:Math.round(myP.y),f:myP.face,m:myP.moving?1:0,w:myP.work||'',t:S.TS()};
+const sendPos=force=>{if(!players[ME])return;const n=performance.now();const o={x:Math.round(myP.x*10)/10,y:Math.round(myP.y*10)/10,f:myP.face,m:myP.moving?1:0,w:myP.work||'',t:S.TS()};
   const key=o.x+','+o.y+','+o.f+','+o.m+','+o.w;if(!force&&(key===lastSent||n-posT<160))return;posT=n;lastSent=key;S.set('pos/'+ME,o)};
 const keys={};
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea,select'))return;if(chal)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=1;if(k==='e')doWork();if(k===' ')doLook();if(k==='t')openTalk()});
@@ -399,9 +401,9 @@ const renderChal=()=>{
   G.unlock();
   if(chal)chal.stop();
   const t0=performance.now()+(c.startAt-S.now());
-  const shared=SH[c.id];let pubT=0,pubLast='';
+  const shared=SH[c.id];let pubT=0,pubLast='',pvRaw=null,pvVal={};
   const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,av:u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null},
-    send:m=>inp(Object.assign({k:'cg',seed:c.seed},m)),
+    send:m=>inp(Object.assign({k:'cg',seed:c.seed},m)),priv:()=>{const q=priv.cg;if(!q||q.seed!==c.seed)return{};if(q!==pvRaw){pvRaw=q;pvVal=S.dec(q.v)||{}}return pvVal},
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
   chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
     onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
@@ -423,7 +425,7 @@ S.on('state',v=>{document.body.dataset.ph=(v||{}).phase||'';const prevBb=st.buyb
   if(st.phase!==prevPh){if(st.phase==='camp'){myP.work=null;const r=st.round||1;toast(r>1||st.campI>0?'Back to camp':'Welcome to the island. Find your tribe, do camp jobs, look for idols.',3500);if(players[ME]?.status==='alive'){sendPos(true)}}
     if(st.phase!=='camp'&&st.phase!=='lobby')closeSheet()}
   renderJoin();renderOver()});
-S.on('pos',v=>{posAll=v||{};if(v&&v[ME]&&!posInit){posInit=true;myP.x=v[ME].x;myP.y=v[ME].y}});
+S.on('pos',v=>{posAll=v||{};tracks.feed(posAll);if(v&&v[ME]&&!posInit){posInit=true;myP.x=v[ME].x;myP.y=v[ME].y}});
 let posInit=false;
 let csNow={},liveAll={};S.on('cs',v=>{csNow=S.dec(v||{})});S.on('live',v=>{liveAll=v||{}});
 let lookRes=0;
@@ -442,28 +444,25 @@ const frame=now=>{
     const roam=canRoam();
     let vx=0,vy=0;if(roam&&!sheet.classList.contains('on')){vx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;vy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y}
     const l=Math.hypot(vx,vy);
-    if(l>.15){if(l>1){vx/=l;vy/=l}if(myP.work){myP.work=null;toast('Stopped working')}if(myP.look>0)myP.look=0;const m=isl.tryMove(myP,vx*SPEED*dt,vy*SPEED*dt);myP.moving=m>.01;if(Math.abs(vx)>.1)myP.face=vx<0?-1:1}else myP.moving=false;
-    myP.walk+=myP.moving?dt*10:0;
+    if(l>.15){if(l>1){vx/=l;vy/=l}if(myP.work){myP.work=null;toast('Stopped working')}if(myP.look>0)myP.look=0;const m=isl.tryMove(myP,vx*SPEED*dt,vy*SPEED*dt);myP.moving=m>.01;myP.walk+=m*STEP;if(Math.abs(vx)>.1)myP.face=vx<0?-1:1}else myP.moving=false;
     if(myP.look>0){myP.look-=dt;if(myP.look<=0){lookRes=Date.now();inp({k:'look',x:Math.round(myP.x),y:Math.round(myP.y)})}}
     sendPos(false);
-    /* others: ease toward their last known spot */
+    /* others: slide along the path they really walked */
     const list=[];
-    Object.keys(posAll).forEach(u=>{if(u===ME||!players[u]||players[u].status!=='alive')return;const q=posAll[u];let p=people[u];if(!p)p=people[u]={x:q.x,y:q.y,walk:0};
-      const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d>200){p.x=q.x;p.y=q.y}else{const k=Math.min(1,dt*8);p.x+=dx*k;p.y+=dy*k}
-      p.moving=d>1.5||!!q.m;p.walk+=p.moving?dt*10:0;p.face=q.f;p.work=q.w||null;p.workP=0;
+    Object.keys(posAll).forEach(u=>{if(u===ME||!players[u]||players[u].status!=='alive')return;const p=tracks.step(u,dt);if(!p)return;
       list.push({ch:players[u].ch,x:p.x,y:p.y,face:p.face,moving:p.moving,walk:p.walk,work:p.work,name:players[u].name})});
     if(players[ME]?.status==='alive'){const per0=Number(st.workPerCredit)||0,need=per0>0?per0:(st.campLen||240)/2,wv=per0>0?Object.values(priv.work||{}).reduce((a,b)=>a+b,0)%per0:(priv.work||{})[myP.work]||0;list.push({ch:players[ME].ch,x:myP.x,y:myP.y,face:myP.face,moving:myP.moving,walk:myP.walk,work:myP.work,workP:wv/need,look:myP.look>0,me:true,name:players[ME].name})}
     if(!over.classList.contains('on'))isl.render($('map'),{mode:'player',x:myP.x,y:myP.y},list,{ring:NEAR});
     /* hud */
     const z=isl.zAt(myP.x,myP.y);if(z!==lastZone){lastZone=z;const b=$('banner');b.textContent=z.name;b.style.opacity=1;clearTimeout(bannerT);bannerT=setTimeout(()=>b.style.opacity=0,2000)}
-    const s=isl.nearStation(myP.x,myP.y);$('bWork').disabled=!roam||(!s&&!myP.work);$('bWork').textContent=myP.work?'Stop':'Work';
-    $('bLook').disabled=!roam||myP.look>0;$('bTalk').disabled=!roam||!nearby().length||!!myP.work;
-    const wb=$('workbar');if(myP.work){const need=(st.campLen||240)/2,v=(priv.work||{})[myP.work]||0,lab=isl.stations.find(x=>x.id===myP.work)?.label||'';wb.style.display='block';const frz=priv.cscrew&&priv.cscrew.type==='freeze'&&priv.cscrew.until>S.now(),per=Number(st.workPerCredit)||0,cr=(st.credits||{})[ME]||0,full=cr>=(st.cap||5);
-      if(per>0){const tot=Object.values(priv.work||{}).reduce((a,b)=>a+b,0),part=tot%per;$('wtxt').textContent=frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:full?lab+'  You are at the credit limit':lab+'  next credit '+fmt(part)+' / '+fmt(per);$('wfill').style.width=(full?100:part/per*100)+'%'}
-      else{$('wtxt').textContent=frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:lab+'  '+fmt(Math.min(v,need))+' / '+fmt(need)+(v>=need?'  Earned!':'');$('wfill').style.width=Math.min(100,v/need*100)+'%'}}else wb.style.display='none';
-    $('phase').textContent=(PH[st.phase]||'')+(st.round?' · Day '+st.round:'');
-    const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clock').textContent=left!=null&&left>0?fmt(left):'';
-    $('cred').textContent=((st.credits||{})[ME]||0)+'/'+(st.cap||5)+' cr';
+    const s=isl.nearStation(myP.x,myP.y);off('bWork',!roam||(!s&&!myP.work));put('bWork',myP.work?'Stop':'Work');
+    off('bLook',!roam||myP.look>0);off('bTalk',!roam||!nearby().length||!!myP.work);
+    if(myP.work){const need=(st.campLen||240)/2,v=(priv.work||{})[myP.work]||0,lab=isl.stations.find(x=>x.id===myP.work)?.label||'';disp('workbar','block');const frz=priv.cscrew&&priv.cscrew.type==='freeze'&&priv.cscrew.until>S.now(),per=Number(st.workPerCredit)||0,cr=(st.credits||{})[ME]||0,full=cr>=(st.cap||5);
+      if(per>0){const tot=Object.values(priv.work||{}).reduce((a,b)=>a+b,0),part=tot%per;put('wtxt',frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:full?lab+'  You are at the credit limit':lab+'  next credit '+fmt(part)+' / '+fmt(per));wide('wfill',(full?100:part/per*100)+'%')}
+      else{put('wtxt',frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:lab+'  '+fmt(Math.min(v,need))+' / '+fmt(need)+(v>=need?'  Earned!':''));wide('wfill',Math.min(100,v/need*100)+'%')}}else disp('workbar','none');
+    put('phase',(PH[st.phase]||'')+(st.round?' · Day '+st.round:''));
+    const left=st.endsAt?(st.endsAt-S.now())/1000:null;put('clock',left!=null&&left>0?fmt(left):'');
+    put('cred',((st.credits||{})[ME]||0)+'/'+(st.cap||5)+' cr');
     if(sheetMode==='chat'&&chatWith){const nk=nearby().includes(chatWith)+':'+!!working(chatWith)+':'+!!myP.work+':'+(priv.cscrew&&priv.cscrew.type==='mute'&&priv.cscrew.until>S.now());if(nk!==frame.nk){frame.nk=nk;renderChat()}}
   }
   requestAnimationFrame(frame);

@@ -81,14 +81,14 @@ import{flame as pFlame,glow as pGlow,spr as pSpr,pic as pPic}from './sv-paint.js
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
-import {createIsland} from './sv-world.js';
+import {createIsland,createTracks} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
 const isl=createIsland({...SPR,...SPR2});
 let st={},players={},pos={},live={};
-S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{}}); S.on('live',v=>{live=v||{}});
+S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{};tracks.feed(pos)}); S.on('live',v=>{live=v||{}});
 const nameOf=u=>players[u]?.name||'?';
 /* music and stings. Add ?mute to the address to keep a second copy of this page silent. */
 const SND={};if(!new URLSearchParams(location.search).has('mute'))['intro','start','tribal','snuff'].forEach(n=>{const a=new Audio('snd-'+n+'.mp3');a.preload='auto';SND[n]=a});
@@ -105,12 +105,12 @@ let wat=null;const avOf=u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,
 const watching=ph=>{const c=st.challenge;return ph==='challenge'&&c&&c.startAt&&SH[c.id]&&SH[c.id].watch&&csNow.us};
 const drawWatch=dt=>{const c=st.challenge,cv2=$('gcv');if(!wat||wat.seed!==c.seed)wat={seed:c.seed,draw:SH[c.id].watch()};const w=Math.min(1920,innerWidth),h=Math.round(w*innerHeight/innerWidth);if(cv2.width!==w||cv2.height!==h){cv2.width=w;cv2.height=h}
   const gm=G.gameById(c.id),o=Object.assign(G.defaults(gm),c.opts||{}),lv={};Object.keys(live).forEach(u=>{if(live[u]&&live[u].seed===c.seed)lv[u]=live[u]});
-  wat.draw(cv2.getContext('2d'),w,h,{me:null,seed:c.seed,opts:o,limit:c.limit||G.limitOf(gm,o),cs:()=>csNow,lv:()=>lv,av:avOf,name:nameOf},(S.now()-c.startAt)/1000,dt)};
+  wat.draw(cv2.getContext('2d'),w,h,{me:null,seed:c.seed,opts:o,limit:c.limit||G.limitOf(gm,o),cs:()=>csNow,lv:()=>lv,av:avOf,name:nameOf,now:S.now},(S.now()-c.startAt)/1000,dt)};
 const pics={};const pic=k=>{if(pics[k])return pics[k];const c=document.createElement('canvas');c.width=c.height=72;const ch=isl.CH[k];if(ch){const d=()=>{const g=c.getContext('2d'),sc=Math.min(66/ch.w,66/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,36-ch.w*sc/2,70-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d)}return pics[k]=c};
 const picClone=k=>{const c=document.createElement('canvas');c.width=c.height=72;const src=pic(k);const d=()=>c.getContext('2d').drawImage(src,0,0);d();setTimeout(d,400);return c};
 const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
 const PH={lobby:'Join the island!',camp:'Camp',prechallenge:'Challenge',challenge:'Challenge',results:'Immunity',tribal:'Tribal Council',final:'Final Tribal Council',over:'Sole Screwvivor'};
-const people={};
+const tracks=createTracks(()=>S.now());
 let lastBb=null,bbT=0,zoneName='',alertT=0,lastAlert=null,lastRead=-1,readShowT=0,html={};
 const setHTML=(id,h)=>{if(html[id]!==h){html[id]=h;$(id).innerHTML=h}};
 const show=(id,on)=>{$(id).style.display=on?'block':'none'};
@@ -171,9 +171,9 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   const atTribal=ph==='tribal'||ph==='final';
   /* map or tribal backdrop */
   const wOn=watching(ph);$('gcv').style.display=wOn?'block':'none';if(!wOn)wat=null;
-  if(wOn)drawWatch(dt);else if(atTribal)drawTribal(dt,(ph==='final'?(tr.finalists||[]):tr.allAlive||alive()));
-  else{const list=[];Object.keys(pos).forEach(u=>{const q=pos[u],p=players[u];if(!p||p.status!=='alive')return;let s=people[u];if(!s)s=people[u]={x:q.x,y:q.y,walk:0};const dx=q.x-s.x,dy=q.y-s.y,d=Math.hypot(dx,dy);if(d>200){s.x=q.x;s.y=q.y}else{const k=Math.min(1,dt*8);s.x+=dx*k;s.y+=dy*k}s.walk+=(d>1.5||q.m)?dt*10:0;
-      list.push({ch:p.ch,x:s.x,y:s.y,face:q.f,moving:d>1.5||!!q.m,walk:s.walk,work:q.w||null,name:p.name})});
+  if(wOn){try{drawWatch(dt)}catch(e){console.error('stream view',e)}}else if(atTribal)drawTribal(dt,(ph==='final'?(tr.finalists||[]):tr.allAlive||alive()));
+  else{const list=[];Object.keys(pos).forEach(u=>{const q=pos[u],p=players[u];if(!p||p.status!=='alive')return;const s=tracks.step(u,dt);if(!s)return;
+      list.push({ch:p.ch,x:s.x,y:s.y,face:q.f,moving:s.moving,walk:s.walk,work:q.w||null,name:p.name})});
     let v=st.view||{mode:'zone',z:4};if(v.mode==='title')v={mode:'all'};
     isl.render(cv,v.mode==='all'?{mode:'all'}:{mode:'zone',z:v.z??4},list,{});zoneName=v.mode==='all'?'The island':isl.zones[v.z??4].name}
   /* credits (everyone can see these) */

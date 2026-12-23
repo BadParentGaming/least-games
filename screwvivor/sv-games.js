@@ -35,7 +35,7 @@ const drawFace=(g,key,nm,cx,cy,h,flip)=>{const ps=poseOf(key);if(!ps)return fals
 const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
   const ps=poseSet();
   /* running: the smooth 8-step walk sheet */
-  if(ps&&o.walk!=null&&!o.pose&&a.img&&a.img.complete&&a.img.naturalWidth&&Math.round(a.img.naturalWidth/a.w)===9){const P=ps.P,k=h/P.ref/.8,n=1+((Math.floor(o.walk*1.35)%8)+8)%8,mir=o.pf!=null?o.pf:!o.flip;
+  if(ps&&o.walk!=null&&!o.pose&&a.img&&a.img.complete&&a.img.naturalWidth&&Math.round(a.img.naturalWidth/a.w)>=9){const NF=Math.round(a.img.naturalWidth/a.w)-1;const P=ps.P,k=h/P.ref/.8,n=1+((Math.floor(o.walk*1.35*NF/8)%NF)+NF)%NF,mir=o.pf!=null?o.pf:!o.flip;
     if(o.shadow!==false){const nw=P.f.neutral[2]*h/P.ref;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(mir)g.scale(-1,1);if(o.rot)g.rotate(o.rot);g.drawImage(a.img,n*a.w,0,a.w,a.h,-a.w*k/2,-(a.h-2)*k,a.w*k,a.h*k);g.restore();return 'pose'}
   if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(P.f.run3?['run1','run2','run3','run2'][Math.floor(o.walk/1.1)%4]:(Math.floor(o.walk/1.5)%2?'run2':'run1')):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==(P.L?P.L.indexOf(nm)>=0:(!!PLEFT[nm]&&!P.R));
@@ -43,7 +43,7 @@ const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(pf)g.scale(-1,1);if(o.rot)g.rotate(o.rot);
     g.drawImage(img,f[0],f[1],f[2],f[3],-f[4]*s,-f[5]*s,f[2]*s,f[3]*s);g.restore();return 'pose'}
   if(!a.img||!a.img.complete||!a.img.naturalWidth)return false;
-  const w=h*a.w/a.h,fr=a.glide?0:(o.walk!=null?1+(Math.floor(o.walk/2)%Math.max(1,Math.round(a.img.naturalWidth/a.w)-1)):(o.frame||0));
+  const w=h*a.w/a.h,fr=a.glide?0:(o.walk!=null?1+(Math.floor(o.walk*1.35*(Math.round(a.img.naturalWidth/a.w)-1)/8)%Math.max(1,Math.round(a.img.naturalWidth/a.w)-1)):(o.frame||0));
   if(o.shadow!==false){g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,w*.34,Math.max(2,h*.04),0,0,7);g.fill()}
   g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(o.flip)g.scale(-1,1);if(o.rot)g.rotate(o.rot);
   g.drawImage(a.img,fr*a.w,0,a.w,a.h,-w/2,-h,w,h);g.restore();return true};
@@ -373,9 +373,11 @@ const DIG={
 };
 
 /* =========================================================== SHAD'S 5 OUNCES */
+/* to a tenth of a percent, rounded down so nobody is shown as fuller than they are */
+const ozPct=f=>(Math.floor(Math.min(1,f||0)*1000+.001)/10).toFixed(1);
 const OUNCE={
   id:'five-ounces',name:"Shad's 5 Ounces",
-  rules:"Your cup on the left is partly full. Hold Pour to fill the cup on the right, and let go to stop. No measuring marks: just your eyes. When it looks right, press Pour it in to tip it into your first cup. Get it as close to the top as you can. Spill over and you lose. Closest to full without going over wins.",
+  rules:"Your cup on the left is partly full. Hold Pour to fill the cup on the right, and let go to stop. No measuring marks: just your eyes. When it looks right, press Pour it in to tip it into your first cup. Get it as close to the top as you can. Spill over and you lose. Closest to full without going over wins, measured to a tenth of a percent.",
   settings:[
     {id:'time',label:'Time limit (seconds)',type:'number',def:60,min:20,max:300},
     {id:'shape',label:'Cup shapes',type:'select',def:'different',opts:['same','different']},
@@ -383,8 +385,8 @@ const OUNCE={
     {id:'adv',label:'Advantage: slower pour, easier to stop on time',type:'check',def:false}],
   noTime:true,
   score:s=>s.fail?-1-(s.over||0):s.done?1+(s.frac||0):0,
-  label:(p,s)=>s.fail?'Overflowed!':s.done?Math.round((s.frac||0)*100)+'% full':'Pouring…',
-  endText:y=>y.fail?'Overflow!':y.frac>=.985?'Perfect pour!':Math.round((y.frac||0)*100)+'% full',
+  label:(p,s)=>s.fail?'Overflowed!':s.done?ozPct(s.frac)+'% full':'Pouring…',
+  endText:y=>y.fail?'Overflow!':(y.frac>=.9985?'Perfect! ':'')+ozPct(y.frac)+'%',
   makeBot:(n,r)=>({n,T:9+r()*22,frac:r()<.28?1+r()*.12:.8+r()*.19}),
   bot:(b,t)=>t<b.T?{p:0}:b.frac>1?{fail:true,over:b.frac-1,at:b.T}:{done:true,frac:b.frac,at:b.T,p:b.frac},
   mount(api){
@@ -399,15 +401,18 @@ const OUNCE={
     const st={va:A.cap*startFrac,vb:0,phase:'fill',pouring:false,tr:0,drops:[],spill:0,res:null,warn:false};
     api.ctrl(`<button class="big" id="ozPour">Hold to pour</button><button id="ozIn">Pour it in</button>`);
     const pb=$('ozPour'),ib=$('ozIn');
-    const down=e=>{e.preventDefault();if(api.live()&&st.phase==='fill'){st.pouring=true;try{pb.setPointerCapture(e.pointerId)}catch(_){}}};
-    const up=()=>{st.pouring=false};
+    /* the pour is timed by the clock, not by screen frames, so letting go a hair sooner really counts */
+    const flow=()=>{if(st.pouring){const n=performance.now();st.vb=Math.min(B.cap,st.vb+rate*Math.min(.25,(n-st.pt)/1000));st.pt=n}};
+    const open=()=>{if(!st.pouring){st.pouring=true;st.pt=performance.now()}};
+    const down=e=>{e.preventDefault();if(api.live()&&st.phase==='fill'){open();try{pb.setPointerCapture(e.pointerId)}catch(_){}}};
+    const up=()=>{flow();st.pouring=false};
     pb.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture','pointerleave'].forEach(t=>pb.addEventListener(t,up));
     pb.addEventListener('contextmenu',e=>e.preventDefault());
-    api.on('pointerdown',e=>{if(api.live()&&st.phase==='fill')st.pouring=true});api.on('pointerup',up);api.on('pointercancel',up);
-    const pourIn=()=>{if(!api.live()||st.phase!=='fill'||st.vb<=0)return;st.pouring=false;st.phase='transfer';st.tr=0;st.vb0=st.vb;SFX.drop()};
+    api.on('pointerdown',e=>{if(api.live()&&st.phase==='fill')open()});api.on('pointerup',up);api.on('pointercancel',up);
+    const pourIn=()=>{if(!api.live()||st.phase!=='fill'||st.vb<=0)return;up();st.phase='transfer';st.tr=0;st.vb0=st.vb;SFX.drop()};
     ib.onclick=e=>{e.currentTarget.blur();pourIn()};
-    api.key(k=>{if(k===' ')st.pouring=api.live()&&st.phase==='fill';if(k==='Enter')pourIn()});
-    api.keyUp(k=>{if(k===' ')st.pouring=false});
+    api.key(k=>{if(k===' '&&api.live()&&st.phase==='fill')open();if(k==='Enter')pourIn()});
+    api.keyUp(k=>{if(k===' ')up()});
     api.report({p:0});
     const cupPath=(g,c,ox,oy)=>{g.beginPath();g.moveTo(ox-c.rt,oy-c.h);g.lineTo(ox-c.rb,oy);g.lineTo(ox+c.rb,oy);g.lineTo(ox+c.rt,oy-c.h)};
     const drawCup=(g,c,ox,oy,vol,glass)=>{
@@ -423,7 +428,7 @@ const OUNCE={
         const g=api.g;
         if(api.live()){
           if(st.phase==='fill'){
-            if(st.pouring){st.vb=Math.min(B.cap,st.vb+rate*dt);if(Math.random()<.6)st.drops.push({x:B.x+(Math.random()-.5)*6,y:130,vy:200})}
+            if(st.pouring){flow();if(Math.random()<.6)st.drops.push({x:B.x+(Math.random()-.5)*6,y:130,vy:200})}
             if(t>=api.limit-3.2&&!st.warn){st.warn=true;if(st.vb>0){pourIn();api.status('Time! Pouring it in')}}
           }else if(st.phase==='transfer'){
             st.tr+=dt/2.6;const k=Math.min(1,st.tr),u=clamp((k-.42)/.4,0,1),moved=st.vb0*u;if(st.va0==null)st.va0=st.va;st.vb=st.vb0-moved;st.va=st.va0+moved;
@@ -472,15 +477,27 @@ const OUNCE={
 };
 
 /* =========================================================== POLE BALANCE */
+/* a shark in profile, nose along +x. a = how far the jaws are open. mid() draws whatever is in its mouth. */
+const shark=(g,a,mid)=>{const O='#16242f';g.lineJoin=g.lineCap='round';g.lineWidth=2.6;g.strokeStyle=O;const sk=lin(g,0,-42,0,36,'#8fb0c4','#5b7f97','#3f5e74'),P=(c,f)=>{g.beginPath();f();g.closePath();g.fillStyle=c;g.fill();g.stroke()};
+  P(sk,()=>{g.moveTo(-84,-6);g.quadraticCurveTo(-112,-20,-130,-48);g.quadraticCurveTo(-116,-6,-122,28);g.quadraticCurveTo(-102,14,-84,8)});
+  P(sk,()=>{g.moveTo(-22,-34);g.quadraticCurveTo(-24,-62,-46,-76);g.quadraticCurveTo(-52,-44,-58,-28)});
+  P(sk,()=>{g.moveTo(-96,0);g.quadraticCurveTo(-48,-40,18,-40);g.lineTo(40,-34);g.lineTo(40,30);g.lineTo(14,36);g.quadraticCurveTo(-48,34,-96,4)});
+  g.fillStyle='#eef5f8';g.beginPath();g.moveTo(-86,5);g.quadraticCurveTo(-40,12,38,10);g.lineTo(38,29);g.lineTo(14,34.5);g.quadraticCurveTo(-46,33,-86,5);g.fill();
+  const e=[94*Math.cos(a),94*Math.sin(a)];P('#8e1f2c',()=>{g.moveTo(24,2);g.lineTo(e[0],-e[1]);g.quadraticCurveTo(40+30*Math.cos(a),0,e[0]*.92,e[1]*.92)});mid&&mid();
+  const teeth=(d,n,x0,x1)=>{g.fillStyle='#fff';g.lineWidth=1.2;for(let i=0;i<n;i++){const x=x0+(x1-x0)*i/n,w=(x1-x0)/n;g.beginPath();g.moveTo(x,0);g.lineTo(x+w/2,d*11);g.lineTo(x+w,0);g.closePath();g.fill();g.stroke()}g.lineWidth=2.6};
+  g.save();g.translate(24,4);g.rotate(a*.8);teeth(-1,7,14,64);P(sk,()=>{g.moveTo(0,0);g.lineTo(66,0);g.quadraticCurveTo(62,22,-8,32)});g.fillStyle='#eef5f8';g.beginPath();g.moveTo(2,3);g.lineTo(62,2);g.quadraticCurveTo(56,19,-6,29);g.fill();g.restore();
+  g.save();g.translate(24,2);g.rotate(-a);teeth(1,8,12,72);P(sk,()=>{g.moveTo(0,0);g.lineTo(76,0);g.quadraticCurveTo(84,-10,70,-20);g.quadraticCurveTo(40,-42,-10,-42)});g.fillStyle='#fff';g.beginPath();g.arc(34,-20,6.4,0,7);g.fill();g.stroke();g.fillStyle='#111';g.beginPath();g.arc(36,-19,3,0,7);g.fill();g.lineWidth=3.4;g.beginPath();g.moveTo(25,-30);g.lineTo(43,-24);g.stroke();g.fillStyle='rgba(20,36,48,.6)';g.beginPath();g.ellipse(68,-13,2.4,1.6,0,0,7);g.fill();g.restore();
+  g.lineWidth=2.2;for(let i=0;i<3;i++){g.beginPath();g.moveTo(4-i*9,-18);g.quadraticCurveTo(-3-i*9,-4,3-i*9,8);g.stroke()}g.lineWidth=2.6;P(sk,()=>{g.moveTo(-6,20);g.quadraticCurveTo(-22,46,-48,54);g.quadraticCurveTo(-38,34,-34,22)})};
+const sharkFin=(g,x,y,k,dir)=>{g.save();g.translate(x,y);g.scale(k*dir,k);g.fillStyle=lin(g,0,-34,0,2,'#7d9db2','#3f5e74');g.strokeStyle='#16242f';g.lineWidth=2.4;g.lineJoin='round';g.beginPath();g.moveTo(16,2);g.quadraticCurveTo(8,-20,-14,-34);g.quadraticCurveTo(-10,-14,-16,2);g.closePath();g.fill();g.stroke();g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=2.4;g.lineCap='round';g.beginPath();g.moveTo(24,3);g.quadraticCurveTo(0,8,-28,4);g.moveTo(-34,6);g.lineTo(-52,8);g.moveTo(-30,0);g.lineTo(-44,-1);g.stroke();g.restore()};
 const POLE={
   id:'pole-balance',name:'Pole Balance',
-  rules:'You are standing on a pole above the water. Hold Left or Right (or the arrow keys, or press and hold either side of the screen) to lean against the tilt. The wind picks up the longer you last. Small, steady corrections work best. Lean too far and you fall. Last one standing wins.',
+  rules:'You are standing on a pole above the water. Hold Left or Right (or the arrow keys, or press and hold either side of the screen) to lean against the tilt. The wind picks up the longer you last. Small, steady corrections work best. Lean too far and you fall in, and there is a shark waiting. Last one standing wins.',
   settings:[
     {id:'time',label:'Time limit (seconds)',type:'number',def:150,min:30,max:900},
     {id:'diff',label:'Wind',type:'select',def:'normal',opts:['calm','normal','stormy']},
     {id:'adv',label:'Advantage: wider safe zone for the first 30 seconds',type:'check',def:false}],
   survival:true,
-  label:(p,s)=>s.fail?'Fell at '+fmt(s.at||0):s.done?'Survived':'Balancing',
+  label:(p,s)=>s.fail?'Eaten at '+fmt(s.at||0):s.done?'Survived':'Balancing',endText:y=>y.fail?'You fell in!':'Survived!',
   mount(api){
     const o=api.opts,D=({calm:.7,normal:1,stormy:1.35})[o.diff]||1,r=mkRng(api.seed);
     const st={th:(r()-.5)*.05,w:0,inL:false,inR:false,kL:false,kR:false,fell:false,fallT:0,ph:[r()*9,r()*9,r()*9]};
@@ -540,10 +557,16 @@ const POLE={
             g.restore()}
            [[sx,0],[sx+dir*Lx,dur]].forEach(([ex,off])=>{const a2=age-off;if(a2<0||a2>.9)return;g.fillStyle=`rgba(255,255,255,${.85*(1-a2/.9)})`;const big=kind==='whale'?1.8:1;for(let q=0;q<10;q++){const an=-Math.PI/2+(q-4.5)*.3;g.beginPath();g.arc(ex+Math.cos(an)*a2*60*big,yw+Math.sin(an)*a2*85*big+a2*a2*150,(2.5+(q%3))*big,0,7);g.fill()}g.strokeStyle=`rgba(255,255,255,${.6*(1-a2/.9)})`;g.lineWidth=2;g.beginPath();g.ellipse(ex,yw+2,12*big+a2*50*big,3+a2*10,0,0,7);g.stroke()})}}
         }
+        /* the shark circles the pole, faster and closer the more you wobble */
+        const F=st.fallT,sd=Math.sign(st.th)||1;if(!st.fell)st.fa=(st.fa||r()*6)+dt*(.55+Math.abs(st.th)*2.6);const fx=180+Math.cos(st.fa)*(128-Math.min(.6,Math.abs(st.th))*70),fz=Math.sin(st.fa),finOn=!st.fell||F<.25||F>2.3,fin=()=>{if(st.fell&&F>2.3){const u=(F-2.3)*46;sharkFin(g,((180+sd*u+60)%(W+120)+W+120)%(W+120)-60,486+Math.sin(F*2)*2,1.05,sd)}else sharkFin(g,fx,474+fz*18,.86+fz*.2,-Math.sign(fz)||1)};
+        if(finOn&&!st.fell&&fz<0)fin();
         spr(g,'perch',180,325);
         /* castaway */
-        const drop=st.fell?Math.min(260,st.fallT*st.fallT*300):0;
-        g.save();g.translate(180,322+drop);g.rotate(st.th);
+        const drop=st.fell?Math.min(260,st.fallT*st.fallT*300):0,BITE=.62,eaten=st.fell&&F>=BITE;
+        if(eaten&&!st.bit){st.bit=1;tone(120,.16,'square',.07,.4);tone(70,.3,'triangle',.12,.5,.05)}
+        const up=clamp((F-.18)/(BITE-.18),0,1),dn=clamp((F-.98)/.7,0,1),ny=690-300*(1-(1-up)*(1-up))-(F>BITE?Math.sin(clamp((F-BITE)/.36,0,1)*3.14)*22:0)+dn*dn*330;
+        const guy=()=>{if(eaten)return;const by=322+drop,cy2=ny-82,inn=st.fell?clamp((by-cy2)/50,0,1):0;/* once the jaws reach them they ride up inside the mouth */
+        g.save();g.translate(180+(st.fell?sd*(Math.min(64,F*110)+inn*8):0),st.fell?Math.min(by,cy2):by);g.rotate(st.th);g.scale(1-inn*.28,1-inn*.28);
         const arm=-.15+(st.w||0)*.25;
         if(poseSet()){drawAv(g,0,2,104,{shadow:false,pose:st.fell?'stunned':'balance'})}
         else if(drawAv(g,0,2,140,{shadow:false})){g.strokeStyle='#6b4423';g.lineWidth=5;g.lineCap='round';g.beginPath();g.moveTo(-70,-76+arm*40);g.lineTo(70,-76-arm*40);g.stroke();
@@ -555,11 +578,18 @@ const POLE={
         g.strokeStyle='#e8b088';g.lineWidth=6;g.beginPath();g.moveTo(-12,-90);g.lineTo(-52,-88+arm*30);g.moveTo(12,-90);g.lineTo(52,-88-arm*30);g.stroke();
         g.fillStyle='#e8b088';g.beginPath();g.arc(0,-114,15,0,7);g.fill();g.fillStyle='#3b2410';g.beginPath();g.arc(0,-120,15,Math.PI,0);g.fill();g.fillStyle='#ff6b5b';g.fillRect(-16,-122,32,5);
         g.fillStyle='#2a1406';g.fillRect(-6,-115,3,3);g.fillRect(4,-115,3,3);}
-        g.restore();
+        g.restore()};
+        if(st.fell&&F>.18&&F<1.75){/* up out of the water with its mouth open, snap, and back down */
+          const open=F<BITE?.2+.55*Math.min(1,up*1.6):Math.max(0,.75-(F-BITE)*13)+(F<1.3?Math.abs(Math.sin((F-BITE)*15))*.09:0);
+          const M0=g.getTransform();g.save();g.translate(180+sd*112,ny);g.rotate(-Math.PI/2+sd*(.06+dn*.5));g.scale(1.12,1.12*sd);shark(g,open,()=>{g.save();g.setTransform(M0);guy();g.restore()});g.restore();
+        }else guy();
+        if(finOn&&(st.fell||fz>=0))fin();
         {const fy=470,fg=g.createLinearGradient(0,fy,0,H);fg.addColorStop(0,'rgba(40,150,196,.62)');fg.addColorStop(1,'rgba(8,60,110,.78)');g.fillStyle=fg;g.fillRect(0,fy,W,H-fy);
          g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=2;g.beginPath();for(let x=-6;x<=W+6;x+=8){const yy=fy+Math.sin((x-st.off*1.4)/30*6.283)*2.2+Math.sin((x*1.7-st.off*1.8)/30*6.283)*1;x===-6?g.moveTo(x,yy):g.lineTo(x,yy)}g.stroke();
          for(let i=0;i<3;i++){const q=((tm*.5+i/3)%1);g.strokeStyle=`rgba(255,255,255,${.5*(1-q)})`;g.lineWidth=2;g.beginPath();g.ellipse(180,fy+3,16+q*34,4+q*8,0,0,7);g.stroke()}}
-        if(st.fell&&drop>=140){g.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<12;i++){g.beginPath();g.arc(180+(i-6)*8,470-Math.abs(Math.sin(i+st.fallT*6))*22,4,0,7);g.fill()}}
+        if(st.fell){const X=180+sd*112;[[.3,1],[1.5,1.25]].forEach(([at,k])=>{const a=F-at;if(a<0||a>1)return;for(let i=0;i<22;i++){const an=-1.57+(i-10.5)*.115,v=(150+(i*37%90))*k,x=X+Math.cos(an)*v*a*.9,y=472+Math.sin(an)*v*a*1.5+a*a*330;if(y>486)continue;g.fillStyle=`rgba(255,255,255,${.95*(1-a)})`;g.beginPath();g.arc(x,y,(3+i%4*1.3)*k,0,7);g.fill()}g.strokeStyle=`rgba(255,255,255,${.8*(1-a)})`;g.lineWidth=3;g.beginPath();g.ellipse(X,476,30+a*70*k,6+a*13,0,0,7);g.stroke()});
+          if(F>BITE&&F<1.9){const q=Math.min(1,(F-BITE)*7),z=(1.3-.3*q)*40;g.save();g.translate(X>180?98:262,392);g.rotate(-.1*sd);g.globalAlpha=Math.min(1,(1.9-F)*4);txt(g,'CHOMP!',0,0,z,'#ffe14a','center',10);g.restore()}
+          if(F>2.1)for(let i=0;i<5;i++){const b=(F*.7+i*.21)%1;g.strokeStyle=`rgba(255,255,255,${.8*(1-b)})`;g.lineWidth=1.6;g.beginPath();g.arc(X+Math.sin(i*2.4+F*2)*14,520-b*46,2.5+i%3*1.6,0,7);g.stroke()}}
         /* meter */
         const L=lim(Math.max(0,t)),cx=W/2,cy=110,R=76;
         panel(g,cx-100,42,200,86,14);
@@ -779,9 +809,17 @@ const SNACK={
   }
 };
 /* =========================================================== TIKI DRUMS */
+/* the notes for one song, and the most points it is worth */
+const drumSong=(o,L,r)=>{const elim=o.mode==='elimination',SP=({slow:.8,normal:1,fast:1.2})[o.speed]||1;
+    const notes=[];let t0=1.2,last=-1,rep=0;
+    while(t0<L-.6){const u=t0/L,gap=Math.max(.24,(.6-.3*u)/SP)*(elim?Math.max(.6,1-t0/240):1);let lane=Math.floor(r()*4);if(lane===last){rep++;if(rep>1){lane=(lane+1+Math.floor(r()*3))%4;rep=0}}else rep=0;last=lane;
+      notes.push({t:t0,lane,hit:null});if(r()<.12+.1*u){let l2=(lane+1+Math.floor(r()*3))%4;notes.push({t:t0,lane:l2,hit:null})}
+      t0+=gap*(r()<.2?.5:1)}
+    let mx=0,cb=0;notes.forEach(()=>{cb++;mx+=Math.round(100*Math.min(3,1+Math.floor(cb/10)*.5))});return{notes,mx};
+};
 const DRUMS={
   id:'tiki-drums',name:'Tiki Drums',
-  rules:'Notes fall down four lanes. Hit the matching drum (or the D, F, J and K keys) as each note crosses the line. Perfect timing scores most, and a streak of hits builds a combo bonus. Hit a drum when no note is there and you lose points and your combo (in Elimination it counts as a miss). In Score mode the most points wins. In Elimination mode you are out after too many misses, and the notes keep speeding up.',
+  rules:'Notes fall down four lanes. Hit the matching drum (or the D, F, J and K keys) as each note crosses the line. A perfect hit is 100 points and a good one is 50. Every 10 hits in a row raises your bonus, up to 3 times the points, and a miss resets it. Hit a drum when no note is there and you lose 30 points and your bonus (in Elimination it counts as a miss). In Score mode the most points wins. In Elimination mode you are out after too many misses, and the notes keep speeding up.',
   settings:[
     {id:'time',label:'Round length (seconds)',type:'number',def:60,min:20,max:300},
     {id:'mode',label:'Mode',type:'select',def:'score',opts:['score','elimination']},
@@ -790,18 +828,13 @@ const DRUMS={
     {id:'adv',label:'Advantage: first 3 misses forgiven',type:'check',def:false}],
   get survival(){return (CUR.opts||{}).mode==='elimination'},
   noTime:true,
-  get score(){return this.survival?undefined:(s=>s.p||0)},
-  label:(p,s)=>s.fail?'Out at '+fmt(s.at||0):DRUMS.survival?(s.done?'Survived':'Still drumming'):(s.pts!=null?s.pts:Math.round(p*(DRUMS.max||1000)))+' pts',
-  get makeBot(){return this.survival?undefined:((n,r)=>({n,f:.45+r()*.45}))},
-  get bot(){return this.survival?undefined:((b,t,L)=>({p:b.f*Math.min(1,t/L)}))},
+  get score(){return this.survival?undefined:(s=>s.pts||0)},
+  label:(p,s)=>s.fail?'Out at '+fmt(s.at||0):DRUMS.survival?(s.done?'Survived':'Still drumming'):(s.pts||0).toLocaleString('en-US')+' pts',
+  /* bots score real points too, out of the same song a player gets, so the board and the ranking always agree */
+  get makeBot(){return this.survival?undefined:((n,r,o,L)=>({n,f:.2+r()*.5,mx:drumSong(o,L,mkRng(Math.floor(r()*1e9))).mx}))},
+  get bot(){return this.survival?undefined:((b,t,L)=>{const p=b.f*Math.pow(Math.min(1,t/L),1.25);return{p,pts:Math.round(p*b.mx/10)*10}})},
   mount(api){
-    const o=api.opts,r=mkRng(api.seed),L=api.limit,elim=o.mode==='elimination';
-    const Tt=({slow:1.9,normal:1.5,fast:1.15})[o.speed]||1.5,SP=({slow:.8,normal:1,fast:1.2})[o.speed]||1;
-    const notes=[];let t0=1.2,last=-1,rep=0;
-    while(t0<L-.6){const u=t0/L,gap=Math.max(.24,(.6-.3*u)/SP)*(elim?Math.max(.6,1-t0/240):1);let lane=Math.floor(r()*4);if(lane===last){rep++;if(rep>1){lane=(lane+1+Math.floor(r()*3))%4;rep=0}}else rep=0;last=lane;
-      notes.push({t:t0,lane,hit:null});if(r()<.12+.1*u){let l2=(lane+1+Math.floor(r()*3))%4;notes.push({t:t0,lane:l2,hit:null})}
-      t0+=gap*(r()<.2?.5:1)}
-    let mx=0,cb=0;notes.forEach(()=>{cb++;mx+=Math.round(100*Math.min(3,1+Math.floor(cb/10)*.5))});DRUMS.max=mx;
+    const o=api.opts,L=api.limit,elim=o.mode==='elimination',Tt=({slow:1.9,normal:1.5,fast:1.15})[o.speed]||1.5,{notes,mx}=drumSong(o,L,mkRng(api.seed));
     const COL=['#ff6b5b','#ffd34a','#7fe08a','#4fb3ff'],KEYS={d:0,f:1,j:2,k:3,D:0,F:1,J:2,K:3},LX=i=>45+i*90,HY=470;
     const st={pts:0,combo:0,miss:0,free:o.adv?3:0,pops:[],flash:[0,0,0,0]};
     api.ctrl(`<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%">${COL.map((c,i)=>`<button id="dr${i}" style="min-height:64px;background:${c};border-color:${c};color:#2a1406;font-size:22px" aria-label="Drum ${i+1}">${'DFJK'[i]}</button>`).join('')}</div>`);
@@ -826,7 +859,7 @@ const DRUMS={
           const q=clamp((y-40)/(HY-40),0,1);if(!spr(g,'note'+n.lane,LX(n.lane),y,.8+.2*q,n.hit==='m'?{a:.35}:null)){g.fillStyle=COL[n.lane];g.beginPath();g.ellipse(LX(n.lane),y,28,11,0,0,7);g.fill()}}
         st.pops.forEach(p=>{p.l-=dt;p.y-=50*dt;g.globalAlpha=Math.max(0,p.l*1.6);txt(g,p.txt,p.x,p.y,21,p.c)});st.pops=st.pops.filter(p=>p.l>0);g.globalAlpha=1;
         panel(g,8,8,W-16,40,10);g.fillStyle='#f6ead0';g.font='700 16px "Fredoka",sans-serif';g.textAlign='left';g.textBaseline='middle';
-        g.fillText(elim?`Misses ${st.miss}/${o.lives||5}`+(st.free?` · ${st.free} free`:''):st.pts+' pts',20,28);g.textAlign='right';g.fillText(st.combo>=10?'Combo '+st.combo+' ×'+Math.min(3,1+Math.floor(st.combo/10)*.5):'Combo '+st.combo,W-20,28);
+        g.fillText(elim?`Misses ${st.miss}/${o.lives||5}`+(st.free?` · ${st.free} free`:''):st.pts.toLocaleString('en-US')+' pts',20,28);g.textAlign='right';g.fillText(st.combo>=10?'Combo '+st.combo+' ×'+Math.min(3,1+Math.floor(st.combo/10)*.5):'Combo '+st.combo,W-20,28);
       }
     };
   }
@@ -1800,7 +1833,7 @@ export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,see
   const loop=now=>{if(stopped)return;const dt=Math.min(.05,(now-last)/1000);last=now;const t=tNow();
     api.g=ctxFor();
     if(!ended&&t>=limit)api.finish();
-    engine.frame(t,dt);
+    try{engine.frame(t,dt)}catch(e){console.error('game',gameId,e)}
     if(t<0){const c=Math.ceil(-t);if(c!==lastCount&&c<=5){lastCount=c;if(msgEl)msgEl.innerHTML=c;SFX.tick()}}
     else if(lastCount!==0&&!ended){lastCount=0;if(msgEl)msgEl.innerHTML=''}
     if(fog){const f=t>=0&&t<10;const want=f?'blur('+(t<7?5:5*(10-t)/3).toFixed(1)+'px) brightness(.55)':'';if(canvas.style.filter!==want)canvas.style.filter=want}

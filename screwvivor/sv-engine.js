@@ -139,8 +139,8 @@ export function createEngine(ui) {
   function pickGame() {
     if (eng.nextGame && G.gameById(eng.nextGame.id)) { const g = eng.nextGame; eng.nextGame = null; return g; }
     const allow = String(eng.settings.games || '').split(',').map((x) => x.trim()).filter(Boolean);
-    const pool = soloGames().filter((g) => !allow.length || allow.includes(g.id));
-    const gm = pool[Math.floor(Math.random() * pool.length)] || soloGames()[0];
+    const np = alive().length, fits = soloGames().filter((g) => !g.max || np <= g.max), pool = fits.filter((g) => !allow.length || allow.includes(g.id));
+    const gm = pool[Math.floor(Math.random() * pool.length)] || fits[0];
     return { id: gm.id, opts: G.defaults(gm) };
   }
   function startPreChallenge() {
@@ -159,7 +159,10 @@ export function createEngine(ui) {
   /* the shared-board referee; its working state is saved so a host refresh can pick the game back up */
   const SX_KEEP = ['cs', 'picks', 'speed', 'qStart', 'used', 'shield', 'at'];
   function makeSx(c, us) {
-    sx = { id: c.id, o: Object.assign({}, c.opts), seed: c.seed, us, adv: c.adv || {}, startAt: c.startAt, limit: c.limit, now, name, t: () => (now() - c.startAt) / 1000, cs: null };
+    sx = { id: c.id, o: Object.assign({}, c.opts), seed: c.seed, us, adv: c.adv || {}, startAt: c.startAt, limit: c.limit, now, name, t: () => (now() - c.startAt) / 1000, cs: null, pv: {} };
+    /* things only one player may see (cards, answers): they go to that player's private spot, never to the shared board */
+    us.forEach((u) => { const q = (eng.priv[u] || {}).cg; if (q && q.seed === c.seed) sx.pv[u] = S.dec(q.v) || {}; });
+    sx.priv = (u, v) => { sx.pv[u] = v; privSet(u, 'cg', { seed: c.seed, v: S.enc(v) }); };
     sx.pub = () => { clearTimeout(sxPubT); sxPubT = setTimeout(() => { if (!sx) return; const rk = SH[sx.id].host.rank(sx); sx.cs.rank = rk.map((r) => ({ u: r.u, lab: r.lab, p: r.p, done: !!r.done, fail: !!r.fail })); sx.cs.adv = sx.adv;
       S.set('cs', S.enc(sx.cs)); const keep = { us: sx.us }; SX_KEEP.forEach((k) => { if (sx[k] !== undefined) keep[k] = sx[k]; }); eng.sxSave = S.enc(JSON.parse(JSON.stringify(keep))); save(); }, SH[sx.id].pubMs || 70); };
     return sx;
@@ -502,10 +505,10 @@ export function createEngine(ui) {
     S.on('players', (v) => { players = v || {}; ui.refresh(); });
     S.on('pos', (v) => { pos = v || {}; });
     S.on('live', (v) => { live = v || {}; const n = Date.now(); if (n - sxRankT > 500) { sxRankT = n; ui.refresh(); } });
-    setInterval(() => { if (sx && eng.phase === 'challenge') { const sh = SH[sx.id], n = now(); if (n - (sx.lastTk || 0) < (sh.tickMs || 150) - 8) return; sx.lastTk = n; sh.host.tick(sx); if (sx.cs.done && !eng.allEndAt) eng.allEndAt = now() + 2500; } }, 40);
+    S.every(40, () => { if (sx && eng.phase === 'challenge') { const sh = SH[sx.id], n = now(); if (n - (sx.lastTk || 0) < (sh.tickMs || 150) - 8) return; sx.lastTk = n; sh.host.tick(sx); if (sx.cs.done && !eng.allEndAt) eng.allEndAt = now() + 2500; } });
     S.on('dm', (v) => { dm = v || {}; Object.keys(dm).forEach((p) => onDM(p, dm[p])); ui.refreshDM && ui.refreshDM(); });
     S.on('inputs', (v) => { Object.keys(v || {}).forEach((u) => Object.keys(v[u] || {}).forEach((k) => onInput(u, k, v[u][k]))); });
-    setInterval(tick, 1000);
+    S.every(1000, tick);
     publish();
   }
 
