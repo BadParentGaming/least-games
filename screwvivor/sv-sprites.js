@@ -19,10 +19,6 @@ export const SPR={"overalls": {"name": "Ferb", "w": 83, "h": 150, "sheet": "img/
 "hotdog": {"name": "Hot Dog Ferb", "w": 83, "h": 160, "sheet": "img/walk_hotdog.webp?v=2", "n": 17, "mh": 31.91},
 "carrot": {"name": "Baby Carrot", "w": 85, "h": 160, "sheet": "img/walk_carrot.webp?v=2", "n": 17, "mh": 31.91},
 "cupid": {"name": "Elton Ferb", "w": 126, "h": 158, "sheet": "img/walk_cupid.webp?v=2", "n": 17, "mh": 31.94},
-"blueshirt": {"name": "Plain Man 1", "w": 74, "h": 150, "sheet": "img/walk_blueshirt.webp?v=2", "n": 17, "mh": 32.05},
-"yellowshirt": {"name": "Plain Woman 1", "w": 86, "h": 152, "sheet": "img/walk_yellowshirt.webp?v=2", "n": 17, "mh": 32.02},
-"redhoodie": {"name": "Plain Man 2", "w": 77, "h": 154, "sheet": "img/walk_redhoodie.webp?v=2", "n": 17, "mh": 32.0},
-"purpleshirt": {"name": "Plain Woman 2", "w": 83, "h": 154, "sheet": "img/walk_purpleshirt.webp?v=2", "n": 17, "mh": 31.99},
 "puppetgirl": {"name": "MrsPuppet", "w": 109, "h": 161, "sheet": "img/walk_puppetgirl.webp?v=2", "n": 17, "mh": 31.9},
 "chairguy": {"name": "Matt", "w": 176, "h": 178, "sheet": "img/walk_chairguy.webp?v=2", "n": 1, "mh": 25.28, "glide": 1},
 "valkyrie": {"name": "Valkyrie", "w": 85, "h": 150, "sheet": "img/walk_valkyrie.webp?v=2", "n": 17, "mh": 32.05},
@@ -31,4 +27,4 @@ export const SPR={"overalls": {"name": "Ferb", "w": 83, "h": 150, "sheet": "img/
 "goth": {"name": "Twisted Art Lady", "w": 88, "h": 157, "sheet": "img/walk_goth.webp?v=2", "n": 17, "mh": 31.96},
 "survivorhost": {"name": "Peff Jobst", "w": 92, "h": 187, "sheet": "img/walk_survivorhost.webp?v=2", "n": 1, "mh": 30.32}};
 // older avatar ids that saved players may still have
-export const ALIAS={"tuxedoman": "tuxedo", "mushroomguy": "mushroom", "vampwoman": "vamp", "goblingirl": "goblin", "beachguy": "beach", "flannelwoman": "flannel", "cheesetracksuit": "cheese", "frankenstein": "frank", "peacockgirl": "peacock", "tacticalsoldier": "soldier", "hotdogguy": "hotdog", "babycarrot": "carrot", "cupidheartguy": "cupid", "plainman1": "blueshirt", "plainwoman1": "yellowshirt", "plainman2": "redhoodie", "plainwoman2": "purpleshirt", "orangepuppet": "puppetgirl", "sleepingguy": "chairguy", "gothwoman": "goth", "capguy": "prcapguy"};
+export const ALIAS={"tuxedoman": "tuxedo", "mushroomguy": "mushroom", "vampwoman": "vamp", "goblingirl": "goblin", "beachguy": "beach", "flannelwoman": "flannel", "cheesetracksuit": "cheese", "frankenstein": "frank", "peacockgirl": "peacock", "tacticalsoldier": "soldier", "hotdogguy": "hotdog", "babycarrot": "carrot", "cupidheartguy": "cupid", "orangepuppet": "puppetgirl", "sleepingguy": "chairguy", "gothwoman": "goth", "capguy": "prcapguy"};

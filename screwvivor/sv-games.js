@@ -2,6 +2,7 @@
 // Each game reports its own progress; the host ranks everyone.
 const BOTS=['Chickie','Duke','Puppet'];
 import {scene,tileScene,spr,panel,bar,txt,ball,block,rope,flame,puffs,glow,frame as pframe,preload,has as artOK,cached,mprop} from './sv-paint.js';
+import {SPR} from './sv-sprites.js';
 import {beachBG,basket,snack as snackArt,cookie as cookieArt,cookieTable,COOKIE_KINDS} from './sv-art.js';
 const CUR={opts:{}};
 const W=360,H=560;
@@ -31,6 +32,8 @@ const sky=(g,top,bot)=>{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop
 let POSES=null;const PIM={},PLEFT={recoil:1,axdown:1,hamswing:1,knocked:1};import('./sv-poses.js').then(m=>{POSES=Object.assign({},m.POSES,POSES)}).catch(()=>{});import('./sv-cast.js').then(m=>{Object.values(m.POSES2).forEach(x=>{x.R=1});POSES=Object.assign({},POSES,m.POSES2)}).catch(()=>{});
 const poseSet=()=>{const a=CUR.av,P=a&&a.k&&POSES&&POSES[a.k];if(!P)return null;let i=PIM[a.k];if(!i){i=PIM[a.k]=new Image();i.src=P.src}return i.complete&&i.naturalWidth?{P,img:i}:null};
 const poseOf=k=>{const P=POSES&&POSES[k];if(!P)return null;let i=PIM[k];if(!i){i=PIM[k]=new Image();i.src=P.src}return i.complete&&i.naturalWidth?{P,img:i}:null};
+/* a few avatars were painted facing left in these two poses: turn them round so everyone faces the same way */
+const LEFTY={axup:['jeans','king','monster','mushroom','overalls','racer','tuxedo','vamp'],crouch:['overalls','monster']};
 const drawFace=(g,key,nm,cx,cy,h,flip)=>{const ps=poseOf(key);if(!ps)return false;const f=ps.P.f[nm];if(!f)return false;const sc=h/f[3];g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(cx,cy);if(flip)g.scale(-1,1);g.drawImage(ps.img,f[0],f[1],f[2],f[3],-f[2]*sc/2,-h/2,f[2]*sc,h);g.restore();return true};
 const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
   const ps=poseSet();
@@ -38,7 +41,7 @@ const drawAv=(g,x,y,h,o={})=>{const a=CUR.av;if(!a)return false;
   if(ps&&o.walk!=null&&!o.pose&&a.img&&a.img.complete&&a.img.naturalWidth&&Math.round(a.img.naturalWidth/a.w)>=9){const NF=Math.round(a.img.naturalWidth/a.w)-1;const P=ps.P,k=h/P.ref/.8,n=1+((Math.floor(o.walk*1.35*NF/8)%NF)+NF)%NF,mir=o.pf!=null?o.pf:!o.flip;
     if(o.shadow!==false){const nw=P.f.neutral[2]*h/P.ref;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(mir)g.scale(-1,1);if(o.rot)g.rotate(o.rot);g.drawImage(a.img,n*a.w,0,a.w,a.h,-a.w*k/2,-(a.h-2)*k,a.w*k,a.h*k);g.restore();return 'pose'}
-  if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(P.f.run3?['run1','run2','run3','run2'][Math.floor(o.walk/1.1)%4]:(Math.floor(o.walk/1.5)%2?'run2':'run1')):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==(P.L?P.L.indexOf(nm)>=0:(!!PLEFT[nm]&&!P.R));
+  if(ps){const {P,img}=ps,nm=o.pose||(o.walk!=null?(P.f.run3?['run1','run2','run3','run2'][Math.floor(o.walk/1.1)%4]:(Math.floor(o.walk/1.5)%2?'run2':'run1')):o.frame===2?'jump':'neutral'),f=P.f[nm]||P.f.neutral,s=h/P.ref,pf=(o.pf!=null?o.pf:!o.flip)!==(LEFTY[nm]?LEFTY[nm].indexOf(a.k)>=0:P.L?P.L.indexOf(nm)>=0:(!!PLEFT[nm]&&!P.R));
     if(o.shadow!==false){const nw=P.f.neutral[2]*s;g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(x,y,nw*.42,Math.max(2,h*.04),0,0,7);g.fill()}
     g.save();g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.translate(x,y);if(pf)g.scale(-1,1);if(o.rot)g.rotate(o.rot);
     g.drawImage(img,f[0],f[1],f[2],f[3],-f[4]*s,-f[5]*s,f[2]*s,f[3]*s);g.restore();return 'pose'}
@@ -1228,8 +1231,8 @@ const CHOP={
         st.chips.forEach(c=>{c.vy+=500*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.l-=dt;g.save();g.globalAlpha=Math.max(0,Math.min(1,c.l*2));g.translate(c.x,c.y);g.rotate(c.x*.2);g.fillStyle='#f3d79c';g.fillRect(-3.4,-2,6.8,4);g.strokeStyle='#5a3414';g.lineWidth=1;g.strokeRect(-3.4,-2,6.8,4);g.restore()});st.chips=st.chips.filter(c=>c.l>0);
         /* castaway with an axe */
         const px=112,py=458;
-        const cpn=st.fall>0?'cheer':st.swing>.45?'axswing':st.rate.length?'axup':'axdown',AXL=[];
-        const cp=drawAv(g,px-4,py+17,86,{flip:true,pf:cpn==='axup'&&!!(CUR.av&&AXL.indexOf(CUR.av.k)>=0),pose:cpn});
+        const cpn=st.fall>0?'cheer':st.swing>.45?'axswing':st.rate.length?'axup':'axdown';
+        const cp=drawAv(g,px-4,py+17,86,{flip:true,pose:cpn});
         if(!cp){g.fillStyle='#2f6ea8';g.fillRect(px-8,py-10,16,26);g.fillStyle='#ff8a2a';rrect(g,px-11,py-36,22,28,6);g.fill();
         g.fillStyle='#e8b088';g.beginPath();g.arc(px,py-48,11,0,7);g.fill();g.fillStyle='#3b2410';g.beginPath();g.arc(px,py-52,11,Math.PI,0);g.fill();}
         if(cp!=='pose'){g.save();g.translate(px+6,py-30);g.rotate(-1.6+(1-st.swing)*1.5);spr(g,'axe',0,0,.9);g.restore()}
@@ -1243,10 +1246,6 @@ const CHOP={
 };
 /* =========================================================== FROM LEAST GAMES */
 /* Six Least Games, remade as ranked island challenges: nobody is knocked out of the challenge, everyone is ranked. */
-let LGH={heads:[],ferb:null,chickie:null,tried:false};
-const loadHeads=()=>{if(LGH.tried)return;LGH.tried=true;
-  const mk=s=>{if(!s)return null;const i=new Image();i.src=s;return i};
-  import('../lg-heads.js').then(m=>{LGH.heads=(m.HEADS||[]).map(mk);LGH.ferb=mk(m.FERB);LGH.chickie=mk(m.CHICKIE)}).catch(()=>{})};
 const lin=(g,x0,y0,x1,y1,c0,c1)=>{const q=g.createLinearGradient(x0,y0,x1,y1);q.addColorStop(0,c0);q.addColorStop(1,c1);return q};
 const hud=(g,left,right)=>{panel(g,10,10,W-20,40,10);g.fillStyle='#f6ead0';g.font='700 16px "Fredoka",sans-serif';g.textBaseline='middle';
   g.textAlign='left';g.fillText(left,22,30);if(right){g.textAlign='right';g.fillText(right,W-22,30)}};
@@ -1507,7 +1506,6 @@ const WHACK={
   makeBot:(n,r)=>({n,rate:.9+r()*1.3,bomb:.05+r()*.15}),
   bot:(b,t)=>{const h=Math.floor(t*b.rate),bo=Math.floor(t*b.bomb);return{pts:Math.max(0,h*10+Math.floor(h/9)*20-bo*20),h,p:Math.min(.99,h/80)}},
   mount(api){
-    loadHeads();
     const o=api.opts,pops=whackPlan(api.seed),hit=new Set(),stay=o.adv?1.25:1;
     pops.forEach(p=>{if(o.bombs==='none'&&p.kind==='bomb')p.kind='face';if(o.bombs==='lots'&&p.kind==='face'&&(p.face%5===0))p.kind='bomb'});
     const st={pts:0,h:0,b:0,tags:[],fx:[]};
@@ -1519,17 +1517,19 @@ const WHACK={
       (v>0?SFX.good:SFX.bad)();const [cx,cy]=C(best);st.tags.push({x:cx,y:cy-60,txt:(v>0?'+':'')+v,c:v>0?'#ffd34a':'#ff6b5b',l:.6});report()};
     api.on('pointerdown',e=>{const [x,y]=local(e);tap(x,y)});
     api.key(k=>{const n='789456123'.indexOf(k);if(n>=0){const [x,y]=C(n);tap(x,y-50)}});
-    const wkKeys=()=>Object.keys(POSES||{}).filter(k=>k!=='survivorhost'&&POSES[k].f.face_happy).sort();
-    const wkKey=p=>{const ks=wkKeys();return ks.length?ks[(p.face*7+3)%ks.length]:null};
-    const face=(g,p,x,y,s,age,life,over)=>{const img=p.kind==='gold'?(p.star==='ferb'?LGH.ferb:LGH.chickie):LGH.heads.length?LGH.heads[p.face%LGH.heads.length]:null;
+    /* ten community members per round, plus Ferb and Chickie in gold. Only a face whose picture has arrived is used, and it is chosen once, so a head never turns into someone else. */
+    const cast=Object.keys(SPR).filter(k=>!['overalls','jeans','survivorhost'].includes(k)),wr=mkRng((api.seed>>>0)+77);for(let i=cast.length-1;i>0;i--){const j=Math.floor(wr()*(i+1));[cast[i],cast[j]]=[cast[j],cast[i]]}cast.length=10;
+    const ready=k=>!!poseOf(k),warm=()=>['overalls','jeans',...cast].forEach(poseOf);warm();
+    const who=p=>{if(!p.who){if(p.kind==='gold')p.who=p.star==='ferb'?'overalls':'jeans';else{const ok=cast.filter(ready);p.who=ok.length?ok[p.face%ok.length]:''}}return p.who};
+    const face=(g,p,x,y,s,age,life,over)=>{
       if(p.kind==='bomb'){spr(g,'cocobomb',x,y+4,s*.44/19);glow(g,x+s*.4,y-s*.52,10+Math.random()*8,'255,200,80',.8);return}
-      if(p.kind==='gold'){g.fillStyle='#ffd34a';g.shadowColor='#ffd34a';g.shadowBlur=20;g.beginPath();g.arc(x,y,s*.5,0,7);g.fill();g.shadowBlur=0}
-      if(p.kind!=='gold'){const k=wkKey(p);if(k&&drawFace(g,k,over||(age>life*.7?'face_scared':'face_happy'),x,y+4,s*1.05,p.face%2))return}
-      if(img&&img.complete&&img.naturalWidth){g.save();g.beginPath();g.arc(x,y,s*.44,0,7);g.clip();g.drawImage(img,x-s*.44,y-s*.44,s*.88,s*.88);g.restore()}
-      else{g.fillStyle='#e8b088';g.beginPath();g.arc(x,y,s*.42,0,7);g.fill();g.fillStyle='#2a1808';g.beginPath();g.arc(x-s*.13,y-s*.05,s*.05,0,7);g.arc(x+s*.13,y-s*.05,s*.05,0,7);g.fill();g.fillRect(x-s*.12,y+s*.14,s*.24,s*.04)}};
+      if(p.kind==='gold'){glow(g,x,y,s*.8,'255,215,70',.95);g.fillStyle='#ffd34a';g.strokeStyle='#a86a08';g.lineWidth=2.4;g.beginPath();g.arc(x,y,s*.5,0,7);g.fill();g.stroke()}
+      const k=who(p);if(k&&drawFace(g,k,over||(age>life*.7?'face_scared':'face_happy'),x,y+4,s*(p.kind==='gold'?.92:1.05),p.face%2))return;
+      /* no picture yet (slow internet): your own avatar pops up instead */
+      const a=CUR.av;if(a&&a.img&&a.img.complete&&a.img.naturalWidth){const q=s*1.25/a.w;g.drawImage(a.img,0,0,a.w,a.h*.62,x-a.w*q/2,y-s*.5,a.w*q,a.h*.62*q)}};
     return{
       frame(t,dt){
-        const g=api.g;scene(g,'holes',0,'#ecd08a');
+        const g=api.g;if(t<3)warm();scene(g,'holes',0,'#ecd08a');
         for(let c=0;c<9;c++){const [x,y]=C(c);if(!artOK()){g.fillStyle='#3b2a12';g.beginPath();g.ellipse(x,y,40,14,0,0,7);g.fill()}
           const i=t>=0&&api.live()?active(c,t):-1;
           if(i>=0){const p=pops[i],age=t-p.at,life=p.life*stay,up=Math.min(1,age/.12,(life-age)/.12);
@@ -1766,22 +1766,20 @@ const DBLINK=sharedMeta('dont-blink','Don\u2019t Blink','The screen starts red. 
 const ISLANDP=sharedMeta('island-push','Get Off My Island','Everyone starts on the same small island, and it keeps shrinking. Drag to move and press Push to shove a nearby player toward the water. Fall in and you are out. The last player standing wins. If time runs out, whoever landed the most pushes is on top.',[{id:'time',label:'Time limit (seconds)',type:'number',def:80,min:30,max:240}]);
 const BOMBS=sharedMeta('bombs-away','Bombs Away','Everyone is in the same arena of crates and pillars. Drop a bomb (one at a time): after two seconds it blasts two squares in each direction and blows up crates and chains into other bombs. Stand in a blast and you are out. Last player standing wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:120,min:40,max:300}]);
 const FISHY=sharedMeta('fishy-business','Fishy Business','Everyone fishes the same pond. Tap a fish to hook it, then keep tapping to reel it in before it gets away. Minnows are 1 point, perch 2, bass 4 and the golden fish 10, but the bigger ones take more taps. Reel in a boot and you lose 3. Once you hook a fish nobody else can take it. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
-const MAZEC=sharedMeta('maze-craze','Maze Craze','Everyone starts in the same hedge maze and races for the golden door. Drag, swipe or use the arrows to run; hold a direction to keep going. Every few seconds two walls crumble, so shortcuts keep opening up. First out gets 5 points, second 3, third 2, and everyone else who escapes gets 1. The mazes get bigger each round. Most points wins.',[{id:'rounds',label:'Rounds',type:'number',def:3,min:1,max:7},{id:'secs',label:'Seconds to escape (round 1)',type:'number',def:50,min:20,max:180}],o=>{const n=clamp(Number(o.rounds)||3,1,7),s=clamp(Number(o.secs)||50,20,180);return n*(s+6*(n-1)+8)+20});
 const SNAKEG=sharedMeta('snake-grass','Carrot Patch Showdown','Everyone is a carrot growing in the same garden bed. Swipe or use the arrows to steer. Eat baby carrots to grow longer, and golden carrots grow you even more. Hit a wall, any other carrot, or yourself and you are out, and your body turns into baby carrots for everyone else. Last carrot standing wins. If time runs out, the longest carrot wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:100,min:30,max:300},{id:'walls',label:'Walls',type:'select',def:'deadly',opts:['deadly','wrap']}]);
-const CONVC=sharedMeta('conveyor-chaos','Conveyor Chaos','You are running on a conveyor belt that keeps changing direction. Use the arrows to run (it carries you along, so run against it) and JUMP to hop crates. Grab coins for 1 point and golden coins for 3. A crate costs you 2, and so does a drone if you jump into it, so stay low under those. Fall off either end and you lose 3 and respawn. Most points when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
-const TOWERT=sharedMeta('tower-trouble','Tower of Trouble','Stack pieces of different shapes and weights into the tallest tower you can. Slide each piece into place, turn it on its side if you want, then place it. Heavy pieces belong low and in the middle, light ones high. If the tower tips over it all comes crashing down and you start again from the bottom. The tallest tower standing when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:90,min:30,max:240}]);
+const CONVC=sharedMeta('conveyor-chaos','Conveyor Chaos','You are running on a conveyor belt that keeps changing direction. Use the arrows to run (it carries you along, so run against it). JUMP over the crates and hold DUCK to get under the drones. Grab coins for 1 point and golden coins for 3. Hitting a crate or a drone costs you 2. Fall off either end and you lose 3 and respawn. Most points when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
+const TOWERT=sharedMeta('tower-trouble','Tower of Trouble','Stack a pile of odd things as high as you can: baby carrots, unicorn horns, microphones, bongs, anvils and all kinds of strange shapes. Slide each one into place, TURN it until it looks right, then DROP it. They really balance, roll and fall, and anything that falls off the stand is gone. The tallest tower standing when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:90,min:30,max:240}]);
 const BLOCKD=sharedMeta('block-drop','Block Drop','Everyone stacks their own tower at the same time. Tap to drop the swinging block: any overhang is chopped off, so line it up! Miss the tower completely and yours falls and you are done. A nearly perfect drop keeps your block full size and sends TROUBLE to whoever is winning, making their next block swing much faster. Tallest tower wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
-const JUNKD=sharedMeta('defend-junk','Defend Your Junk','Everyone guards their OWN treasure pile. Between waves you have a few seconds to build: tap a square to place a junk wall (rats and raccoons have to chew through it) or a spike board (it hurts whatever walks over it). Red squares show where the next wave comes in. Then rats, raccoons and gulls attack: tap them to bonk them, and every critter you stop earns scrap to build more. Anything that reaches your pile steals treasure, and the last wave ends with the Trash Goblin. Most treasure left wins.',[{id:'waves',label:'Number of waves',type:'number',def:4,min:2,max:8}],o=>(clamp(Number(o.waves)||4,2,8))*24+14);
+const JUNKD=sharedMeta('defend-junk','Defend Your Junk','Pick the junk you want to guard: 5 ounces, baby carrots, Sparkles\u2019 horn and more. Between waves you have a few seconds to build around it. Tap a square to put up a wall, and tap the same wall again to stack it higher (1 scrap each time). Taller walls take longer to chew through, and a wall 3 high or more blocks the birds too. Spike boards hurt whatever walks over them. Then rats, raccoons and birds attack: tap them to bonk them, and every one you stop earns scrap. The last wave ends with the Trash Goblin. Most junk left wins.',[{id:'waves',label:'Number of waves',type:'number',def:4,min:2,max:8}],o=>(clamp(Number(o.waves)||4,2,8))*25+8+14);
 const ESCAPE=sharedMeta('great-escape','Great Escape','Race through a jungle obstacle course. Everyone runs it at the same time, and it is a new course every game. Hold the arrows to run and tap JUMP, holding it longer to jump higher. Ride the moving logs, bounce on the mushrooms and dodge spikes, swinging logs, rolling barrels and fire. Fall in the water and you go back to the last flag. First to the finish wins.',[{id:'len',label:'Course length (number of sections)',type:'number',def:10,min:4,max:30},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:45,min:5,max:300},{id:'time',label:'Time limit (seconds)',type:'number',def:180,min:60,max:600}]);
 const JUMPC=sharedMeta('jump-conclusions','Jumping to Conclusions','Jump across the platforms to the other side of the lava. Some platforms move, some crumble, some blink in and out, and some are traps that drop the moment you land on them. Traps give themselves away with a little shiver and some falling dust, so look before you leap. Fall and you go back to the last flag. Fastest to the end wins.',[{id:'len',label:'Course length (number of sections)',type:'number',def:9,min:4,max:30},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:45,min:5,max:300},{id:'time',label:'Time limit (seconds)',type:'number',def:180,min:60,max:600}]);
-const FALLA=sharedMeta('falling-apart','Falling Apart','The floor is collapsing under everyone. Drag to move and tap JUMP to clear the gaps. Tiles turn red and shake just before they drop, and if you stand still for too long the tile under you goes too. Fall through and you are out. The last player standing wins.',[{id:'time',label:'How long the floor lasts (seconds)',type:'number',def:75,min:40,max:240}]);
+const FALLA=sharedMeta('falling-apart','Falling Apart','The floor is collapsing under everyone. Move with the thumb stick (or the arrow keys) and tap JUMP to clear the gaps. Tiles turn red and shake just before they drop, and if you stand still for too long the tile under you goes too. Fall through and you are out. The last player standing wins.',[{id:'time',label:'How long the floor lasts (seconds)',type:'number',def:75,min:40,max:240}]);
 const CLAIMF=sharedMeta('claim-fame','Claim to Fame','Run across the floor to claim squares in your color. Cross someone else\u2019s squares and they become yours. Grab the roller to paint wider, the boots to run faster, and the bomb to claim everything around it. Whoever owns the most squares when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:300}]);
 const SPEEDW=sharedMeta('screwball-speedway','Screwball Speedway','Everyone races karts on the same track, and it is a new track every game. Your kart drives itself: you steer with the arrows. Hold DRIFT while turning to slide around sharp corners, then let go for a boost. Hit the blue pads to go faster, steer around oil slicks and cones, and stay on the road because the dirt slows you down. First across the finish line after the last lap wins.',[{id:'laps',label:'Laps',type:'number',def:4,min:1,max:10},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:30,min:5,max:300},{id:'time',label:'Time limit (seconds)',type:'number',def:180,min:60,max:600}]);
 const PUSHIT=sharedMeta('push-it','Push It Real Good','A crate puzzle. Push every crate onto a red target to clear the room, then move on to the next one. You can push one crate at a time and you can never pull, so do not get one stuck in a corner. If you do, use Undo or start the room over. Everyone gets the same rooms. First to clear them all wins, and if time runs out, whoever got the furthest wins.',[{id:'rooms',label:'Number of rooms',type:'number',def:3,min:1,max:8},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:60,min:5,max:600},{id:'time',label:'Time limit (seconds)',type:'number',def:240,min:60,max:900}]);
-const CATCHL=sharedMeta('catch-luck','Catch Your Luck','Good and bad luck is falling from the sky. Move your basket to catch pennies (1), horseshoes (3), gems (5) and pots of gold (10). A lucky clover turns on a magnet that pulls good things to you. Broken mirrors, black cats and bombs cost you points, and a bomb also stuns you. Catch 8 good things in a row for double points and 16 for triple. Everyone gets the same drops. Highest score when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:60,min:30,max:240}]);
-export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,ISLANDP,BOMBS,FISHY,MAZEC,SNAKEG,CONVC,TOWERT,BLOCKD,JUNKD,ESCAPE,JUMPC,FALLA,CLAIMF,SPEEDW,PUSHIT,CATCHL];
+export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,ISLANDP,BOMBS,FISHY,SNAKEG,CONVC,TOWERT,BLOCKD,JUNKD,ESCAPE,JUMPC,FALLA,CLAIMF,SPEEDW,PUSHIT];
 /* these four put everyone on one shared board; they need a live multiplayer version, coming next */
-export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','island-push','bombs-away','fishy-business','maze-craze','snake-grass','conveyor-chaos','tower-trouble','block-drop','defend-junk','great-escape','jump-conclusions','falling-apart','claim-fame','screwball-speedway','push-it','catch-luck']);
+export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','island-push','bombs-away','fishy-business','snake-grass','conveyor-chaos','tower-trouble','block-drop','defend-junk','great-escape','jump-conclusions','falling-apart','claim-fame','screwball-speedway','push-it']);
 export const LIVE_WRITERS=new Set(['snack-attack']);
 export const gameById=id=>GAMES.find(g=>g.id===id);
 export const defaults=gm=>{const o={};gm.settings.forEach(s=>o[s.id]=s.def);return o};

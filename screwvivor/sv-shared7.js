@@ -12,10 +12,14 @@ function stick(api) {
   api.on('pointerdown', (e) => { if (S.id != null) return; S.id = e.pointerId; [S.ox, S.oy] = local(e); S.x = S.ox; S.y = S.oy; });
   api.on('pointermove', (e) => { if (e.pointerId !== S.id) return; [S.x, S.y] = local(e); const d = Math.hypot(S.x - S.ox, S.y - S.oy); if (d > 46) { S.ox = S.x - (S.x - S.ox) / d * 46; S.oy = S.y - (S.y - S.oy) / d * 46; } });
   const up = (e) => { if (e.pointerId === S.id) S.id = null; }; api.on('pointerup', up); api.on('pointercancel', up);
-  S.dir = () => { let x = 0, y = 0; const k = S.k; if (k.ArrowLeft || k.a) x--; if (k.ArrowRight || k.d) x++; if (k.ArrowUp || k.w) y--; if (k.ArrowDown || k.s) y++; if (!x && !y && S.id != null) { x = S.x - S.ox; y = S.y - S.oy; if (Math.hypot(x, y) < 7) return [0, 0]; } const m = Math.hypot(x, y); return m ? [x / m, y / m] : [0, 0]; };
+  S.dir = () => { let x = 0, y = 0; const k = S.k; if (k.ArrowLeft || k.a) x--; if (k.ArrowRight || k.d) x++; if (k.ArrowUp || k.w) y--; if (k.ArrowDown || k.s) y++; if (!x && !y && (S.px || S.py)) return [S.px, S.py]; if (!x && !y && S.id != null) { x = S.x - S.ox; y = S.y - S.oy; if (Math.hypot(x, y) < 7) return [0, 0]; } const m = Math.hypot(x, y); return m ? [x / m, y / m] : [0, 0]; };
   S.draw = (g) => { if (S.id == null) return; g.fillStyle = 'rgba(255,255,255,.14)'; g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2; g.beginPath(); g.arc(S.ox, S.oy, 40, 0, 7); g.fill(); g.stroke(); g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(S.x, S.y, 17, 0, 7); g.fill(); };
+  /* a thumb stick in the controls, so your finger does not cover the board */
+  S.pad = (id) => { const el = document.getElementById(id); if (!el) return; const kn = el.firstElementChild; let pid = null; const mv = (e) => { const r = el.getBoundingClientRect(), R = r.width / 2; let x = e.clientX - r.left - R, y = e.clientY - r.top - R; const d = Math.hypot(x, y) || 1, m = Math.min(1, d / (R * 0.62)); S.px = d < R * 0.16 ? 0 : x / d; S.py = d < R * 0.16 ? 0 : y / d; kn.style.transform = `translate(${x / d * m * R * 0.5}px,${y / d * m * R * 0.5}px)`; };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { el.setPointerCapture(pid); } catch (_) { } mv(e); }); el.addEventListener('pointermove', (e) => { if (e.pointerId === pid) mv(e); }); const up = (e) => { if (e.pointerId !== pid) return; pid = null; S.px = S.py = 0; kn.style.transform = ''; }; ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => el.addEventListener(n, up)); el.addEventListener('contextmenu', (e) => e.preventDefault()); };
   return S;
 }
+const PADH = (id, s = 112) => `<div id="${id}" aria-label="Move" style="width:${s}px;height:${s}px;flex:none;border-radius:50%;background:radial-gradient(circle,#4a3018,#2b1a0f);border:3px solid #d9a653;box-shadow:inset 0 0 18px #000a;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none"><span style="width:${s * 0.44}px;height:${s * 0.44}px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff3c4,#ffb63e 45%,#b8640f);box-shadow:0 3px 7px #000a;pointer-events:none"></span></div>`;
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
@@ -66,7 +70,7 @@ export function install(SH, U) {
     mount(api) {
       const S = sched(String(api.seed), api.limit), us0 = (api.cs().us || [api.me]), sp = us0.map((_, i) => { const a = i / us0.length * 6.283; return tileAt(180 + Math.cos(a) * 105, 300 + Math.sin(a) * 120); }), s0 = sp[Math.max(0, us0.indexOf(api.me))];
       const me = { x: TX[s0], y: TY[s0], z: 0, jt: -1, face: 1, fall: 0, sent: 0, on: -1, dw: 0, walk: 0, run: false, gr: 0 }, lf = {}, oth = {}, keys = stick(api);
-      api.ctrl('<button class="big" id="faJ" style="min-height:92px;width:100%;touch-action:none">JUMP</button><p class="note">Drag on the board to move, JUMP to clear gaps. Red tiles are about to drop. Stand still too long and your tile goes too!</p>');
+      api.ctrl('<div style="display:flex;gap:14px;align-items:center;width:100%">' + PADH('faS') + '<button class="big" id="faJ" style="min-height:104px;flex:1;touch-action:none">JUMP</button></div><p class="note">Left thumb moves, right thumb jumps. Red tiles are about to drop, and standing still drops yours too!</p>'); keys.pad('faS');
       let jp = 0; const jump = () => { jp = 0.12; }; document.getElementById('faJ').addEventListener('pointerdown', (e) => { e.preventDefault(); jump(); }); api.key((k) => { keys.k[k] = 1; if (k === ' ' || k === 'Enter') jump(); }); api.keyUp((k) => { keys.k[k] = 0; });
       return { frame(t, dt) {
         const g = api.g, cs = api.cs(), now = performance.now(); if (!cs.us) return; if (cs.done && !api.over()) api.finish(); const al = cs.alive || [], alive = al.includes(api.me);
@@ -129,7 +133,7 @@ export function install(SH, U) {
     },
     mount(api) {
       const us0 = api.cs().us || [api.me], i0 = Math.max(0, us0.indexOf(api.me)), a0 = i0 / us0.length * 6.283, me = { x: 180 + Math.cos(a0) * 130, y: CF.Y + 220 + Math.sin(a0) * 165, face: 1, walk: 0, run: false, rol: 0, bo: 0 }, mine = {}, fl = {}, oth = {}, got = {}, S = stick(api), PU = pups(String(api.seed), api.limit), q = new Set(); let sentAt = 0, last = '', msg = '', mt = 0, stole = 0;
-      api.ctrl('<p class="note" style="font-size:16px">Drag on the board to run. Every square you cross becomes yours, even if it belonged to someone else. <b>Roller</b> paints wider, <b>boots</b> make you fast, <b>bomb</b> claims everything around it.</p>');
+      api.ctrl('<div style="display:flex;gap:14px;align-items:center;width:100%">' + PADH('cfS', 116) + '<p class="note" style="font-size:15px;text-align:left;flex:1">Move with the stick, or drag on the board. Every square you cross becomes yours. <b>Roller</b> paints wider, <b>boots</b> make you fast, <b>bomb</b> claims everything around it.</p></div>'); S.pad('cfS');
       api.key((k) => { S.k[k] = 1; }); api.keyUp((k) => { S.k[k] = 0; });
       return { frame(t, dt) {
         const g = api.g, cs = api.cs(), now = performance.now(); if (!cs.us || !cs.c) return; if (cs.done && !api.over()) api.finish(); const us = cs.us, k = us.indexOf(api.me), kc = chr(Math.max(0, k)), lv = api.lv();

@@ -68,11 +68,16 @@ export function escapeCourse(seed, N) {
     stairs() { gnd(130); for (let i = 0; i < 3; i++) { y -= 46; gnd(82); } x += 86; y = Math.min(430, y + 100); },
     fire() { const a = x; gnd(470); [150, 262, 374].forEach((o, i) => O.haz.push({ k: 'fire', x0: a + o - 17, x1: a + o + 17, y, per: 2.5, on: 1.05, ph: i * 0.8 + R(0, 0.4) })); },
     bridge() { gnd(130); for (let i = 0; i < 6; i++) { O.plats.push({ k: 'crum', x: x + 6, y: y + 3, w: 42 }); x += 48; } x += 8; },
-    spring() { gnd(140); x += 62; O.plats.push({ k: 'spring', x, y: y + 6, w: 54 }); x += 54 + 58; y = Math.max(255, y - 130); gnd(120); x += 80; y = clamp(y + 110, 350, 420); }
+    spring() { gnd(140); x += 62; O.plats.push({ k: 'spring', x, y: y + 6, w: 54 }); x += 54 + 58; y = Math.max(255, y - 130); gnd(120); x += 80; y = clamp(y + 110, 350, 420); },
+    pillars() { gnd(R(120, 150)); for (let i = 0; i < 4; i++) { x += R(58, 82); y = clamp(y + R(-28, 28), 340, 430); gnd(48); } x += R(60, 80); ny(); },
+    hopspike() { gnd(R(120, 150)); for (let i = 0; i < 2; i++) { x += R(72, 92); const a = x; gnd(238); O.haz.push({ k: 'spike', x0: a + 112, x1: a + 142, y }); } },
+    logbridge() { gnd(130); const a = x; for (let i = 0; i < 5; i++) { O.plats.push({ k: 'crum', x: x + 6, y: y + 3, w: 46 }); x += 52; } x += 8; const h = { k: 'log', x: a + 130, y: y - 190, len: 160, per: R(2.6, 3.2), ph: R(0, 6) }; h.x0 = h.x - 170; h.x1 = h.x + 170; O.haz.push(h); },
+    relay() { gnd(140); const g = R(230, 260); O.plats.push({ k: 'mov', x: x + g / 2 - 38, y: y + 4, w: 76, mv: 1, ax: g / 2 - 38 - 30, ay: 0, per: R(3, 3.8), ph: R(0, 6) }); x += g; gnd(74); x += 68; O.plats.push({ k: 'mov', x, y: y - 10, w: 68, mv: 1, ax: 0, ay: R(34, 50), per: R(2.6, 3.2), ph: R(0, 6) }); x += 68 + 66; },
+    firesteps() { gnd(110); for (let i = 0; i < 3; i++) { y = Math.max(280, y - 34); const a = x; gnd(140); O.haz.push({ k: 'fire', x0: a + 66, x1: a + 100, y, per: 2.6, on: 1, ph: i * 0.9 + R(0, 0.4) }); } x += 84; y = clamp(y + 96, 350, 420); }
   };
-  const names = Object.keys(C); let bag = [], last = '';
+  const names = Object.keys(C); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = '';
   gnd(120); O.y0 = y; O.cps.push(50); O.cpy.push(y);
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { bag = bag.filter((n) => n !== 'gaps'); bag.push('gaps'); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i) cp(); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 ? 'gaps' : 'pillars'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i) cp(); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
   cp(); gnd(330); O.end = x - 120; O.len = O.end; O.finY = y; O.right = x; O.deco = O.deco.filter((d) => d.x < O.end - 90 && !O.haz.some((h) => h.k !== 'log' && d.x > h.x0 - 24 && d.x < h.x1 + 24 && h.k !== 'barrel'));
   return (lvCache[key] = O);
 }
@@ -88,10 +93,14 @@ export function jumpCourse(seed, N) {
     blink() { for (let i = 0; i < 4; i++) { x += R(64, 80); ny(26); add('van', 58, { per: 3, on: 2, ph: (i % 2) * 1.5 + R(0, 0.2) }); } x += 72; },
     fork() { for (let i = 0; i < 2; i++) { x += 74; const y0 = y, up = r() < 0.5, x0 = x; y = y0 - 42; add(up ? 'stone' : 'trap', 60); x = x0; y = y0 + 44; add(up ? 'trap' : 'stone', 60); y = y0; x += 70; add('stone', 46); } x += 80; },
     trio() { x += 72; const y0 = clamp(y, 330, 385), good = Math.floor(r() * 3); [0, 1, 2].forEach((i) => { y = y0 + [-34, 14, -20][i]; add(i === good ? 'stone' : 'trap', 40); x += i < 2 ? 26 : 0; }); y = y0; x += good === 0 ? 14 : 66; if (good === 0) { x -= 66; O.plats.splice(O.plats.length - 1, 1); } add('stone', 48); x += 78; },
-    mix() { x += 72; ny(20); add('crum', 48); x += 72; ny(20); add('van', 58, { per: 3, on: 2.05, ph: R(0, 3) }); x += 74; add('mov', 62, { mv: 1, ax: 0, ay: 42, per: 2.9, ph: R(0, 6) }); x += 74; ny(16); }
+    mix() { x += 72; ny(20); add('crum', 48); x += 72; ny(20); add('van', 58, { per: 3, on: 2.05, ph: R(0, 3) }); x += 74; add('mov', 62, { mv: 1, ax: 0, ay: 42, per: 2.9, ph: R(0, 6) }); x += 74; ny(16); },
+    climb() { for (let i = 0; i < 4; i++) { x += R(54, 72); y = Math.max(262, y - R(16, 26)); add(i === 2 ? 'crum' : 'stone', 50); } x += 80; y = clamp(y + 70, 320, 390); },
+    ferry() { for (let i = 0; i < 2; i++) { const a = R(42, 56); x += 60 + a; add('mov', 64, { mv: 1, ax: a, ay: 0, per: R(3, 3.6), ph: R(0, 6) }); x += a + 58; add('stone', 40); } x += 72; ny(18); },
+    tiny() { for (let i = 0; i < 5; i++) { x += R(52, 68); ny(24); add('stone', 34); } x += 70; ny(18); },
+    flash() { for (let i = 0; i < 4; i++) { x += R(60, 74); ny(22); if (i % 2) add('crum', 48); else add('van', 60, { per: 3.2, on: 2.2, ph: R(0, 3) }); } x += 72; ny(16); }
   };
-  const names = Object.keys(C); let bag = [], last = ''; O.y0 = y; base();
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { bag = bag.filter((n) => n !== 'hops'); bag.push('hops'); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); C[last](); if (i < N - 1) base(); }
+  const names = Object.keys(C); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = ''; O.y0 = y; base();
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 ? 'hops' : 'crack'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); C[last](); if (i < N - 1) base(); }
   O.cps.push(x + 40); O.cpy.push(y); O.plats.push({ k: 'goal', x, y, w: 260 }); O.end = x + 130; O.len = O.end; O.finY = y; O.right = x + 260;
   return (lvCache[key] = O);
 }

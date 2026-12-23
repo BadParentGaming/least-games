@@ -2,6 +2,7 @@
 // Each has a host half (the referee), a phone half (draws the board, sends this player's moves) and a bot half for testing.
 import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
+import { ALL_ITEMS, item } from './sv-items.js';
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
@@ -231,7 +232,7 @@ export function install(SH, U) {
     return [x, y];
   };
   /* ===================================================== DEFEND YOUR JUNK: everybody builds defenses around their OWN pile */
-  const DJ = { C: 9, R: 9, S: 38, GX: 9, GY: 147, BUILD: 8, WAVE: 16 };
+  const DJ = { C: 9, R: 9, S: 38, GX: 9, GY: 147, BUILD: 9, WAVE: 16, PICK: 8, TOP: 5, TALL: 3 };   // TALL = walls this high stop birds
   DJ.P = DJ.BUILD + DJ.WAVE;
   const DJK = { rat: { hp: 1, spd: 1.8, dmg: 3, bite: 1.2, r: 14 }, coon: { hp: 3, spd: 1.15, dmg: 6, bite: 2.8, r: 19 }, gull: { hp: 1, spd: 2.2, dmg: 4, bite: 0, r: 16 }, boss: { hp: 14, spd: 0.72, dmg: 20, bite: 6, r: 30 } };
   const djPer = (k) => { k = ((k % 32) + 32) % 32; if (k < 9) return [k, 0]; if (k < 17) return [8, k - 8]; if (k < 25) return [24 - k, 8]; return [0, 32 - k]; };
@@ -264,17 +265,17 @@ export function install(SH, U) {
     },
     mount(api) {
       const C = DJ.C, R = DJ.R, SZ = DJ.S, GX = DJ.GX, GY = DJ.GY, W_ = () => (api.cs().W || 4);
-      const S = { en: [], ns: 0, grid: new Array(C * R).fill(null), scrap: 8, tre: 100, kills: 0, tool: 'bar', paid: -1, dist: null, ver: 0, dver: -1, sched: null, sentAt: 0, sentS: -1, sentK: -1, fin: false, shake: 0, flash: 0, cd: 0, hover: -1 };
-      api.ctrl(`<p class="note">Build junk walls and spike boards around your treasure, then bonk whatever gets through. Rats, raccoons and gulls come from the edges. The one with the most treasure left wins!</p>`);
+      const S = { en: [], ns: 0, grid: new Array(C * R).fill(null), scrap: 14, tre: 100, junk: -1, kills: 0, tool: 'bar', paid: -1, dist: null, ver: 0, dver: -1, sched: null, sentAt: 0, sentS: -1, sentK: -1, fin: false, shake: 0, flash: 0, cd: 0, hover: -1 };
+      api.ctrl(`<p class="note">Tap a square to build a wall, and tap it again to stack it higher. Taller walls are harder to chew through, and a wall 3 high or more stops the birds too. Bonk anything you can reach!</p>`);
       const cx = (c) => GX + (c + 0.5) * SZ, cy = (r) => GY + (r + 0.5) * SZ;
-      const cost = (cell) => (cell && cell.k === 'bar' ? 6 : 1);
+      const lv = (cell) => (cell && cell.k === 'bar' ? Math.max(1, Math.ceil(cell.hp / 8)) : 0), cost = (cell) => (cell && cell.k === 'bar' ? 3 + 3 * lv(cell) : 1);
       const calcDist = () => {
         const d = new Array(C * R).fill(1e9); d[4 + 4 * C] = 0; let ch = true, n = 0;
         while (ch && n++ < 40) { ch = false; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const i = c + r * C; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const a = c + dx, b = r + dy; if (a < 0 || b < 0 || a >= C || b >= R) return; const v = d[a + b * C] + cost(S.grid[a + b * C]); if (v < d[i]) { d[i] = v; ch = true; } }); } }
         S.dist = d; S.dver = S.ver;
       };
       const addScrap = (n, x, y) => { S.scrap += n; if (x != null) pop(x, y, '+' + n + ' scrap', '#bfe6ff'); };
-      const toolbar = [{ id: 'bar', x: 10, w: 108, lab: 'WALL', sub: '1 scrap' }, { id: 'spk', x: 126, w: 108, lab: 'SPIKES', sub: '2 scrap' }, { id: 'del', x: 242, w: 108, lab: 'REMOVE', sub: 'refund 1' }];
+      const toolbar = [{ id: 'bar', x: 10, w: 108, lab: 'WALL', sub: '1 scrap a level' }, { id: 'spk', x: 126, w: 108, lab: 'SPIKES', sub: '2 scrap' }, { id: 'del', x: 242, w: 108, lab: 'REMOVE', sub: 'refund 1' }];
       const bonk = (x, y) => {
         let best = null, bd = 1e9; S.en.forEach((e) => { const d = Math.hypot(cx(e.x) - x, cy(e.y) - y), rr = DJK[e.k].r + 12; if (d < rr && d < bd) { bd = d; best = e; } }); if (!best) return false;
         const e = best; e.hp -= 1; e.sh = 0.18; SFX.tap && SFX.tap();
@@ -282,13 +283,13 @@ export function install(SH, U) {
         return true;
       };
       api.on('pointerdown', (e) => {
-        if (!api.live() || api.over() || S.fin || S.tre <= 0) return; const [x, y] = local(e), t = api.t(); if (t < 0) return;
+        if (!api.live() || api.over() || S.fin || S.tre <= 0) return; const [x, y] = local(e), t = api.t(); if (pickOpen(t)) { const i = pickAt(x, y); if (i >= 0) { S.junk = i; SFX.good && SFX.good(); } return; } if (t < 0) return;
         if (y > 488) { const b = toolbar.find((q) => x >= q.x && x <= q.x + q.w); if (b) { S.tool = b.id; SFX.tap && SFX.tap(); } return; }
         mal.push({ x, y, l: 0.22 }); if (bonk(x, y)) return;
         const c = Math.floor((x - GX) / SZ), r = Math.floor((y - GY) / SZ); if (c < 0 || r < 0 || c >= C || r >= R || (c === 4 && r === 4)) return; const i = c + r * C, cur = S.grid[i];
         if (S.tool === 'del') { if (cur) { S.grid[i] = null; S.ver++; addScrap(1, cx(c), cy(r) - 14); } return; }
-        if (cur) return; if (S.en.some((q) => Math.hypot(cx(q.x) - x, cy(q.y) - y) < 46)) return; const need = S.tool === 'spk' ? 2 : 1; if (S.scrap < need) { SFX.bad && SFX.bad(); if (api.t() - (S.nsT || -9) > 1.2) { S.nsT = api.t(); pop(cx(c), cy(r) - 10, 'need scrap', '#ff9a8a'); } return; }
-        S.scrap -= need; S.grid[i] = S.tool === 'spk' ? { k: 'spk', hp: 10 } : { k: 'bar', hp: 8 }; S.ver++; SFX.good && SFX.good();
+        const up = cur && cur.k === 'bar' && S.tool === 'bar'; if (cur && !up) return; if (up && cur.hp > (DJ.TOP - 1) * 8) { if (cur.hp >= DJ.TOP * 8) pop(cx(c), cy(r) - 22, 'max height', '#bfe6ff'); if (cur.hp >= DJ.TOP * 8) return; } if (!up && S.en.some((q) => Math.hypot(cx(q.x) - x, cy(q.y) - y) < 46)) return; const need = S.tool === 'spk' ? 2 : 1; if (S.scrap < need) { SFX.bad && SFX.bad(); if (api.t() - (S.nsT || -9) > 1.2) { S.nsT = api.t(); pop(cx(c), cy(r) - 10, 'need scrap', '#ff9a8a'); } return; }
+        S.scrap -= need; if (up) { cur.hp = Math.min(DJ.TOP * 8, cur.hp + 8); if (lv(cur) === DJ.TALL && !cur.tall) { cur.tall = 1; pop(cx(c), cy(r) - 26, 'bird proof!', '#9bf0a8'); } } else S.grid[i] = S.tool === 'spk' ? { k: 'spk', hp: 10 } : { k: 'bar', hp: 8 }; S.ver++; SFX.good && SFX.good();
       });
       const O = '#1d1622';
       const blob = (g, x, y, rx, ry, fill, rot) => { g.fillStyle = fill; g.strokeStyle = O; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, 7); g.fill(); g.stroke(); };
@@ -361,28 +362,30 @@ export function install(SH, U) {
         if (!nobar && K.hp > 1) { const w = K.r * 1.6, f = 1 - hits / K.hp; g.fillStyle = 'rgba(0,0,0,.6)'; rrect(g, x - w / 2 - 1, y - K.r - 17, w + 2, 8, 4); g.fill(); g.fillStyle = f > 0.5 ? '#6adb6a' : '#ffb03b'; rrect(g, x - w / 2 + 1, y - K.r - 15, Math.max(3, (w - 2) * f), 4, 2); g.fill(); }
       };
       const tire = (g, x, y, rx, ry) => { blob(g, x, y, rx, ry, '#2b2b32'); blob(g, x, y - 1, rx * 0.55, ry * 0.5, '#55555f'); g.fillStyle = '#1a1a1f'; g.beginPath(); g.ellipse(x, y - 1, rx * 0.25, ry * 0.22, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, rx * 0.85, ry * 0.85, 0, 3.6, 5.2); g.stroke(); };
-      const pile = (g, hpf, t, sh) => {
-        g.save(); g.translate(DY.CX + sh, DY.CY); g.scale(1.18, 1.18); g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 36, 66, 15, 0, 0, 7); g.fill();
-        const has = (a) => hpf > a, fl = Math.sin(t * 13), fl2 = Math.sin(t * 9 + 1);
-        if (has(0.0)) { tire(g, -36, 26, 20, 11); tire(g, -33, 15, 19, 10); tire(g, -38, 5, 16, 9); }
-        if (has(0.12)) { box(g, 8, -38, 36, 64, 4, '#e9eef3'); g.strokeStyle = O; g.lineWidth = 2; g.beginPath(); g.moveTo(8, -10); g.lineTo(44, -10); g.stroke(); box(g, 36, -30, 4, 14, 2, '#8d96a2'); box(g, 36, -4, 4, 18, 2, '#8d96a2'); g.fillStyle = '#ff6b5b'; g.fillRect(13, -30, 7, 7); g.fillStyle = '#4fb3ff'; g.fillRect(22, -24, 7, 7); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 3; g.beginPath(); g.moveTo(12, 8); g.lineTo(18, 20); g.stroke(); }
-        if (has(0.28)) { box(g, -20, -6, 34, 34, 5, '#cdd5df'); blob(g, -3, 12, 11, 11, '#9fb6c9'); blob(g, -3, 12, 8, 8, '#5aa6d6'); g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(-6, 9, 2.6, 0, 7); g.fill(); g.fillStyle = '#e2584a'; g.fillRect(-16, -3, 5, 4); g.fillStyle = '#6a7380'; g.fillRect(-9, -3, 14, 3); }
-        if (has(0.45)) { box(g, -50, -24, 32, 26, 4, '#4b3a2c'); g.fillStyle = '#7ccbe6'; g.fillRect(-46, -20, 22, 17); g.fillStyle = 'rgba(255,255,255,.28)'; for (let i = 0; i < 4; i++) g.fillRect(-46, -20 + ((t * 30 + i * 5) % 17), 22, 1.6); g.fillStyle = '#d33'; g.beginPath(); g.arc(-20, -16, 1.8, 0, 7); g.fill(); g.strokeStyle = O; g.lineWidth = 2; g.beginPath(); g.moveTo(-38, -24); g.lineTo(-46, -38); g.moveTo(-32, -24); g.lineTo(-24, -37); g.stroke(); }
-        if (has(0.6)) { box(g, 18, 6, 28, 32, 4, '#b4552d'); g.strokeStyle = O; g.lineWidth = 2; g.beginPath(); g.moveTo(18, 16); g.lineTo(46, 16); g.moveTo(18, 28); g.lineTo(46, 28); g.stroke(); g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(22, 8, 4, 28);
-          g.fillStyle = '#ff7a1a'; g.beginPath(); g.moveTo(24, 6); g.quadraticCurveTo(26 + fl, -8, 32, -14 + fl2 * 3); g.quadraticCurveTo(40, -6, 42, 6); g.closePath(); g.fill(); g.fillStyle = '#ffd23a'; g.beginPath(); g.moveTo(29, 6); g.quadraticCurveTo(31, -3, 34, -7 + fl2 * 2); g.quadraticCurveTo(38, -1, 38, 6); g.closePath(); g.fill(); }
-        if (has(0.75)) { box(g, -22, -34, 30, 16, 8, '#f3f6fa'); poly(g, [[-20, -20], [-18, -14], [-14, -20]], '#aeb6c1', 1.5); poly(g, [[-2, -20], [0, -14], [4, -20]], '#aeb6c1', 1.5); g.strokeStyle = '#7fb6e0'; g.lineWidth = 3; g.beginPath(); g.moveTo(-18, -30); g.lineTo(2, -30); g.stroke(); }
-        if (has(0.9)) { const dy = Math.sin(t * 3) * 1; blob(g, 26, -49 + dy, 11, 8, '#ffd93a'); blob(g, 35, -57 + dy, 6.5, 6, '#ffd93a'); poly(g, [[40, -57 + dy], [47, -55 + dy], [40, -53 + dy]], '#ff9a2a', 1.5); g.fillStyle = '#111'; g.beginPath(); g.arc(37, -59 + dy, 1.2, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.beginPath(); g.arc(24, -50 + dy, 5, 3.3, 4.6); g.stroke(); }
-        g.restore();
+      /* choose what you are guarding */
+      const pickOpen = (t) => S.junk < 0 && t < DJ.PICK, PX = (i) => [12 + (i % 4) * 85, 142 + Math.floor(i / 4) * 86], pickAt = (x, y) => { for (let i = 0; i < ALL_ITEMS.length; i++) { const [a, b] = PX(i); if (x >= a && x <= a + 81 && y >= b && y <= b + 82) return i; } return -1; };
+      const drawPick = (g, t) => {
+        g.fillStyle = 'rgba(12,8,20,.86)'; g.fillRect(0, 94, W, H - 94); T(g, 'What junk are you guarding?', W / 2, 113, '23px ' + L, '#ffe14a'); T(g, t < 0 ? 'Starts in ' + Math.ceil(-t) : 'Pick faster, build longer: ' + Math.ceil(DJ.PICK - t), W / 2, 131, '700 12px "Fredoka",sans-serif', '#fff');
+        ALL_ITEMS.forEach((n, i) => { const [x, y] = PX(i); g.fillStyle = '#f7ecd2'; g.strokeStyle = O; g.lineWidth = 2.4; rrect(g, x, y, 81, 82, 9); g.fill(); g.stroke(); item(g, i, x + 40.5, y + 32, 50); const w = n.split(' '), one = w.length < 2 || n.length < 12, a = one ? [n] : [w.slice(0, Math.ceil(w.length / 2)).join(' '), w.slice(Math.ceil(w.length / 2)).join(' ')]; a.forEach((q, k) => { g.font = '700 10px "Fredoka",sans-serif'; const m = g.measureText(q).width, z = m > 75 ? 750 / m : 10; g.font = '700 ' + z + 'px "Fredoka",sans-serif'; g.fillStyle = '#2a1a0c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q, x + 40.5, y + (one ? 69 : 64 + k * 10.5)); }); });
       };
+      /* a heap of whatever you chose. It shrinks as things get stolen. */
+      const HEAP = [[0, 8, 1.5], [-25, 12, 1.15], [25, 12, 1.15], [-13, -12, 1.2], [14, -13, 1.2], [0, -31, 1.15]];
+      const pile = (g, hpf, t, sh) => {
+        g.save(); g.translate(DY.CX + sh, DY.CY + 4); g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 26, 50, 13, 0, 0, 7); g.fill(); blob(g, 0, 21, 44, 11, '#8a6a42'); const n = hpf <= 0 ? 0 : Math.max(1, Math.ceil(hpf * HEAP.length)), id = S.junk < 0 ? 0 : S.junk;
+        HEAP.slice(0, n).map((q, i) => [...q, i]).sort((a, b) => a[1] - b[1] || a[3] - b[3]).reverse().reverse().forEach(([x, y, k, i]) => { g.save(); g.translate(x, y + Math.sin(t * 2 + i) * 0.5); g.rotate(((i * 53) % 9 - 4) * 0.09); item(g, id, 0, 0, 40 * k); g.restore(); }); g.restore();
+      };
+      if (window.sx) window.__junk = S;
       const steal = (e) => { const K = DJK[e.k]; e.gone = 1; S.tre = Math.max(0, S.tre - K.dmg); S.shake = 0.35; S.flash = 0.35; SFX.bad && SFX.bad(); pop(cx(4), cy(4) - 30, '-' + K.dmg, '#ff6b5b', 1); };
       const upd = (e, dt) => {
         const K = DJK[e.k]; if (e.sh > 0) e.sh -= dt;
-        if (e.k === 'gull') { const dx = 4 - e.x, dy = 4 - e.y, d = Math.hypot(dx, dy); e.fx = dx < 0 ? -1 : 1; if (d < 0.5) { steal(e); return; } const st = Math.min(d, K.spd * dt); e.x += dx / d * st; e.y += dy / d * st; return; }
+        if (e.k === 'gull') { const dx = 4 - e.x, dy = 4 - e.y, d = Math.hypot(dx, dy); e.fx = dx < 0 ? -1 : 1; if (d < 0.5) { steal(e); return; } const st = Math.min(d, K.spd * dt), ax = e.x + dx / d * 0.62, ay = e.y + dy / d * 0.62, wl = S.grid[Math.round(ax) + Math.round(ay) * C];
+          /* a tall wall is in the way: it has to land and peck it down first */
+          if (lv(wl) >= DJ.TALL && !(Math.round(ax) === Math.round(e.x) && Math.round(ay) === Math.round(e.y))) { wl.hp -= 1.5 * dt; e.peck = 0.2; if (lv(wl) < DJ.TALL) { wl.tall = 0; S.ver++; pop(cx(Math.round(ax)), cy(Math.round(ay)) - 20, 'pecked down', '#ffb86b'); } return; } e.x += dx / d * st; e.y += dy / d * st; return; }
         if (e.nx == null) {
           if (e.cx === 4 && e.cy === 4) { steal(e); return; }
           let bn = null, bv = 1e9; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const a = e.cx + dx, b = e.cy + dy; if (a < 0 || b < 0 || a >= C || b >= R) return; const v = cost(S.grid[a + b * C]) + S.dist[a + b * C]; if (v < bv) { bv = v; bn = [a, b]; } });
           if (!bn) return; e.fx = bn[0] < e.cx ? -1 : bn[0] > e.cx ? 1 : e.fx; const cell = S.grid[bn[0] + bn[1] * C];
-          if (cell && cell.k === 'bar') { e.atk = 0.2; cell.hp -= K.bite * dt; if (cell.hp <= 0) { S.grid[bn[0] + bn[1] * C] = null; S.ver++; pop(cx(bn[0]), cy(bn[1]) - 12, 'smash!', '#ffb86b'); } return; }
+          if (cell && cell.k === 'bar') { e.atk = 0.2; { const l0 = lv(cell); cell.hp -= K.bite * dt / (1 + 0.3 * (l0 - 1)); if (lv(cell) !== l0) S.ver++; } if (cell.hp <= 0) { S.grid[bn[0] + bn[1] * C] = null; S.ver++; pop(cx(bn[0]), cy(bn[1]) - 12, 'smash!', '#ffb86b'); } return; }
           e.nx = bn[0]; e.ny = bn[1]; e.p = 0;
         }
         if (e.nx != null) {
@@ -398,11 +401,11 @@ export function install(SH, U) {
       return {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.us) { sky(g, '#223', '#111'); return; }
-          const WV = cs.W || 4, tot = WV * DJ.P; dt = Math.min(dt, 0.05); if (!S.sched) S.sched = djSched(api.seed, WV);
+          const WV = cs.W || 4, tot = WV * DJ.P, tr = t; t -= DJ.PICK; if (S.junk < 0 && t >= 0) S.junk = Math.floor(Math.random() * ALL_ITEMS.length); dt = Math.min(dt, 0.05); if (!S.sched) S.sched = djSched(api.seed, WV);
           if (cs.done && !api.over()) fin();
-          const wi = Math.max(0, Math.min(WV - 1, Math.floor(t / DJ.P))), within = t - wi * DJ.P, build = t >= 0 && within < DJ.BUILD && t < tot;
-          if (t >= 0 && !S.fin) {
-            if (wi > S.paid) { S.paid = wi; if (wi > 0) { S.scrap += 6; pop(W / 2, 130, '+6 scrap', '#bfe6ff', 1); } S.ban = 2; S.banT = 'WAVE ' + (wi + 1) + ' of ' + WV + ': BUILD!'; }
+          const wi = Math.max(0, Math.min(WV - 1, Math.floor(t / DJ.P))), within = t - wi * DJ.P, build = tr >= 0 && (t < 0 || within < DJ.BUILD) && t < tot;
+          if (tr >= 0 && !S.fin) {
+            if (wi > S.paid) { S.paid = wi; if (wi > 0) { S.scrap += 6; pop(W / 2, 130, '+6 scrap', '#bfe6ff', 1); } S.ban = 2; S.banT = 'WAVE ' + (wi + 1) + ' of ' + WV + ': BUILD!'; } if (t < 0 && S.junk < 0) S.ban = 0;
             if (!build && S.lph !== 'f' + wi && t < tot) { S.lph = 'f' + wi; S.ban = 1.6; S.banT = wi === WV - 1 ? 'LAST WAVE! BOSS COMING' : 'INCOMING!'; SFX.bad && SFX.bad(); }
             while (S.ns < S.sched.length && S.sched[S.ns].T <= t) { const q = S.sched[S.ns++]; S.en.push({ i: q.i, k: q.k, x: q.c, y: q.r, cx: q.c, cy: q.r, nx: null, ny: null, p: 0, hp: DJK[q.k].hp, mhp: DJK[q.k].hp, ph: q.ph, sh: 0, fx: q.c > 4 ? -1 : 1, sp: 0, atk: 0 }); }
             if (S.dver !== S.ver || !S.dist) calcDist();
@@ -416,8 +419,8 @@ export function install(SH, U) {
           g.fillStyle = 'rgba(90,48,18,.24)'; rrect(g, GX - 3, GY - 3, C * SZ + 6, R * SZ + 6, 8); g.fill(); g.strokeStyle = 'rgba(70,34,10,.55)'; g.lineWidth = 2; g.stroke();
           for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { g.fillStyle = (c + r) % 2 ? 'rgba(255,240,205,.22)' : 'rgba(110,60,20,.13)'; g.fillRect(GX + c * SZ, GY + r * SZ, SZ, SZ); }
           if (build) { const pul = 0.45 + 0.4 * Math.sin(t * 6); (S.sched || []).forEach((q) => { if (q.w !== wi || q.k === 'gull') return; g.fillStyle = `rgba(255,70,50,${pul * 0.55})`; g.fillRect(GX + q.c * SZ + 3, GY + q.r * SZ + 3, SZ - 6, SZ - 6); }); (S.sched || []).forEach((q) => { if (q.w !== wi || q.k !== 'gull') return; g.fillStyle = `rgba(255,255,255,${pul * 0.5})`; g.fillRect(GX + q.c * SZ + 3, GY + q.r * SZ + 3, SZ - 6, SZ - 6); }); }
-          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const d = S.grid[c + r * C]; if (!d) continue; const x = cx(c), y = cy(r); if (d.k === 'bar') { tire(g, x, y + 7, 16, 8.5); tire(g, x, y - 2, 15, 8); if (d.hp < 8) { g.fillStyle = `rgba(255,80,50,${(8 - d.hp) / 8 * 0.5})`; g.beginPath(); g.ellipse(x, y + 2, 16, 14, 0, 0, 7); g.fill(); } } else spikeArt(g, x, y, d.hp); }
-          g.save(); g.translate(cx(4), cy(4) + 8); g.scale(0.42, 0.42); g.translate(-DY.CX, -DY.CY); pile(g, S.tre / 100, t, 0); g.restore();
+          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const d = S.grid[c + r * C]; if (!d) continue; const x = cx(c), y = cy(r); if (d.k === 'bar') { const n = lv(d), top = d.hp - (n - 1) * 8; g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + 2, y + 13, 18, 7, 0, 0, 7); g.fill(); for (let q = 0; q < n; q++) tire(g, x + (q % 2 ? 1 : -1) * (q ? 1 : 0), y + 8 - q * 8.5, 16 - q * 0.5, 8.5); if (top < 7.5) { g.fillStyle = `rgba(255,80,50,${(8 - top) / 8 * 0.6})`; g.beginPath(); g.ellipse(x, y + 8 - (n - 1) * 8.5, 15, 8, 0, 0, 7); g.fill(); } const bp = n >= DJ.TALL; g.beginPath(); g.arc(x, y + 7 - (n - 1) * 8.5, 7.5, 0, 7); g.fillStyle = bp ? '#3fae4a' : '#22180f'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.3; g.stroke(); T(g, String(n), x, y + 7.5 - (n - 1) * 8.5, '700 11px "Fredoka",sans-serif', '#fff'); } else spikeArt(g, x, y, d.hp); }
+          g.save(); g.translate(cx(4), cy(4) + 2); g.scale(0.56, 0.56); g.translate(-DY.CX, -DY.CY); pile(g, S.tre / 100, t, 0); g.restore();
           [...S.en].sort((a, b) => a.y - b.y).forEach((e) => {
             const K = DJK[e.k], x = cx(e.x), y = cy(e.y); g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x, y + 13, K.r * 0.85, K.r * 0.28, 0, 0, 7); g.fill();
             g.save(); g.translate(x + (e.sh > 0 ? Math.sin(t * 60) * 2 : 0), y + 4 - (e.k === 'gull' ? 8 : 0)); const sc = e.k === 'boss' ? 0.78 : e.k === 'coon' ? 0.62 : 0.56; g.scale(sc, sc); critter(g, { k: e.k, sx: 0, sy: 0, tx: e.fx, ty: 0, ph: e.ph, sh: 0 }, 0, 0, t, 0, true); g.restore();
@@ -430,22 +433,22 @@ export function install(SH, U) {
           /* HUD */
           strip(g, api, cs.pts || {});
           panel(g, 10, 48, W - 20, 44, 10); const f = S.tre / 100;
-          T(g, 'TREASURE', 20, 62, '700 11px "Fredoka",sans-serif', '#f0d48a', 'left'); g.fillStyle = '#000'; rrect(g, 20, 70, 168, 14, 7); g.fill(); g.fillStyle = f > 0.5 ? '#6adb6a' : f > 0.25 ? '#ffb03b' : '#ff5a4a'; rrect(g, 21, 71, Math.max(6, 166 * f), 12, 6); g.fill(); T(g, String(S.tre), 104, 77.5, '700 12px "Fredoka",sans-serif', '#fff', 'center');
+          T(g, 'YOUR JUNK', 20, 62, '700 11px "Fredoka",sans-serif', '#f0d48a', 'left'); g.fillStyle = '#000'; rrect(g, 20, 70, 168, 14, 7); g.fill(); g.fillStyle = f > 0.5 ? '#6adb6a' : f > 0.25 ? '#ffb03b' : '#ff5a4a'; rrect(g, 21, 71, Math.max(6, 166 * f), 12, 6); g.fill(); T(g, String(S.tre), 104, 77.5, '700 12px "Fredoka",sans-serif', '#fff', 'center');
           T(g, 'SCRAP', 270, 62, '700 11px "Fredoka",sans-serif', '#bfe6ff', 'center'); T(g, String(S.scrap), 270, 80, '24px ' + L, '#fff', 'center');
-          const wl = t < 0 ? '' : t >= tot ? 'Last chance' : (build ? 'Build! ' + Math.ceil(DJ.BUILD - within) + 's' : 'Wave ' + (wi + 1) + '/' + WV + ' attacking');
+          const wl = tr < 0 ? '' : t >= tot ? 'Last chance' : (build ? 'Build! ' + Math.ceil(t < 0 ? DJ.BUILD - t : DJ.BUILD - within) + 's' : 'Wave ' + (wi + 1) + '/' + WV + ' attacking');
           T(g, wl, W / 2, 106, '700 14px "Fredoka",sans-serif', build ? '#9bf0a8' : '#ffb0a0');
-          T(g, build ? 'Red = where critters walk in. White = gulls (they fly).' : 'Tap the critters to bonk them!', W / 2, 124, '700 11px "Fredoka",sans-serif', 'rgba(255,255,255,.75)');
+          T(g, build ? 'Red = critters walk in. White = birds (stack walls 3 high!)' : 'Tap the critters to bonk them!', W / 2, 124, '700 11px "Fredoka",sans-serif', 'rgba(255,255,255,.75)');
           if (S.ban > 0) { S.ban -= dt; g.globalAlpha = Math.min(1, S.ban * 1.5); T(g, S.banT, W / 2, 255, '32px ' + L, '#ffe14a'); g.globalAlpha = 1; }
           /* tool bar */
           g.fillStyle = 'rgba(10,8,18,.88)'; g.fillRect(0, 490, W, 70);
           toolbar.forEach((b) => { const on = S.tool === b.id; pblock(g, b.x, 498, b.w, 54, '', on ? 'green' : 'wood', 9); if (on) { g.strokeStyle = '#fff6c0'; g.lineWidth = 3; rrect(g, b.x, 498, b.w, 54, 10); g.stroke(); } T(g, b.lab, b.x + b.w / 2, 518, '20px ' + L, '#fff'); T(g, b.sub, b.x + b.w / 2, 539, '700 12px "Fredoka",sans-serif', '#d8e6f0'); });
-          if (t < 0) { g.fillStyle = 'rgba(10,8,18,.6)'; g.fillRect(0, 130, W, 350); T(g, String(Math.ceil(-t)), W / 2, 250, '90px ' + L, '#ffd77a'); T(g, 'Guard YOUR treasure!', W / 2, 330, '28px ' + L, '#fff'); }
-          if (S.tre <= 0) T(g, 'Your treasure is gone!', W / 2, 300, '34px ' + L, '#ff9a8a');
+          if (pickOpen(tr)) drawPick(g, tr); else if (tr < 0) { T(g, String(Math.ceil(-tr)), W / 2, 236, '80px ' + L, '#ffd77a'); T(g, 'Get ready to build!', W / 2, 200, '24px ' + L, '#fff'); }
+          if (S.tre <= 0) T(g, 'Your junk is gone!', W / 2, 300, '34px ' + L, '#ff9a8a');
         }
       };
     },
     bot(b, sx, send, dt, now) {
-      const t = sx.t(), s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 20 + Math.random() * 70, next: 0, fin: 0 });
+      const t = sx.t() - DJ.PICK, s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 20 + Math.random() * 70, next: 0, fin: 0 });
       if (now() < dj.next) return; dj.next = now() + 1400; const tot = (sx.cs.W || 4) * DJ.P, f = Math.min(1, t / tot), tre = Math.max(0, Math.round(100 - dj.loss * f)), k = Math.round(f * 26 * (0.5 + dj.loss / 140));
       send({ s: tre, k }); if (t >= tot + 1 && !dj.fin) { dj.fin = 1; send({ s: tre, k, fin: 1 }); }
     }
