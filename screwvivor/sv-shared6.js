@@ -2,6 +2,7 @@
 // Great Escape (obstacle course) and Jumping to Conclusions (vanishing, moving and trap platforms).
 // The course is built from the challenge seed, and everything that moves is worked out from the race clock,
 // so every phone sees the same thing. Your own jumps run on your own phone, with no delay.
+import { panel, spr, pic, scene, ball } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, drawAvFor } from './sv-games.js';
 import { PROPS } from './sv-map.js';
 
@@ -105,17 +106,13 @@ const rep = (g, c, w, h, off, vw, y = 0) => { let x = -(((off % w) + w) % w); fo
 function backdrop(g, th, cam, vw, t) {
   if (th === 'jungle') {
     const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#4db4e6'); s.addColorStop(0.6, '#bfeaf2'); s.addColorStop(1, '#e8f6d8'); g.fillStyle = s; g.fillRect(0, 0, vw, H);
-    g.fillStyle = '#fff6c4'; g.beginPath(); g.arc(vw * 0.78, 92, 34, 0, 7); g.fill(); g.globalAlpha = 0.25; g.beginPath(); g.arc(vw * 0.78, 92, 52, 0, 7); g.fill(); g.globalAlpha = 1;
-    rep(g, layer('cl', 900, 200, (q) => { const r = mkRng(3); for (let i = 0; i < 6; i++) { const x = 80 + i * 145, y = 60 + r() * 90; q.fillStyle = 'rgba(255,255,255,.9)'; [[0, 0, 26], [26, 6, 20], [-26, 7, 19], [8, -13, 20]].forEach(([a, b, c]) => { q.beginPath(); q.ellipse(x + a, y + b, c * 1.2, c * 0.8, 0, 0, 7); q.fill(); }); } }), 900, 200, cam * 0.08 + t * 5, vw, 20);
-    rep(g, layer('m1', 1200, 300, (q, w, h) => { ridge(q, w, h, 120, 70, 5, '#8fc3cf', '#b5dccb'); }), 1200, 300, cam * 0.15, vw, 190);
-    rep(g, layer('m2', 1200, 300, (q, w, h) => { ridge(q, w, h, 130, 50, 9, '#5fa88a', '#7cc08c'); }), 1200, 300, cam * 0.28, vw, 250);
-    rep(g, layer('j1', 1000, 300, (q, w, h) => { canopy(q, w, h, 90, 12, '#3b8a52', '#7cc46a', 70); }), 1000, 300, cam * 0.45, vw, 290);
-    rep(g, layer('j2', 1000, 260, (q, w, h) => { canopy(q, w, h, 110, 21, '#2a6e40', '#5aa850', 60); }), 1000, 260, cam * 0.62, vw, 360);
+    { const q = g.createRadialGradient(vw * 0.78, 96, 0, vw * 0.78, 96, 150); q.addColorStop(0, 'rgba(255,250,215,.95)'); q.addColorStop(0.3, 'rgba(255,240,180,.4)'); q.addColorStop(1, 'rgba(255,240,180,0)'); g.fillStyle = q; g.fillRect(vw * 0.78 - 150, 0, 300, 250); g.fillStyle = '#fffbe6'; g.beginPath(); g.arc(vw * 0.78, 96, 27, 0, 7); g.fill(); }
+    for (let i = 0; i < 9; i++) { const P = Math.max(1100, vw + 260), x = (((i * 137 + 60 - cam * (0.05 + (i % 3) * 0.02) + t * (4 + i % 3)) % P) + P) % P - 120; if (x < vw + 120) spr(g, 'cloud', x, 60 + (i * 67) % 150, [1.1, 0.75, 0.9][i % 3]); }
+    [['ra_m', 0.15, 196], ['ra_j', 0.36, 268], ['ra_k', 0.6, 330]].forEach(([k, sp, y]) => { const im = pic(k); if (im) rep(g, im, 900, 300, cam * sp, vw, y); });
   } else {
     const s = g.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#1d1238'); s.addColorStop(0.45, '#5b1f4e'); s.addColorStop(0.75, '#c2453a'); s.addColorStop(1, '#ff9a3c'); g.fillStyle = s; g.fillRect(0, 0, vw, H);
     const st = mkRng(8); for (let i = 0; i < 40; i++) { const x = st() * vw, y = st() * 210; g.fillStyle = `rgba(255,240,210,${0.25 + 0.4 * Math.abs(Math.sin(t * 1.3 + i))})`; g.fillRect(x, y, 1.6, 1.6); }
-    rep(g, layer('v1', 1400, 420, (q, w, h) => { ridge(q, w, h, 270, 46, 4, '#6b2748', '#93343e'); [[360, 1], [1060, 0.72]].forEach(([cx, k]) => { q.fillStyle = '#4c1c3e'; q.beginPath(); q.moveTo(cx - 250 * k, h); q.quadraticCurveTo(cx - 90 * k, h - 150 * k, cx - 44 * k, h - 330 * k); q.lineTo(cx + 44 * k, h - 330 * k); q.quadraticCurveTo(cx + 90 * k, h - 150 * k, cx + 250 * k, h); q.fill(); q.fillStyle = '#ffb13a'; q.beginPath(); q.ellipse(cx, h - 330 * k, 44 * k, 9 * k, 0, 0, 7); q.fill(); q.strokeStyle = '#ff6a22'; q.lineWidth = 9 * k; q.lineCap = 'round'; q.beginPath(); q.moveTo(cx - 10 * k, h - 326 * k); q.quadraticCurveTo(cx - 34 * k, h - 210 * k, cx - 12 * k, h - 120 * k); q.moveTo(cx + 16 * k, h - 326 * k); q.quadraticCurveTo(cx + 30 * k, h - 250 * k, cx + 60 * k, h - 190 * k); q.stroke(); q.strokeStyle = '#ffd86a'; q.lineWidth = 3 * k; q.stroke(); }); }), 1400, 420, cam * 0.12, vw, 110);
-    rep(g, layer('v2', 1100, 300, (q, w, h) => { ridge(q, w, h, 150, 74, 14, '#3a1530', '#571c33'); }), 1100, 300, cam * 0.34, vw, 270);
+    [['rv_1', 0.12, 110, 420], ['rv_2', 0.34, 270, 300]].forEach(([k, sp, y, hh]) => { const im = pic(k); if (im) rep(g, im, 900, hh, cam * sp, vw, y); });
   }
 }
 function floorOf(g, th, cam, vw, t) {
@@ -193,7 +190,7 @@ export const raceHost = (lv) => {
 export function race(U, course) {
   const { colOf, shortName } = U, N = (o) => clamp(Number(o.len) || 12, 4, 30);
   const lv = (seed, o) => course(String(seed), N(o));
-  const bar = (g, L_, cs, me, px, x, y, w, api, big) => { const h = big ? 14 : 9; g.fillStyle = 'rgba(8,14,18,.78)'; rrect(g, x, y, w, h, h / 2); g.fill(); g.fillStyle = 'rgba(255,255,255,.22)'; rrect(g, x + 3, y + h / 2 - 1.5, w - 6, 3, 1.5); g.fill(); T(g, '\u2691', x + w - 4, y - (big ? 8 : 4), (big ? 20 : 13) + 'px sans-serif', '#ffd77a'); cs.us.filter((u) => u !== me).concat(cs.us.includes(me) ? [me] : []).forEach((u) => { const p = cs.fin && cs.fin[u] ? 1 : clamp((px[u] || 0) / L_.end, 0, 1), r = big ? 13 : u === me ? 8 : 6.5, cx = x + 8 + p * (w - 16), cy = y + h / 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = u === me ? '#ffd77a' : colOf(cs.us, u); g.fill(); g.strokeStyle = OL; g.lineWidth = 1.6; g.stroke(); const av = api.av && api.av(u); if (av) drawAvFor(av, g, cx, cy + r * 0.86, r * 1.75, { pose: 'face_happy', shadow: false, pf: false }); }); };
+  const bar = (g, L_, cs, me, px, x, y, w, api, big) => { const h = big ? 14 : 9; panel(g, x, y, w, h, h / 2); g.fillStyle = 'rgba(255,255,255,.22)'; rrect(g, x + 3, y + h / 2 - 1.5, w - 6, 3, 1.5); g.fill(); T(g, '\u2691', x + w - 4, y - (big ? 8 : 4), (big ? 20 : 13) + 'px sans-serif', '#ffd77a'); cs.us.filter((u) => u !== me).concat(cs.us.includes(me) ? [me] : []).forEach((u) => { const p = cs.fin && cs.fin[u] ? 1 : clamp((px[u] || 0) / L_.end, 0, 1), r = big ? 13 : u === me ? 8 : 6.5, cx = x + 8 + p * (w - 16), cy = y + h / 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = u === me ? '#ffd77a' : colOf(cs.us, u); g.fill(); g.strokeStyle = OL; g.lineWidth = 1.6; g.stroke(); const av = api.av && api.av(u); if (av) drawAvFor(av, g, cx, cy + r * 0.86, r * 1.75, { pose: 'face_happy', shadow: false, pf: false }); }); };
   return {
     pubMs: 150,
     host: raceHost(lv),

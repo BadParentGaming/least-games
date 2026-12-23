@@ -1,11 +1,12 @@
 // SCREWVIVOR shared-board challenges, part 2: Quick Draw, Don't Blink,
 // Get Off My Island, Bombs Away and Fishy Business. Each has a host half (the referee) and a
 // phone half (draws the board, sends this player's moves) and a bot half for testing.
+import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
 import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv, drawAvFor } from './sv-games.js';
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
-  const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(txt, x, y); };
+  const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.textAlign = al; g.textBaseline = 'middle'; const z = parseFloat((/([\d.]+)px/.exec(font) || [0, 14])[1]); if (z >= 10 && col !== '#102') { g.lineJoin = 'round'; g.lineWidth = Math.max(2.4, z * 0.17); g.strokeStyle = 'rgba(22,12,6,.8)'; g.strokeText(txt, x, y); } g.fillStyle = col; g.fillText(txt, x, y); };
   const L = '"Lilita One",sans-serif', F = '700 14px "Fredoka",sans-serif';
   const disc = (g, x, y, col, label, a = 1, me = false, r = 13) => {
     g.globalAlpha = a; g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, y + r * 0.8, r * 0.9, r * 0.35, 0, 0, 7); g.fill();
@@ -110,7 +111,7 @@ export function install(SH, U) {
           g.fillStyle = '#e8e8e8'; g.fillRect(0, 536, W, 6); g.fillStyle = '#ffd34a'; g.fillRect(0, 548, W, 3);
         });
         const LAMPS = [['#ff3b30', '#5a1612'], ['#ffd21f', '#5a4a10'], ['#3a8bff', '#14305a'], ['#2bdc6a', '#0f4a26']];
-        const lamp = (g, x, y, i, on, t) => { const [c, d] = LAMPS[i]; if (on) { const gl = g.createRadialGradient(x, y, 4, x, y, 64); gl.addColorStop(0, c + 'cc'); gl.addColorStop(1, c + '00'); g.fillStyle = gl; g.beginPath(); g.arc(x, y, 64, 0, 7); g.fill(); } g.fillStyle = '#05060a'; g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); g.fillStyle = on ? c : d; g.beginPath(); g.arc(x, y, 22, 0, 7); g.fill(); if (on) { g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(x - 7, y - 8, 7, 4, -0.6, 0, 7); g.fill(); } };
+        const lamp = (g, x, y, i, on, t) => { const [c, d] = LAMPS[i]; if (on) { const gl = g.createRadialGradient(x, y, 4, x, y, 64); gl.addColorStop(0, c + 'cc'); gl.addColorStop(1, c + '00'); g.fillStyle = gl; g.beginPath(); g.arc(x, y, 64, 0, 7); g.fill(); } ball(g, x, y, 23, on ? c : d); if (on) { g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); } };
         return {
           frame(t, dt) {
             const g = api.g, cs = api.cs(), now = api.now(); if (!cs.N) { sky(g, '#222', '#111'); return; }
@@ -149,13 +150,12 @@ export function install(SH, U) {
               if (ph === 'wait') { T(g, st.early ? 'Too early!' : 'Steady\u2026', W / 2, 112, '46px ' + L, st.early ? '#ffb0a0' : '#fff'); T(g, st.early ? '-1 point' : 'Wait for the outlaw to draw', W / 2, 152, '700 17px "Fredoka",sans-serif', '#fff'); }
               if (st.sent && !st.early && !rs) T(g, st.myRt + ' ms', W / 2, 208, '38px ' + L, '#fff');
             } else {
-              g.drawImage(streetBG, 0, 0);
+              scene(g, 'street', 0, '#12163a');
               const slot = Math.floor(now / 1100), rr = mkRng(hashStr(api.seed + ':s:' + slot + ':' + cs.round)); let decoy = -1; if (ph === 'wait' && rr() < 0.35 && (now % 1100) < 380) decoy = rr() < 0.5 ? 1 : 2;
-              g.fillStyle = '#6a6e78'; g.fillRect(W / 2 - 7, 330, 14, 100); g.fillStyle = '#10121a'; rrect(g, W / 2 - 46, 80, 92, 254, 22); g.fill(); g.strokeStyle = '#3a3e4a'; g.lineWidth = 4; g.stroke();
-              const goLamp = ph === 'go' || (rs != null); for (let i = 0; i < 4; i++) { const on = i === 0 ? (ph === 'wait' && decoy < 0) || (ph === 'wait' && decoy >= 0 && false) : i === 3 ? ph === 'go' : (ph === 'wait' && decoy === i); lamp(g, W / 2, 118 + i * 62, i, on || (rs && i === 3 && first != null && false), tm); }
+              spr(g, 'traffic', W / 2, 84); const goLamp = ph === 'go' || (rs != null); for (let i = 0; i < 4; i++) { const on = i === 0 ? (ph === 'wait' && decoy < 0) || (ph === 'wait' && decoy >= 0 && false) : i === 3 ? ph === 'go' : (ph === 'wait' && decoy === i); lamp(g, W / 2, 118 + i * 62, i, on || (rs && i === 3 && first != null && false), tm); }
               if (ph === 'go') { for (let k = 0; k < 3; k++) { const q = ((since * 1.4 + k / 3) % 1); g.strokeStyle = `rgba(60,255,140,${(1 - q) * 0.7})`; g.lineWidth = 5; g.beginPath(); g.arc(W / 2, 118 + 3 * 62, 26 + q * 120, 0, 7); g.stroke(); }
-                const k = Math.min(1, since * 7); g.save(); g.translate(W / 2, 400); g.scale(k, k); g.fillStyle = '#12301e'; rrect(g, -150, -36, 300, 72, 16); g.fill(); g.strokeStyle = '#2bdc6a'; g.lineWidth = 5; g.stroke(); T(g, 'GO! GO! GO!', 0, 2, '40px ' + L, '#7dffae'); g.restore(); }
-              if (ph === 'wait') { g.fillStyle = 'rgba(8,12,30,.75)'; rrect(g, 30, 352, W - 60, 66, 14); g.fill(); }
+                const k = Math.min(1, since * 7); g.save(); g.translate(W / 2, 400); g.scale(k, k); panel(g, -150, -36, 300, 72, 16); g.strokeStyle = '#2bdc6a'; g.lineWidth = 4; rrect(g, -147, -33, 294, 66, 14); g.stroke(); T(g, 'GO! GO! GO!', 0, 2, '40px ' + L, '#7dffae'); g.restore(); }
+              if (ph === 'wait') { panel(g, 30, 352, W - 60, 66, 14); }
               if (ph === 'wait') T(g, st.early ? 'Too early!' : 'Wait for GREEN', W / 2, 372, '30px ' + L, st.early ? '#ff9a8a' : '#fff');
               if (ph === 'wait') T(g, st.early ? '-1 point' : 'Yellow and blue are fakes', W / 2, 400, '700 15px "Fredoka",sans-serif', 'rgba(255,255,255,.9)');
               if (st.sent && !st.early && !rs) T(g, st.myRt + ' ms', W / 2, 455, '38px ' + L, '#fff');
@@ -165,7 +165,7 @@ export function install(SH, U) {
               if (!ok) { g.fillStyle = '#ff8a2a'; g.beginPath(); g.arc(sx0, 500, 26, 0, 7); g.fill(); }
             }
             if (rs) {
-              g.fillStyle = 'rgba(10,20,30,.72)'; rrect(g, 20, 70, W - 40, 300, 14); g.fill();
+              panel(g, 20, 70, W - 40, 300, 14);
               T(g, `Round ${Math.min(cs.round + 1, cs.N)} of ${cs.N}`, W / 2, 92, F, '#f0d48a');
               const rows = rs.order.slice(0, 6); if (!rows.length) T(g, 'Nobody tapped!', W / 2, 200, '24px ' + L, '#fff');
               rows.forEach((r, i) => { const y = 124 + i * 38; T(g, (i + 1) + '. ' + (r.u === api.me ? 'You' : shortName(api.name(r.u))), 40, y, '19px ' + L, r.u === api.me ? '#ffd77a' : '#f6ead0', 'left'); T(g, r.rt + ' ms', W - 40, y, '700 17px "Fredoka",sans-serif', '#fff', 'right'); });
@@ -256,22 +256,15 @@ export function install(SH, U) {
             IR.rock.forEach((k) => { if (k.d > R + 4) return; g.fillStyle = k.k ? '#b8a07a' : '#8c8c94'; g.beginPath(); g.ellipse(IS.CX + k.x, IS.CY + k.y, k.s * 1.3, k.s, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(IS.CX + k.x - 1, IS.CY + k.y - 1, k.s * 0.5, k.s * 0.35, 0, 0, 7); g.fill(); });
             g.lineWidth = 1.6; g.lineCap = 'round'; IR.grass.forEach((k) => { if (k.d > gR - 6) return; g.strokeStyle = '#3f8a2c'; const sw = Math.sin(t * 2 + k.p) * 1.2; g.beginPath(); g.moveTo(IS.CX + k.x - 2, IS.CY + k.y); g.lineTo(IS.CX + k.x - 2 + sw, IS.CY + k.y - 5 * k.s); g.moveTo(IS.CX + k.x + 1, IS.CY + k.y); g.lineTo(IS.CX + k.x + 1 + sw, IS.CY + k.y - 6.5 * k.s); g.stroke(); });
             IR.flow.forEach((k) => { if (k.d > gR - 8) return; g.fillStyle = k.c; g.beginPath(); g.arc(IS.CX + k.x, IS.CY + k.y, 2.4, 0, 7); g.fill(); g.fillStyle = '#ffe36a'; g.beginPath(); g.arc(IS.CX + k.x, IS.CY + k.y, 0.9, 0, 7); g.fill(); }); }
-          /* palm tree trunk and shadow (fronds are drawn over the players) */
-          { const px = IS.CX, py = IS.CY + 4, sw = Math.sin(t * 1.3) * 3; g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(px + 16, py + 4, 34, 10, 0, 0, 7); g.fill();
-            g.lineCap = 'round'; g.strokeStyle = '#6e4a24'; g.lineWidth = 11; g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px - 8, py - 34, px + sw * 0.4, py - 70); g.stroke(); g.strokeStyle = '#8b6234'; g.lineWidth = 7; g.beginPath(); g.moveTo(px + 1, py); g.quadraticCurveTo(px - 7, py - 34, px + sw * 0.4 + 1, py - 70); g.stroke();
-            g.strokeStyle = 'rgba(60,35,12,.55)'; g.lineWidth = 1.4; for (let i = 1; i < 7; i++) { const f = i / 7, x0 = px - 8 * 2 * f * (1 - f) + sw * 0.4 * f * f, y0 = py - 70 * f + 0; g.beginPath(); g.moveTo(x0 - 5, y0 + 1); g.lineTo(x0 + 5, y0 - 1); g.stroke(); } }
           if (R <= IS.R0 - 1 && cs.alive) { g.strokeStyle = 'rgba(255,90,70,.7)'; g.lineWidth = 3; g.setLineDash([8, 6]); g.beginPath(); g.arc(IS.CX, IS.CY, R + 6, 0, 7); g.stroke(); g.setLineDash([]); }
           const draw = (u, o, isMe) => { const fell = o.fall; const sc = fell ? Math.max(0, 1 - fell * 1.6) : 1; if (sc <= 0) return; g.save(); g.translate(o.x, o.y); g.scale(sc, sc); g.rotate(fell ? fell * 6 : 0); g.translate(-o.x, -o.y);
             if (isMe) { const ok = drawAv(g, o.x, o.y + 16, 40, { flip: me.fx > 0 ? false : true, pose: me.lunge ? 'axswing' : undefined, walk: me.vx || me.vy ? 0 : undefined, shadow: true }); if (!ok) disc(g, o.x, o.y, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', o.x, o.y - 32, '700 11px "Fredoka",sans-serif', '#ffd77a'); }
             else if (!avOther(api, g, u, o, o.y + 16, shortName(api.name(u)), 0.95, 40)) disc(g, o.x, o.y, colOf(cs.us, u), shortName(api.name(u)), 0.95, false, 13); g.restore(); };
-          { const tg = target(), list = cs.us.filter((u) => u !== api.me && others[u]).map((u) => ({ u, o: others[u], y: others[u].y + (others[u].oy || 0) })); if (isAlive || me.fall) list.push({ u: api.me, o: me, y: me.y, me: true }); list.sort((a, b) => a.y - b.y);
-            list.forEach((e) => { if (e.me) { draw(e.u, me, true); return; } const o = e.o; if (api.live() && isAlive && e.u === tg && !o.fall) { g.strokeStyle = `rgba(255,80,60,${0.55 + 0.35 * Math.sin(t * 9)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(o.x + (o.ox || 0), o.y + (o.oy || 0) + 14, 20, 8, 0, 0, 7); g.stroke(); } draw(e.u, { x: o.x + (o.ox || 0), y: o.y + (o.oy || 0), fall: o.fall, fx: o.fx }, false); }); }
-          /* palm fronds */
-          { const px = IS.CX, py = IS.CY + 4, sw = Math.sin(t * 1.3) * 3, hx = px + sw * 0.4, hy = py - 70; g.globalAlpha = 0.82; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.3, ln = 46 + (i % 2) * 8, wv = Math.sin(t * 1.8 + i) * 4, ex = hx + Math.cos(a) * ln, ey = hy + Math.sin(a) * ln * 0.55 + 14 + wv; g.fillStyle = i % 2 ? '#2f8f3a' : '#3ea84a'; g.strokeStyle = '#1f6e2c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + ex) / 2 + Math.sin(a) * 9, (hy + ey) / 2 - 16, ex, ey); g.quadraticCurveTo((hx + ex) / 2 - Math.sin(a) * 9, (hy + ey) / 2 - 4, hx, hy); g.closePath(); g.fill(); g.stroke(); }
-            g.globalAlpha = 1; g.fillStyle = '#5a3a1a'; [[-5, 3], [4, 4], [0, 8]].forEach(([dx, dy]) => { g.beginPath(); g.arc(hx + dx, hy + dy, 4.2, 0, 7); g.fill(); }); g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(hx - 6, hy + 2, 1.4, 0, 7); g.fill(); }
+          { const tg = target(), list = cs.us.filter((u) => u !== api.me && others[u]).map((u) => ({ u, o: others[u], y: others[u].y + (others[u].oy || 0) })); if (isAlive || me.fall) list.push({ u: api.me, o: me, y: me.y, me: true }); list.push({ palm: 1, y: IS.CY - 8 }); list.sort((a, b) => a.y - b.y);
+            list.forEach((e) => { if (e.palm) { g.fillStyle = 'rgba(0,30,0,.22)'; g.beginPath(); g.ellipse(IS.CX + 14, IS.CY + 6, 40, 13, 0, 0, 7); g.fill(); mprop(g, 'palm0', IS.CX - 6, IS.CY + 6 , 1.5, { a: 0.95 }); return; } if (e.me) { draw(e.u, me, true); return; } const o = e.o; if (api.live() && isAlive && e.u === tg && !o.fall) { g.strokeStyle = `rgba(255,80,60,${0.55 + 0.35 * Math.sin(t * 9)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(o.x + (o.ox || 0), o.y + (o.oy || 0) + 14, 20, 8, 0, 0, 7); g.stroke(); } draw(e.u, { x: o.x + (o.ox || 0), y: o.y + (o.oy || 0), fall: o.fall, fx: o.fx }, false); }); }
           fxs.forEach((f) => { f.l -= dt; const a = Math.max(0, f.l * 2), r = 10 + (0.5 - f.l) * 62; g.save(); g.translate(f.x, f.y - 10); g.globalAlpha = Math.min(1, a); g.fillStyle = '#fff3a0'; g.strokeStyle = '#ff7a2a'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 16; i++) { const aa = i / 16 * 6.283, rr = i % 2 ? r * 0.5 : r; g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr); } g.closePath(); g.fill(); g.stroke(); T(g, 'BONK!', 0, 4, '16px "Lilita One",sans-serif', '#c2410c'); g.restore(); }); for (let i = fxs.length - 1; i >= 0; i--) if (fxs[i].l <= 0) fxs.splice(i, 1);
           ring.forEach((r) => { r.l -= dt; g.strokeStyle = `rgba(255,255,255,${Math.max(0, r.l * 2)})`; g.lineWidth = 3; g.beginPath(); g.arc(r.x, r.y, 30 * (1 - r.l * 2), 0, 7); g.stroke(); }); for (let i = ring.length - 1; i >= 0; i--) if (ring[i].l <= 0) ring.splice(i, 1);
-          g.restore(); const nAl = (cs.alive || []).length; g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 40, 10); g.fill();
+          g.restore(); const nAl = (cs.alive || []).length; panel(g, 8, 8, W - 16, 40, 10);
           T(g, t < 0 ? 'Get ready' : `${nAl} left · pushes ${(cs.push || {})[api.me] || 0}`, W / 2, 28, '700 15px "Fredoka",sans-serif', '#f6ead0');
           if (!isAlive && !me.fall && cs.us.includes(api.me)) T(g, 'You fell in! Watching…', W / 2, 520, '22px ' + L, '#ffd77a');
           if (cs.done) T(g, nAl === 1 ? ((cs.alive[0] === api.me ? 'You' : api.name(cs.alive[0])) + ' won!') : 'Time!', W / 2, 520, '26px ' + L, '#ffd77a');
@@ -356,15 +349,14 @@ export function install(SH, U) {
           api.pub({ gx: me.x, gy: me.y });
           const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.gx == null) return; const o = others[u] || (others[u] = { x: cx(q.gx), y: cy(q.gy) }); if (Math.abs(cx(q.gx) - o.x) > 1.5) o.fx = cx(q.gx) - o.x; o.x += (cx(q.gx) - o.x) * Math.min(1, dt * 14); o.y += (cy(q.gy) - o.y) * Math.min(1, dt * 14); });
           (cs.expl || []).forEach((e) => { if (!seenE[e.id]) { seenE[e.id] = 1; SFX.bad && tone(120, 0.2, 'sawtooth', 0.08, 0.6); } });
-          sky(g, '#2a3a2a', '#1a2a1a');
-          for (let y = 0; y < BM.R; y++) for (let x = 0; x < BM.C; x++) { const id = y * BM.C + x, X = x * BM.T, Y = BM.OY + y * BM.T; g.fillStyle = (x + y) % 2 ? '#5a8a4a' : '#528244'; g.fillRect(X, Y, BM.T, BM.T);
-            if (lay.pill.has(id)) { g.fillStyle = '#6a6a72'; g.fillRect(X + 2, Y + 2, BM.T - 4, BM.T - 4); g.fillStyle = '#8a8a92'; g.fillRect(X + 2, Y + 2, BM.T - 4, 7); }
-            else if (lay.block.has(id) && !(cs.gone || []).includes(id)) { g.fillStyle = '#9a6a3a'; g.fillRect(X + 3, Y + 3, BM.T - 6, BM.T - 6); g.strokeStyle = '#6a4220'; g.lineWidth = 2; g.strokeRect(X + 5, Y + 5, BM.T - 10, BM.T - 10); g.beginPath(); g.moveTo(X + 5, Y + 5); g.lineTo(X + BM.T - 5, Y + BM.T - 5); g.moveTo(X + BM.T - 5, Y + 5); g.lineTo(X + 5, Y + BM.T - 5); g.stroke(); } }
-          (cs.bombs || []).forEach((b) => { const left = (BM.FUSE - (now - b.at)) / 1000, pulse = 1 + Math.sin(now / (left < 0.8 ? 40 : 110)) * 0.1; g.fillStyle = '#16161a'; g.beginPath(); g.arc(cx(b.x), cy(b.y) + 2, 13 * pulse, 0, 7); g.fill(); g.fillStyle = '#555'; g.beginPath(); g.arc(cx(b.x) - 4, cy(b.y) - 3, 4, 0, 7); g.fill(); g.strokeStyle = '#ffd34a'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx(b.x) + 4, cy(b.y) - 9); g.lineTo(cx(b.x) + 9, cy(b.y) - 16); g.stroke(); g.fillStyle = '#ff6a2a'; g.beginPath(); g.arc(cx(b.x) + 9, cy(b.y) - 16, 3 + Math.sin(now / 50), 0, 7); g.fill(); });
-          (cs.expl || []).forEach((e) => { const age = now - e.at; if (age > BM.FLAME || age < -200) return; const a = 1 - age / BM.FLAME; e.cells.forEach(([x, y]) => { g.fillStyle = `rgba(255,${120 + Math.floor(a * 100)},40,${0.55 + a * 0.4})`; g.fillRect(x * BM.T + 3, BM.OY + y * BM.T + 3, BM.T - 6, BM.T - 6); g.fillStyle = `rgba(255,240,160,${a * 0.8})`; g.fillRect(x * BM.T + 11, BM.OY + y * BM.T + 11, BM.T - 22, BM.T - 22); }); });
+          scene(g, 'court', 0, '#6aa242');
+          for (let y = 0; y < BM.R; y++) for (let x = 0; x < BM.C; x++) { const id = y * BM.C + x, X = x * BM.T, Y = BM.OY + y * BM.T;
+            if (lay.pill.has(id)) spr(g, 'pil', X + 20, Y + 19, 0.97); else if (lay.block.has(id) && !(cs.gone || []).includes(id)) spr(g, 'crate2', X + 20, Y + 20.5, 0.66); }
+          (cs.bombs || []).forEach((b) => { const left = (BM.FUSE - (now - b.at)) / 1000, pulse = 1 + Math.sin(now / (left < 0.8 ? 40 : 110)) * 0.1; if (left < 0.8) pglow(g, cx(b.x), cy(b.y), 30, '255,80,40', 0.6 + 0.3 * Math.sin(now / 40)); spr(g, 'cocobomb', cx(b.x) - 1, cy(b.y) + 4, 0.78 * pulse); pglow(g, cx(b.x) + 12, cy(b.y) - 16, 8 + 4 * Math.random(), '255,210,90', 0.9); });
+          (cs.expl || []).forEach((e) => { const age = now - e.at; if (age > BM.FLAME || age < -200) return; const a = Math.max(0, Math.min(1, 1 - age / BM.FLAME)), k = Math.min(1, (age + 200) / 220); e.cells.forEach(([x, y], n) => { pglow(g, cx(x), cy(y), 34, '255,150,50', a * 0.8); g.globalAlpha = Math.min(1, a * 2.2); if (n === 0) spr(g, 'blast', cx(x), cy(y), 0.42 * k * (1.1 + 0.1 * Math.sin(now / 40)), { rot: now / 260 }); else { flame(g, cx(x), cy(y) + 17, 33 * k * (0.75 + 0.25 * a), 15, now / 1000 * 1.6, x * 3 + y); } g.globalAlpha = 1; }); });
           cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o || !(cs.alive || []).includes(u)) return; if (!avOther(api, g, u, o, o.y + 14, shortName(api.name(u)).slice(0, 7), 0.95, 38)) disc(g, o.x, o.y - 2, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), 0.95, false, 13); });
           if (isAlive) { const ok = drawAv(g, cx(me.x), cy(me.y) + 16, 38, { flip: me.face > 0 ? false : true, shadow: true }); if (!ok) disc(g, cx(me.x), cy(me.y) - 2, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', cx(me.x), cy(me.y) - 22, '700 10px "Fredoka",sans-serif', '#ffd77a'); }
-          g.fillStyle = 'rgba(10,32,25,.88)'; rrect(g, 8, 8, W - 16, 48, 10); g.fill(); const nAl = (cs.alive || []).length;
+          panel(g, 8, 8, W - 16, 48, 10); const nAl = (cs.alive || []).length;
           T(g, t < 0 ? 'Get ready' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive ? '#7fe08a' : '#ff6b5b'); T(g, 'One bomb at a time. Blocks hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');
           if (cs.done) T(g, nAl === 1 ? ((cs.alive[0] === api.me ? 'You' : api.name(cs.alive[0])) + ' won!') : 'Time!', W / 2, 300, '34px ' + L, '#ffd77a');
         }
@@ -424,7 +416,8 @@ export function install(SH, U) {
         if (best) { api.send({ c: best.i }); SFX.tap(); } else SFX.bad && 0;
       });
       const drawFish = (g, f, x, y, dir, col, hooked, shake) => {
-        const ty = FY_T[f.ty], w = ty.w; g.save(); g.translate(x + (shake || 0), y); g.scale(dir, 1);
+        const ty = FY_T[f.ty], w = ty.w; { const q = performance.now() / 1000; g.fillStyle = 'rgba(0,30,50,.25)'; g.beginPath(); g.ellipse(x + 4, y + w * 0.9 + 6, w, w * 0.3, 0, 0, 7); g.fill(); if (ty.n === 'golden') pglow(g, x, y, 46, '255,220,100', 0.45 + 0.2 * Math.sin(q * 5)); if (spr(g, 'fish' + f.ty, x + (shake || 0), y, 1, { flip: dir < 0, rot: ty.n === 'boot' ? Math.sin(q * 1.4 + f.ph) * 0.3 : Math.sin(q * 7 + f.ph) * 0.06, sx: ty.n === 'boot' ? 1 : 1 + Math.sin(q * 9 + f.ph) * 0.045 })) return; }
+        g.save(); g.translate(x + (shake || 0), y); g.scale(dir, 1);
         if (ty.n === 'boot') { g.fillStyle = '#7a5a3a'; g.fillRect(-8, -12, 12, 20); g.fillRect(-8, 4, 22, 8); g.fillStyle = '#4a3220'; g.fillRect(-8, 10, 22, 3); g.restore(); return; }
         g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, w, w * 0.55, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-w + 2, 0); g.lineTo(-w - 10, -9 + Math.sin(performance.now() / 120 + f.ph) * 3); g.lineTo(-w - 10, 9 + Math.sin(performance.now() / 120 + f.ph) * 3); g.closePath(); g.fill();
         g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(2, w * 0.18, w * 0.7, w * 0.2, 0, 0, 7); g.fill();
@@ -435,8 +428,9 @@ export function install(SH, U) {
         frame(t, dt) {
           const g = api.g, cs = api.cs(), now = api.now(); if (!cs.us) return; if (!fish || nF !== cs.us.length) { nF = cs.us.length; fish = fyFish(api.seed, nF, api.limit); }
           Object.keys(cs.done || {}).forEach((i) => { if (seen[i]) return; seen[i] = 1; const u = cs.done[i], f = fish[i]; if (!f || !u) return; const p = fyPos(f, Math.min(t, f.t + 40)), ty = FY_T[f.ty]; if (u === api.me) { pops.push({ x: ((cs.hook || {})[i] || {}).x || p.x, y: 200, txt: (ty.pts > 0 ? '+' : '') + ty.pts, c: ty.pts > 0 ? '#ffd77a' : '#ff6b5b', l: 1 }); ty.pts > 0 ? SFX.good() : SFX.bad(); } });
-          sky(g, '#2a8ab8', '#0c3a5a'); g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 2; for (let i = 0; i < 9; i++) { const y = 70 + i * 55 + Math.sin(t + i) * 4; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= W; x += 30) g.lineTo(x, y + Math.sin(x / 30 + t * 1.5 + i) * 3); g.stroke(); }
-          g.fillStyle = 'rgba(58,150,70,.55)'; [[40, 100], [300, 180], [120, 470], [260, 520]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 18, 0.3, 6.0); g.lineTo(x, y); g.fill(); });
+          scene(g, 'pond', 0, '#1f94b4');
+          g.save(); g.globalCompositeOperation = 'screen'; for (let i = 0; i < 5; i++) { const x = 20 + i * 86 + Math.sin(t * 0.35 + i * 2) * 26, a = 0.1 + 0.05 * Math.sin(t * 0.8 + i * 1.7), q = g.createLinearGradient(0, 0, 0, 480); q.addColorStop(0, `rgba(190,255,245,${a})`); q.addColorStop(1, 'rgba(190,255,245,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 30, 0); g.lineTo(x - 30, 480); g.lineTo(x - 100, 480); g.closePath(); g.fill(); } g.restore();
+          for (let i = 0; i < 16; i++) { const q = (t * (0.05 + (i % 4) * 0.014) + i * 0.137) % 1, x = (i * 83) % W + Math.sin(t * 1.6 + i) * 5, y = 540 - q * 480, r = 1.4 + (i % 4) * 0.8; g.strokeStyle = `rgba(230,255,255,${0.55 * (1 - q)})`; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
           if (t >= 0) fish.forEach((f) => { if (t < f.t || (cs.done || {})[f.i] != null) return; const h = (cs.hook || {})[f.i]; if (h) return; const p = fyPos(f, t); if (p.x < -35 || p.x > W + 35) return; drawFish(g, f, p.x, p.y, f.dir, FY_T[f.ty].col, false, 0); });
           Object.keys(cs.hook || {}).forEach((i) => { const h = cs.hook[i], f = fish[i], ty = FY_T[f.ty], mine = h.u === api.me, left = Math.max(0, (h.exp - now) / 3600);
             g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(h.x, 0); g.lineTo(h.x, h.y - 10); g.stroke();
@@ -444,7 +438,7 @@ export function install(SH, U) {
             T(g, mine ? `TAP! ${h.n}/${ty.k}` : shortName(api.name(h.u)), h.x, h.y - 50, '700 14px "Fredoka",sans-serif', mine ? '#ffd77a' : '#fff'); });
           pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); T(g, p.txt, p.x, p.y, '26px ' + L, p.c); g.globalAlpha = 1; }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1);
           strip(g, api, cs.pts || {});
-          g.fillStyle = 'rgba(10,32,25,.8)'; rrect(g, W / 2 - 150, H - 40, 300, 30, 9); g.fill(); T(g, 'minnow 1 · perch 2 · bass 4 · golden 10 · boot -3', W / 2, H - 25, '600 12px "Fredoka",sans-serif', '#f6ead0');
+          panel(g, W / 2 - 150, H - 40, 300, 30, 9); T(g, 'minnow 1 · perch 2 · bass 4 · golden 10 · boot -3', W / 2, H - 25, '600 12px "Fredoka",sans-serif', '#f6ead0');
         }
       };
     },

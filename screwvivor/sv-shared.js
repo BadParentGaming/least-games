@@ -1,7 +1,8 @@
 // SCREWVIVOR shared-board challenges: everyone plays on the same board at the same time.
 // Each game has a host half (runs inside the host page and settles who got what)
 // and a phone half (draws the board and sends this player's moves).
-import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ, drawAv } from './sv-games.js';
+import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
+import { PLK, W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ, drawAv } from './sv-games.js';
 import { beachBG, basket, snack as snackArt, cookie as cookieArt, cookieTable } from './sv-art.js';
 
 export const SH = {};
@@ -17,7 +18,7 @@ const shortName = (n) => (n.length > 11 ? n.slice(0, 10) + '…' : n);
 function strip(g, api, pts) {
   const us = api.cs().us || [], order = byScore(us, pts), me = api.me;
   let show = order.slice(0, 3); if (!show.includes(me) && us.includes(me)) show = show.slice(0, 2).concat(me);
-  g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, 8, 8, W - 16, 34, 10); g.fill();
+  panel(g, 8, 8, W - 16, 34, 10);
   g.font = '700 13px "Fredoka",sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
   show.forEach((u, i) => { g.fillStyle = u === me ? '#ffd77a' : colOf(us, u); g.fillText(`${order.indexOf(u) + 1}. ${u === me ? 'You' : shortName(api.name(u))} ${pts[u] || 0}`, 8 + (W - 16) * (i + 0.5) / show.length, 25); });
 }
@@ -70,26 +71,25 @@ SH['face-off'] = {
         if (document.querySelectorAll('#foBtns button').length !== (cs.us || []).length) buildBtns();
         if (cs.q !== lastQ || cs.phase !== lastPhase) { if (cs.q !== lastQ) { myPick = null; document.querySelectorAll('#foBtns button').forEach((x) => x.setAttribute('aria-pressed', 'false')); } if (cs.phase === 'reveal' && lastPhase === 'ask') { const ok = cs.rev && (cs.rev.got || []).includes(api.me); ok ? SFX.good() : SFX.bad(); } lastQ = cs.q; lastPhase = cs.phase; }
         if (cs.done && !api.over()) api.finish();
-        sky(g, '#123a4a', '#0a2019');
+        scene(g, 'tribal', 0, '#1a1c4a');
         const N = cs.qs.length, q = cs.qs[Math.min(cs.q, N - 1)];
         g.fillStyle = '#f0d48a'; g.font = '700 14px "Fredoka",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(`Question ${Math.min(cs.q + 1, N)} of ${N}` + ((api.cs().adv || {})[api.me] && cs.q === 0 ? ' · double points for you' : ''), W / 2, 58);
         strip(g, api, cs.pts || {});
         g.fillStyle = '#fff'; g.font = '24px "Lilita One",sans-serif'; const words = q.split(' '), lines = []; let ln = '';
         words.forEach((w) => { const tst = ln ? ln + ' ' + w : w; if (g.measureText(tst).width > W - 40) { lines.push(ln); ln = w; } else ln = tst; }); lines.push(ln);
-        lines.forEach((l, i) => g.fillText(l, W / 2, 100 + i * 30));
+        panel(g, 12, 72, W - 24, lines.length * 30 + 26, 12); lines.forEach((l, i) => txt(g, l, W / 2, 100 + i * 30, 24, '#fff'));
         const y0 = 130 + lines.length * 30, left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
         if (cs.phase === 'ask') {
           const n = Object.keys(cs.picked || {}).length;
-          g.fillStyle = '#bcd4c6'; g.font = '700 16px "Fredoka",sans-serif'; g.fillText(`${n} of ${cs.us.length} locked in`, W / 2, y0 + 10);
-          g.fillStyle = '#f0d48a'; g.font = '48px "Lilita One",sans-serif'; g.fillText(t < 0 ? '' : left, W / 2, y0 + 70);
-          g.font = '700 16px "Fredoka",sans-serif'; g.fillStyle = myPick ? '#7fe08a' : '#f6ead0';
-          g.fillText(myPick ? 'You picked ' + (myPick === api.me ? 'yourself' : api.name(myPick)) : 'Pick a name below', W / 2, y0 + 120);
+          txt(g, `${n} of ${cs.us.length} locked in`, W / 2, y0 + 14, 19, '#e8f4ea');
+          txt(g, t < 0 ? '' : left, W / 2, y0 + 72, 62, '#ffd77a');
+          txt(g, myPick ? 'You picked ' + (myPick === api.me ? 'yourself' : api.name(myPick)) : 'Pick a name below', W / 2, y0 + 130, 21, myPick ? '#9af0a0' : '#fff6dc');
         } else if (cs.rev) {
           const rows = Object.keys(cs.rev.cnt || {}).sort((a, b) => cs.rev.cnt[b] - cs.rev.cnt[a]).slice(0, 6);
-          rows.forEach((u, i) => { const y = y0 + i * 46, isTop = (cs.rev.top || []).includes(u); g.fillStyle = isTop ? 'rgba(127,224,138,.25)' : 'rgba(255,255,255,.07)'; rrect(g, 24, y, W - 48, 40, 9); g.fill();
-            g.textAlign = 'left'; g.fillStyle = u === api.me ? '#ffd77a' : '#f6ead0'; g.font = '18px "Lilita One",sans-serif'; g.fillText(api.name(u), 38, y + 20);
-            g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '700 15px "Fredoka",sans-serif'; g.fillText(cs.rev.cnt[u] + ' vote' + (cs.rev.cnt[u] === 1 ? '' : 's'), W - 38, y + 20); });
+          rows.forEach((u, i) => { const y = y0 + i * 46, isTop = (cs.rev.top || []).includes(u); pblock(g, 24, y, W - 48, 42, '', isTop ? 'green' : 'wood', 8);
+            txt(g, api.name(u), 38, y + 21, 19, u === api.me ? '#ffd77a' : '#fff', 'left');
+            txt(g, cs.rev.cnt[u] + ' vote' + (cs.rev.cnt[u] === 1 ? '' : 's'), W - 38, y + 21, 16, '#fff', 'right'); });
           const mine = (cs.rev.mine || {})[api.me], ok = (cs.rev.got || []).includes(api.me);
           g.textAlign = 'center'; g.font = '22px "Lilita One",sans-serif'; g.fillStyle = ok ? '#7fe08a' : '#ff6b5b';
           g.fillText(!(cs.rev.top || []).length ? 'No majority: no points' : !mine ? 'No answer' : ok ? 'You matched the tribe!' : 'Not the tribe\u2019s pick', W / 2, H - 26);
@@ -184,20 +184,16 @@ SH.plinko = {
         if (cs.phase === 'drop' || cs.phase === 'choice' || cs.phase === 'reveal') Object.values(st.balls).forEach((b) => { let n = Math.round(dt / PK_DT); while (n-- > 0 && !b.done) pkStep(b, false); });
         const reBtn = document.getElementById('pkRe'); if (reBtn) reBtn.style.display = cs.phase === 'choice' && (cs.choice || []).includes(me) ? '' : 'none';
         const db = document.getElementById('pkDrop'); if (db) db.disabled = !(cs.phase === 'aim' && inGame && !(cs.drops || {})[me] && st.sentRound !== cs.round);
-        sky(g, '#3b1f5a', '#7a3a5a');
-        g.fillStyle = 'rgba(10,10,20,.35)'; g.fillRect(PK.PX0, PK.TOP - 10, PK.PX1 - PK.PX0, PK.BOTY - PK.TOP + 14);
-        PK.pegs.forEach(([x, y]) => { g.fillStyle = '#ffd77a'; g.beginPath(); g.arc(x, y, PK.PR, 0, 7); g.fill(); });
-        for (let k = 0; k < PK.NS; k++) { const x = PK.PX0 + k * PK.SW, v = cs.slots[k]; g.fillStyle = v >= 200 ? '#ff8a2a' : v >= 80 ? '#c0607a' : '#4a2a5a'; g.fillRect(x + 1, PK.SLOTY, PK.SW - 2, PK.BOTY - PK.SLOTY); g.fillStyle = '#fff'; g.font = '15px "Lilita One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v, x + PK.SW / 2, PK.BOTY - 18); }
-        g.fillStyle = '#e0d0f0'; for (let k = 0; k <= PK.NS; k++) g.fillRect(PK.PX0 + k * PK.SW - 1.5, PK.SLOTY - 6, 3, PK.BOTY - PK.SLOTY + 6);
+        PLK.board(g, { PX0: PK.PX0, PX1: PK.PX1, TOP: PK.TOP, SLOTY: PK.SLOTY, BOTY: PK.BOTY, NS: PK.NS, SW: PK.SW, PR: PK.PR, pegs: PK.pegs, slots: cs.slots });
         if (cs.phase === 'aim' && inGame && !(cs.drops || {})[me]) { g.fillStyle = '#ffd77a'; g.beginPath(); g.moveTo(st.aimX, PK.TOP - 4); g.lineTo(st.aimX - 9, PK.TOP - 18); g.lineTo(st.aimX + 9, PK.TOP - 18); g.fill(); }
-        Object.keys(st.balls).forEach((u) => { const b = st.balls[u]; const y = cs.phase === 'aim' ? PK.TOP - 10 : b.y; g.globalAlpha = u === me ? 1 : 0.7; g.fillStyle = colOf(us, u); g.beginPath(); g.arc(b.x, y, PK.BR, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = u === me ? 3 : 1; g.stroke(); g.globalAlpha = 1; });
-        g.fillStyle = 'rgba(10,10,20,.8)'; rrect(g, 8, 8, W - 16, 64, 10); g.fill(); g.fillStyle = '#f6ead0'; g.textAlign = 'center';
+        Object.keys(st.balls).forEach((u) => { const b = st.balls[u]; const y = cs.phase === 'aim' ? PK.TOP - 10 : b.y; g.globalAlpha = u === me ? 1 : 0.7; ball(g, b.x, y, PK.BR + 0.6, colOf(us, u), u === me ? '#ffffff' : undefined); g.globalAlpha = 1; });
+        panel(g, 8, 8, W - 16, 64, 10); g.fillStyle = '#f6ead0'; g.textAlign = 'center';
         const left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
         g.font = '18px "Lilita One",sans-serif'; g.fillText(cs.done ? 'Game over' : `Round ${cs.round} · ${(cs.alive || []).length} left` + (cs.phase === 'aim' && t >= 0 ? ` · drop in ${left}` : ''), W / 2, 26);
         g.font = '700 13px "Fredoka",sans-serif'; g.fillStyle = inGame ? '#7fe08a' : '#ff6b5b';
         g.fillText(inGame ? (cs.phase === 'aim' ? ((cs.drops || {})[me] ? 'Dropped. Waiting for the others.' : 'Slide, then press Drop. Lowest landing is out.') : 'Still in') : 'You are out: watching', W / 2, 50);
-        if (cs.phase === 'choice' && (cs.choice || []).includes(me)) { g.fillStyle = 'rgba(10,10,20,.85)'; rrect(g, 30, 236, W - 60, 44, 10); g.fill(); g.fillStyle = '#7fe08a'; g.font = '18px "Lilita One",sans-serif'; g.fillText('Not happy? Re-drop in ' + left, W / 2, 258); }
-        if (cs.phase === 'reveal' || cs.done) { g.fillStyle = 'rgba(10,10,20,.85)'; rrect(g, 24, 236, W - 48, 44, 10); g.fill(); g.fillStyle = '#ffd77a'; g.font = '19px "Lilita One",sans-serif'; g.fillText(cs.log, W / 2, 258); }
+        if (cs.phase === 'choice' && (cs.choice || []).includes(me)) { panel(g, 30, 236, W - 60, 44, 10); g.fillStyle = '#7fe08a'; g.font = '18px "Lilita One",sans-serif'; g.fillText('Not happy? Re-drop in ' + left, W / 2, 258); }
+        if (cs.phase === 'reveal' || cs.done) { panel(g, 24, 236, W - 48, 44, 10); g.fillStyle = '#ffd77a'; g.font = '19px "Lilita One",sans-serif'; g.fillText(cs.log, W / 2, 258); }
       }
     };
   }
@@ -253,7 +249,7 @@ SH.cookies = {
         Object.keys(fly).forEach((i) => { const f = fly[i], c = plate[i]; f.k += dt * 2.2; if (f.k >= 1) { delete fly[i]; return; } const tx = f.u === api.me ? W / 2 : (f.u.charCodeAt(5) % 2 ? W + 30 : -30), ty = f.u === api.me ? H : 300; draw(g, c, c.x + (tx - c.x) * f.k, c.y + (ty - c.y) * f.k, 1 - f.k * 0.5, true); });
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '18px "Lilita One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
-        g.fillStyle = 'rgba(10,32,25,.85)'; rrect(g, W / 2 - 90, H - 48, 180, 36, 9); g.fill(); g.fillStyle = '#f6ead0'; g.font = '700 15px "Fredoka",sans-serif'; g.textAlign = 'center';
+        panel(g, W / 2 - 90, H - 48, 180, 36, 9); g.fillStyle = '#f6ead0'; g.font = '700 15px "Fredoka",sans-serif'; g.textAlign = 'center';
         g.fillText(t < 0 && mine() && t > -2 ? 'Head start! Grab now' : `${plate.length - Object.keys(taken).length} cookies left · you ${(cs.pts || {})[api.me] || 0}`, W / 2, H - 30);
       }
     };
@@ -343,7 +339,7 @@ SH['snack-attack'] = {
         if (t >= 0) for (const d of drops) { if (t < d.t || (cs.taken || {})[d.i] != null || pend[d.i]) continue; const y = snY(d, t); if (y < -20 || y > H + 20) continue; snackArt(g, d.type, d.x, y, t, d.x * 0.37); }
         us.forEach((u) => { if (u === api.me) return; const p = others[u]; if (!p) return; cup(g, p.x, p.lift || 0, colOf(us, u), shortName(api.name(u)), ((cs.stun || {})[u] || 0) > t ? 0.5 : 0.85, false); });
         cup(g, me.x, lift(me), '#ff8a2a', 'You', stunned() ? 0.5 + 0.3 * Math.sin(t * 20) : 1, (cs.adv || {})[api.me] && !(cs.blocked || {})[api.me], true);
-        pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '20px "Lilita One",sans-serif'; g.textAlign = 'center'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
+        pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); txt(g, p.txt, p.x, p.y, 22, p.c); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
       }
     };

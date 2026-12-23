@@ -1,5 +1,5 @@
 /* SCREWVIVOR shared look */
-:root{color-scheme:dark;--bg:#0c3036;--deep:#082226;--ink:#f6e7bd;--soft:#b9d6cf;--sand:#f0d48a;--acc:#ff8a2a;--leaf:#3f9a3c;--line:#1d5058}
+:root{color-scheme:dark;--bg:#1c2a1c;--deep:#2b1a0f;--ink:#f6e7bd;--soft:#e2cfa8;--sand:#f0d48a;--acc:#ff8a2a;--leaf:#3f9a3c;--line:#8a6230}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3,button{font-family:"Fredoka",system-ui,sans-serif}
@@ -9,3 +9,15 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button[aria-pressed=true]{background:var(--sand);color:#2a1d0c;border-color:var(--sand)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* ---- painted look: carved wood buttons and panels over the jungle ---- */
+:root{--wood:linear-gradient(rgba(255,224,170,.2),rgba(255,224,170,0) 30%,rgba(0,0,0,.22)),url(img/sc_woodd.webp)}
+body{background:#14241a url(img/sc_jungle.webp) center/cover fixed no-repeat}
+button{background-image:var(--wood);background-size:auto,520px;background-position:center;border:2px solid #d9a653;box-shadow:0 0 0 2px #160c05,0 4px 0 1px #160c05,0 7px 12px rgba(0,0,0,.35);text-shadow:0 2px 0 rgba(0,0,0,.6);transition:transform .06s,filter .15s}
+@media (hover:hover){button:hover:not(:disabled){filter:brightness(1.14)}}
+button:active:not(:disabled){transform:translateY(3px);box-shadow:0 0 0 2px #160c05,0 1px 0 1px #160c05}
+button[aria-pressed=true],button.sel{background-image:linear-gradient(#fff0b4,#ffcf5a 45%,#dd8a1e);border-color:#fff3c4;color:#2a1608;text-shadow:0 1px 0 rgba(255,255,255,.45)}
+body{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+button.big{padding:6px;background-image:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,0) 14%),linear-gradient(#ffd76a,#ff9a2e 52%,#d9601a);border-color:#ffe9a8;color:#35180a;font-family:"Lilita One","Fredoka",system-ui,sans-serif;font-weight:400;font-size:24px;letter-spacing:.02em;text-shadow:0 1px 0 rgba(255,244,205,.6);border-radius:14px}
+button.big:disabled{filter:saturate(.35)}
+button.tile{font-family:"Lilita One","Fredoka",sans-serif;font-weight:400;font-size:23px;background-image:linear-gradient(#f0c488,#cf9050 50%,#935a28);color:#3a1c08;text-shadow:0 1px 0 rgba(255,240,205,.7)}
+button.tile.sel{background-image:linear-gradient(#fff0b4,#ffcf5a 45%,#dd8a1e)}

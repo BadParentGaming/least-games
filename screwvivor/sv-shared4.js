@@ -1,15 +1,16 @@
 // SCREWVIVOR shared-board challenges, part 4: Conveyor Chaos, Tower of Trouble and Defend Your Junk.
 // Each has a host half (the referee), a phone half (draws the board, sends this player's moves) and a bot half for testing.
+import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
-  const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(txt, x, y); };
+  const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.textAlign = al; g.textBaseline = 'middle'; const z = parseFloat((/([\d.]+)px/.exec(font) || [0, 14])[1]); if (z >= 10 && col !== '#102') { g.lineJoin = 'round'; g.lineWidth = Math.max(2.4, z * 0.17); g.strokeStyle = 'rgba(22,12,6,.8)'; g.strokeText(txt, x, y); } g.fillStyle = col; g.fillText(txt, x, y); };
   const L = '"Lilita One",sans-serif', F = '700 13px "Fredoka",sans-serif';
   const put = (o, k, v) => Object.assign({}, o || {}, { [k]: v });
   const rankOf = (c, cs, labFn, scale) => { const k = tieKey(c, cs); return cs.us.slice().sort((a, b) => k(b) - k(a)).map((u) => ({ u, key: k(u), lab: labFn(u), p: Math.max(0, (cs.pts[u] || 0) / scale), done: !!cs.done })); };
   const pops = [];
-  const drawPops = (g, dt) => { for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.l -= dt; if (p.l <= 0) { pops.splice(i, 1); continue; } p.y -= 38 * dt; g.globalAlpha = Math.min(1, p.l * 1.6); T(g, p.txt, p.x, p.y, (p.big ? '30px ' : '22px ') + L, p.c); g.globalAlpha = 1; } };
+  const drawPops = (g, dt) => { for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.l -= dt; if (p.l <= 0) { pops.splice(i, 1); continue; } p.y -= 38 * dt; g.globalAlpha = Math.min(1, p.l * 1.6); g.font = (p.big ? '32px ' : '24px ') + L; { const hw = g.measureText(p.txt).width / 2 + 8; T(g, p.txt, clamp(p.x, hw, W - hw), p.y, (p.big ? '32px ' : '24px ') + L, p.c); } g.globalAlpha = 1; } };
   const pop = (x, y, txt, c, big) => pops.push({ x, y, txt, c, l: 1, big });
 
   /* ===================================================== CONVEYOR CHAOS */
@@ -98,7 +99,7 @@ export function install(SH, U) {
           drawPops(g, dt); g.restore();
           /* your bin */
           const st = (cs.st || {})[api.me] || 0;
-          g.fillStyle = 'rgba(8,10,16,.88)'; rrect(g, 10, 486, W - 20, 64, 12); g.fill(); const mc = colOf(cs.us, api.me); g.strokeStyle = mc; g.lineWidth = 3; rrect(g, 10, 486, W - 20, 64, 12); g.stroke();
+          panel(g, 10, 486, W - 20, 64, 12); const mc = colOf(cs.us, api.me); g.strokeStyle = mc; g.lineWidth = 3; rrect(g, 10, 486, W - 20, 64, 12); g.stroke();
           g.fillStyle = mc; rrect(g, 20, 494, 48, 48, 8); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(44, 518, 19, 0, 7); g.fill(); g.save(); g.beginPath(); g.arc(44, 518, 18, 0, 7); g.clip(); { const av = api.av && api.av(api.me); if (!(av && drawAvFor(av, g, 44, 540, 44, { flip: true, pose: 'face_happy', shadow: false }))) drawAv(g, 44, 540, 44, { flip: true, pose: 'face_happy', shadow: false }); } g.restore();
           T(g, 'TAP YOUR FACE!', 78, 508, '19px ' + L, '#fff', 'left'); T(g, st >= 5 ? 'On fire! +3 per crate' : st > 1 ? 'Streak ' + st : 'Your crates + gold only', 78, 531, F, st >= 5 ? '#ffd77a' : '#c9d2e0', 'left');
           drawAv(g, W - 40, 548, 58, { flip: true, pose: st >= 5 ? 'cheer' : 'neutral', shadow: false });
@@ -156,9 +157,7 @@ export function install(SH, U) {
       };
       api.on('pointerdown', (e) => { e.preventDefault && e.preventDefault(); drop(); }); api.key((k) => { if (k === ' ' || k === 'Enter' || k === 'ArrowDown') drop(); });
       const blockArt = (g, x, y, w, h, hue, perfect) => {
-        const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, `hsl(${hue},72%,66%)`); gr.addColorStop(1, `hsl(${hue},68%,46%)`); g.fillStyle = gr; rrect(g, x - w / 2, y, w, h, 4); g.fill();
-        g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 1.5; rrect(g, x - w / 2, y, w, h, 4); g.stroke(); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(x - w / 2 + 3, y + 2, w - 6, 3);
-        g.fillStyle = 'rgba(0,0,0,.25)'; if (w > 30) { g.beginPath(); g.arc(x - w / 2 + 7, y + h / 2 + 1, 2, 0, 7); g.arc(x + w / 2 - 7, y + h / 2 + 1, 2, 0, 7); g.fill(); }
+        pblock(g, x - w / 2, y, w, h, '', ['red', 'gold', 'green', 'teal', 'blue', 'purple', 'pink', 'wood'][Math.round((hue - 12) / 14) % 8 & 7], 4);
         if (perfect) { g.strokeStyle = 'rgba(255,240,150,.9)'; g.lineWidth = 2; rrect(g, x - w / 2, y, w, h, 4); g.stroke(); }
       };
       return {
@@ -172,11 +171,10 @@ export function install(SH, U) {
           const camT = Math.max(0, S.n - 7) * TW.BH; S.cam += (camT - S.cam) * Math.min(1, dt * 5);
           /* sky and scenery that scrolls with height */
           const hh = S.cam / 600, sg = g.createLinearGradient(0, 0, 0, H), top = Math.min(1, hh * 0.6);
-          sg.addColorStop(0, `rgb(${Math.round(110 - 80 * top)},${Math.round(190 - 120 * top)},${Math.round(235 - 90 * top)})`); sg.addColorStop(1, '#dff3f5'); g.fillStyle = sg; g.fillRect(0, 0, W, H);
-          if (top > 0.25) { g.fillStyle = `rgba(255,255,255,${Math.min(0.8, top)})`; const r2 = mkRng(7); for (let i = 0; i < 24; i++) { g.beginPath(); g.arc(r2() * W, ((r2() * 900 + S.cam * 0.2 + i * 31) % 560), r2() * 1.6 + 0.4, 0, 7); g.fill(); } }
-          g.fillStyle = 'rgba(255,255,255,.85)'; [[50, 120, 1], [250, 70, .8], [320, 210, .9], [130, 300, .7]].forEach(([cx, cy, s2], i) => { const yy = (cy + S.cam * (0.35 + i * 0.05)) % 700 - 40; [[0, 0, 22], [20, 6, 16], [-20, 6, 15]].forEach(([dx, dy, r]) => { g.beginPath(); g.arc(cx + dx * s2 + Math.sin(t * 0.2 + i) * 6, yy + dy * s2, r * s2, 0, 7); g.fill(); }); });
+          scene(g, 'beach', Math.min(0, -300 + S.cam * 0.34), '#7ec8e8');
+          { const up = Math.max(0, Math.min(1, (S.cam - 420) / 900)); if (up > 0) { sg.addColorStop(0, `rgba(12,14,60,${up * 0.95})`); sg.addColorStop(1, `rgba(60,40,120,${up * 0.6})`); g.fillStyle = sg; g.fillRect(0, 0, W, H); const r2 = mkRng(7); for (let i = 0; i < 40; i++) { const sx = r2() * W, sy = (r2() * 900 + S.cam * 0.2 + i * 31) % 560, sr = r2() * 1.5 + 0.4; g.fillStyle = `rgba(255,250,225,${up * (0.6 + 0.4 * Math.sin(t * 2 + i))})`; g.beginPath(); g.arc(sx, sy, sr, 0, 7); g.fill(); } } }
           /* ground */
-          const gy = TW.BASE + S.cam; if (gy < H + 10) { g.fillStyle = '#6b8f3a'; g.fillRect(0, gy, W, H - gy + 10); g.fillStyle = '#58762d'; g.fillRect(0, gy, W, 6); g.fillStyle = '#8a6a44'; g.fillRect(0, gy + 24, W, H); }
+          const gy = TW.BASE + S.cam; if (gy < H + 10) { g.fillStyle = 'rgba(90,56,20,.32)'; g.beginPath(); g.ellipse(188, gy + 26, 118, 12, 0, 0, 7); g.fill(); pblock(g, 180 - 100, gy, 200, 24, '', 'stone', 5); }
           /* tower, swaying a little more the higher it is */
           const sway = Math.sin(t * 1.7) * Math.min(7, S.n * 0.22);
           g.save(); S.blocks.forEach((b, i) => { const y = by(i), k = (i === 0 ? 0 : (i / Math.max(1, S.n))); const dxs = sway * k; if (y > -30 && y < H + 30) blockArt(g, b.x + dxs, y + (i === S.n && i > 0 ? -Math.max(0, S.drop) * 90 : 0), b.w, TW.BH - 1, i * 14 % 360 + 12, b.perfect); }); g.restore();
@@ -185,7 +183,7 @@ export function install(SH, U) {
           S.pcs.forEach((p) => { p.vy += 900 * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.r += p.vr * dt; const yy = by(p.bi) + p.y; g.save(); g.translate(p.x, yy + 11); g.rotate(p.r); g.globalAlpha = Math.max(0, 1 - p.y / 500); blockArt(g, 0, -11, p.w, TW.BH - 1, ((p.hue || 0) + 1) * 14 % 360 + 12, false); g.restore(); }); S.pcs = S.pcs.filter((p) => p.y < 520);
           /* the swinging block */
           if (!S.out && t >= 0) { const y = by(S.n + 1) - 62, tr = S.tr; if (tr) { g.fillStyle = 'rgba(255,60,40,.18)'; g.fillRect(0, y - 6, W, TW.BH + 12); }
-            g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(S.sx, 0); g.lineTo(S.sx, y); g.stroke(); blockArt(g, S.sx, y, S.w, TW.BH - 1, (S.n + 1) * 14 % 360 + 12, false);
+            rope(g, [[S.sx, -10], [S.sx, y + 2]], 4); blockArt(g, S.sx, y, S.w, TW.BH - 1, (S.n + 1) * 14 % 360 + 12, false);
             g.setLineDash([5, 6]); g.strokeStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(S.sx, y + TW.BH); g.lineTo(S.sx, by(S.n)); g.stroke(); g.setLineDash([]); }
           drawAv(g, S.blocks[S.blocks.length - 1].x + sway, by(S.n), 58, { flip: true, pose: S.out ? 'stunned' : S.perf >= 2 ? 'cheer' : 'balance', shadow: false });
           /* climb race ruler */
@@ -193,10 +191,10 @@ export function install(SH, U) {
             cs.us.slice().sort((a, b) => ((cs.h || {})[a] || 0) - ((cs.h || {})[b] || 0)).forEach((u) => { const hv = (cs.h || {})[u] || 0, y = y0 - (hv / mx) * (y0 - y1), me = u === api.me; g.fillStyle = colOf(cs.us, u); g.globalAlpha = (cs.out || {})[u] ? 0.45 : 1; g.beginPath(); g.arc(x0, y, me ? 8 : 5.5, 0, 7); g.fill(); g.strokeStyle = me ? '#fff' : 'rgba(0,0,0,.4)'; g.lineWidth = me ? 2.4 : 1.4; g.stroke(); g.globalAlpha = 1; }); }
           drawPops(g, dt);
           strip(g, api, cs.pts || {});
-          T(g, S.out ? 'Your tower fell at ' + S.n + '!' : 'Height ' + S.n, W / 2, 64, '20px ' + L, S.out ? '#c0392b' : '#1f3b4d');
+          txt(g, S.out ? 'Your tower fell at ' + S.n + '!' : 'Height ' + S.n, W / 2, 66, 23, S.out ? '#ff9a8a' : '#fff');
           if (S.tr && !S.out && t >= 0) { T(g, 'TROUBLE from ' + S.trName + '!', W / 2, 92, '22px ' + L, '#ff4b3a'); }
           if (t < 0) { g.fillStyle = 'rgba(10,25,35,.55)'; g.fillRect(0, 60, W, 440); T(g, String(Math.ceil(-t)), W / 2, 240, '90px ' + L, '#ffd77a'); T(g, 'Tap to drop. Line it up!', W / 2, 320, '24px ' + L, '#fff'); }
-          if (S.out && !cs.done) T(g, 'Watching the others\u2026', W / 2, 530, '20px ' + L, '#1f3b4d');
+          if (S.out && !cs.done) txt(g, 'Watching the others\u2026', W / 2, 530, 20, '#fff');
         }
       };
     },
@@ -413,10 +411,10 @@ export function install(SH, U) {
             if (t - S.sentAt > 0.45 && (S.tre !== S.sentS || S.kills !== S.sentK)) { S.sentAt = t; S.sentS = S.tre; S.sentK = S.kills; api.send({ s: S.tre, k: S.kills }); }
           }
           g.save(); if (S.shake > 0) { S.shake -= dt; g.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8); }
-          g.drawImage(bgc, 0, 0);
+          scene(g, 'yard', 0, '#c89660');
           /* the board */
-          g.fillStyle = 'rgba(14,10,20,.42)'; rrect(g, GX - 3, GY - 3, C * SZ + 6, R * SZ + 6, 8); g.fill();
-          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { g.fillStyle = (c + r) % 2 ? 'rgba(255,235,200,.06)' : 'rgba(0,0,0,.12)'; g.fillRect(GX + c * SZ, GY + r * SZ, SZ, SZ); }
+          g.fillStyle = 'rgba(90,48,18,.24)'; rrect(g, GX - 3, GY - 3, C * SZ + 6, R * SZ + 6, 8); g.fill(); g.strokeStyle = 'rgba(70,34,10,.55)'; g.lineWidth = 2; g.stroke();
+          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { g.fillStyle = (c + r) % 2 ? 'rgba(255,240,205,.22)' : 'rgba(110,60,20,.13)'; g.fillRect(GX + c * SZ, GY + r * SZ, SZ, SZ); }
           if (build) { const pul = 0.45 + 0.4 * Math.sin(t * 6); (S.sched || []).forEach((q) => { if (q.w !== wi || q.k === 'gull') return; g.fillStyle = `rgba(255,70,50,${pul * 0.55})`; g.fillRect(GX + q.c * SZ + 3, GY + q.r * SZ + 3, SZ - 6, SZ - 6); }); (S.sched || []).forEach((q) => { if (q.w !== wi || q.k !== 'gull') return; g.fillStyle = `rgba(255,255,255,${pul * 0.5})`; g.fillRect(GX + q.c * SZ + 3, GY + q.r * SZ + 3, SZ - 6, SZ - 6); }); }
           for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const d = S.grid[c + r * C]; if (!d) continue; const x = cx(c), y = cy(r); if (d.k === 'bar') { tire(g, x, y + 7, 16, 8.5); tire(g, x, y - 2, 15, 8); if (d.hp < 8) { g.fillStyle = `rgba(255,80,50,${(8 - d.hp) / 8 * 0.5})`; g.beginPath(); g.ellipse(x, y + 2, 16, 14, 0, 0, 7); g.fill(); } } else spikeArt(g, x, y, d.hp); }
           g.save(); g.translate(cx(4), cy(4) + 8); g.scale(0.42, 0.42); g.translate(-DY.CX, -DY.CY); pile(g, S.tre / 100, t, 0); g.restore();
@@ -431,8 +429,8 @@ export function install(SH, U) {
           if (S.flash > 0) { S.flash -= dt; g.fillStyle = `rgba(255,40,30,${S.flash * 0.55})`; g.fillRect(0, 0, W, H); }
           /* HUD */
           strip(g, api, cs.pts || {});
-          g.fillStyle = 'rgba(10,8,18,.84)'; rrect(g, 10, 48, W - 20, 44, 10); g.fill(); const f = S.tre / 100;
-          T(g, 'TREASURE', 20, 62, '700 11px "Fredoka",sans-serif', '#f0d48a', 'left'); g.fillStyle = '#000'; rrect(g, 20, 70, 168, 14, 7); g.fill(); g.fillStyle = f > 0.5 ? '#6adb6a' : f > 0.25 ? '#ffb03b' : '#ff5a4a'; rrect(g, 21, 71, Math.max(6, 166 * f), 12, 6); g.fill(); T(g, String(S.tre), 104, 77.5, '700 11px "Fredoka",sans-serif', '#102', 'center');
+          panel(g, 10, 48, W - 20, 44, 10); const f = S.tre / 100;
+          T(g, 'TREASURE', 20, 62, '700 11px "Fredoka",sans-serif', '#f0d48a', 'left'); g.fillStyle = '#000'; rrect(g, 20, 70, 168, 14, 7); g.fill(); g.fillStyle = f > 0.5 ? '#6adb6a' : f > 0.25 ? '#ffb03b' : '#ff5a4a'; rrect(g, 21, 71, Math.max(6, 166 * f), 12, 6); g.fill(); T(g, String(S.tre), 104, 77.5, '700 12px "Fredoka",sans-serif', '#fff', 'center');
           T(g, 'SCRAP', 270, 62, '700 11px "Fredoka",sans-serif', '#bfe6ff', 'center'); T(g, String(S.scrap), 270, 80, '24px ' + L, '#fff', 'center');
           const wl = t < 0 ? '' : t >= tot ? 'Last chance' : (build ? 'Build! ' + Math.ceil(DJ.BUILD - within) + 's' : 'Wave ' + (wi + 1) + '/' + WV + ' attacking');
           T(g, wl, W / 2, 106, '700 14px "Fredoka",sans-serif', build ? '#9bf0a8' : '#ffb0a0');
@@ -440,7 +438,7 @@ export function install(SH, U) {
           if (S.ban > 0) { S.ban -= dt; g.globalAlpha = Math.min(1, S.ban * 1.5); T(g, S.banT, W / 2, 255, '32px ' + L, '#ffe14a'); g.globalAlpha = 1; }
           /* tool bar */
           g.fillStyle = 'rgba(10,8,18,.88)'; g.fillRect(0, 490, W, 70);
-          toolbar.forEach((b) => { const on = S.tool === b.id; g.fillStyle = on ? '#3c7a4a' : '#2b2438'; rrect(g, b.x, 498, b.w, 54, 10); g.fill(); g.strokeStyle = on ? '#9bf0a8' : '#5a4e70'; g.lineWidth = on ? 3 : 2; rrect(g, b.x, 498, b.w, 54, 10); g.stroke(); T(g, b.lab, b.x + b.w / 2, 518, '20px ' + L, '#fff'); T(g, b.sub, b.x + b.w / 2, 539, '700 12px "Fredoka",sans-serif', '#d8e6f0'); });
+          toolbar.forEach((b) => { const on = S.tool === b.id; pblock(g, b.x, 498, b.w, 54, '', on ? 'green' : 'wood', 9); if (on) { g.strokeStyle = '#fff6c0'; g.lineWidth = 3; rrect(g, b.x, 498, b.w, 54, 10); g.stroke(); } T(g, b.lab, b.x + b.w / 2, 518, '20px ' + L, '#fff'); T(g, b.sub, b.x + b.w / 2, 539, '700 12px "Fredoka",sans-serif', '#d8e6f0'); });
           if (t < 0) { g.fillStyle = 'rgba(10,8,18,.6)'; g.fillRect(0, 130, W, 350); T(g, String(Math.ceil(-t)), W / 2, 250, '90px ' + L, '#ffd77a'); T(g, 'Guard YOUR treasure!', W / 2, 330, '28px ' + L, '#fff'); }
           if (S.tre <= 0) T(g, 'Your treasure is gone!', W / 2, 300, '34px ' + L, '#ff9a8a');
         }
