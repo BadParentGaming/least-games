@@ -120,7 +120,7 @@ export function createBots(E, island) {
   /* shared boards: act through the referee the same way a phone would */
   function sharedSim(b, dt) {
     const c = E.eng.challenge, sx = E.sx; if (!sx || sx.seed !== c.seed || !sx.cs) return; const t = sx.t(), cs = sx.cs; if (t < 0) return;
-    const send = (m) => E.input(b.u, Object.assign({ k: 'cg', seed: c.seed }, m));
+    const send = (m) => E.input(b.u, Object.assign({ seed: c.seed }, m, { k: 'cg' }));
     b.sh = b.sh && b.sh.seed === c.seed ? b.sh : { seed: c.seed, next: 0, x: 40 + Math.random() * 280 };
     { const H2 = SH[c.id]; if (H2 && H2.bot) { H2.bot(b, sx, send, dt, now, (x) => S.set('live/' + b.u, Object.assign({ seed: c.seed }, x))); return; } }
     if (c.id === 'face-off') { if (cs.phase === 'ask' && !(cs.picked || {})[b.u] && Math.random() < dt * 0.5) { const fav = cs.us[(cs.q * 7) % cs.us.length]; send({ q: cs.q, pick: Math.random() < 0.55 ? fav : rnd(cs.us) }); } }

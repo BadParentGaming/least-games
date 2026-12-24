@@ -445,9 +445,10 @@ export function install(SH, U) {
     bot(b, sx, send, dt, now) {
       const cs = sx.cs, t = sx.t(), s = b.sh; if (t < 0) return; if (!sx.fish) return;
       const mine = Object.keys(cs.hook || {}).find((i) => cs.hook[i].u === b.u);
-      if (mine != null) { if (now() > (s.tapAt || 0)) { s.tapAt = now() + 180 + Math.random() * 220; send({ c: Number(mine) }); } return; }
-      if (now() < (s.next || 0)) return; s.next = now() + 700 + Math.random() * 1400;
-      const opts = sx.fish.filter((f) => t >= f.t && cs.done[f.i] == null && !cs.hook[f.i] && f.ty !== 4 && (() => { const p = fyPos(f, t); return p.x > 10 && p.x < W - 10; })());
+      if (mine != null) { if (now() > (s.tapAt || 0)) { s.tapAt = now() + 300 + Math.random() * 300; send({ c: Number(mine) }); } return; }
+      /* bots fish like people: they take their time, and they only notice a fish once it has been swimming around for a while */
+      if (s.fk !== sx.seed) { s.fk = sx.seed; s.fsk = 0.75 + Math.random() * 0.7; s.next = now() + 2500 + Math.random() * 5000; } if (now() < s.next) return; s.next = now() + (4200 + Math.random() * 4200) * s.fsk * Math.max(1, cs.us.length / 7);
+      const opts = sx.fish.filter((f) => t >= f.t && cs.done[f.i] == null && !cs.hook[f.i] && f.ty !== 4 && (() => { const p = fyPos(f, t); return p.x > 10 && p.x < W - 10 && t - f.t > 2.4; })());
       if (opts.length) send({ c: opts[Math.floor(Math.random() * opts.length)].i });
     }
   };

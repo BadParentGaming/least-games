@@ -88,7 +88,7 @@ export function createEngine(ui) {
   function startGame() {
     const a = alive();
     if (a.length < (eng.settings.arcade ? 1 : 3)) return ui.say(eng.settings.arcade ? 'Nobody has joined yet.' : 'You need at least 3 players.');
-    eng.round = 1; eng.seqI = 0; eng.startCount = a.length; eng.outOrder = []; eng.jury = []; eng.history = []; eng.finds = []; eng.uses = []; eng.screws = []; eng.gifts = []; eng.favors = {};
+    eng.round = 1; eng.seqI = 0; eng.startCount = a.length; eng.outOrder = []; eng.jury = []; eng.history = []; eng.finds = []; eng.uses = []; eng.screws = []; eng.gifts = []; eng.favors = {}; eng.chalLog = []; eng.started = a.length;
     a.forEach((u) => { eng.credits[u] = 0; eng.inv[u] = { idol: 0, steal: 0, extra: 0 }; privSet(u, 'inv', eng.inv[u]); });
     const J = jurySize(a.length); eng.juryFrom = Math.max(0, (a.length - 2) - J);
     ['idol', 'steal', 'extra'].forEach(placeSpot);
@@ -135,13 +135,26 @@ export function createEngine(ui) {
 
   /* ------------------------------------------------ challenges */
   const soloGames = () => G.GAMES.slice();
-  let sx = null, sxPubT = null, sxRankT = 0;
+  let sx = null, sxPubT = null, sxRankT = 0, sxLate = null;
+  /* The host's season plan. A game is planned for each number of players left (p12, p11 ... p3), not for a day number:
+     if somebody buys back in, that number comes up a second time, and the spare "bonus" game is played instead, so the rest of the plan keeps its order. */
+  const usable = (g) => { const gm = g && G.gameById(g.id); return !!gm && !(gm.max && alive().length > gm.max) && !(gm.check && gm.check(Object.assign(G.defaults(gm), g.opts || {}))); };
+  function planned(n = alive().length) {
+    if (eng.settings.arcade) return null; const L = eng.chalLog || [], P = eng.plan || {};
+    if (!L.some((x) => x.n === n)) return { slot: 'p' + n, g: P['p' + n] || null };
+    return eng.buyback && !L.some((x) => x.slot === 'bonus') ? { slot: 'bonus', g: P.bonus || null } : null;
+  }
   function pickGame() {
-    if (eng.nextGame && G.gameById(eng.nextGame.id)) { const g = eng.nextGame; eng.nextGame = null; return g; }
+    const sl = planned(), took = (g, src) => { if (!eng.settings.arcade) (eng.chalLog = eng.chalLog || []).push({ n: alive().length, slot: sl ? sl.slot : '', id: g.id, day: eng.round, src }); return g; };
+    if (eng.nextGame && G.gameById(eng.nextGame.id)) { const g = eng.nextGame; eng.nextGame = null; return took(g, 'pick'); }
+    if (sl && sl.g && usable(sl.g)) return took(sl.g, 'plan');
+    if (sl && sl.g) log('planskip', { game: sl.g.id });
     const allow = String(eng.settings.games || '').split(',').map((x) => x.trim()).filter(Boolean);
-    const np = alive().length, fits = soloGames().filter((g) => !g.max || np <= g.max), pool = fits.filter((g) => !allow.length || allow.includes(g.id));
+    const np = alive().length, fits = soloGames().filter((g) => !g.max || np <= g.max); let pool = fits.filter((g) => !allow.length || allow.includes(g.id));
+    /* a random game is one that has not been played yet and is not coming up later in the plan */
+    if (!eng.settings.arcade) { const no = new Set((eng.chalLog || []).map((x) => x.id)); Object.keys(eng.plan || {}).forEach((k) => { if (eng.plan[k] && eng.plan[k].id) no.add(eng.plan[k].id); }); const f = pool.filter((g) => !no.has(g.id)); if (f.length) pool = f; }
     const gm = pool[Math.floor(Math.random() * pool.length)] || fits[0];
-    return { id: gm.id, opts: G.defaults(gm) };
+    return took({ id: gm.id, opts: G.defaults(gm) }, 'random');
   }
   function startPreChallenge() {
     const g = pickGame(), gm = G.gameById(g.id), o = Object.assign(G.defaults(gm), g.opts || {}); delete o.adv;
@@ -163,7 +176,8 @@ export function createEngine(ui) {
     /* things only one player may see (cards, answers): they go to that player's private spot, never to the shared board */
     us.forEach((u) => { const q = (eng.priv[u] || {}).cg; if (q && q.seed === c.seed) sx.pv[u] = S.dec(q.v) || {}; });
     sx.priv = (u, v) => { sx.pv[u] = v; privSet(u, 'cg', { seed: c.seed, v: S.enc(v) }); };
-    sx.pub = () => { clearTimeout(sxPubT); sxPubT = setTimeout(() => { if (!sx) return; const rk = SH[sx.id].host.rank(sx); sx.cs.rank = rk.map((r) => ({ u: r.u, lab: r.lab, p: r.p, done: !!r.done, fail: !!r.fail })); sx.cs.adv = sx.adv;
+    /* sends the score at a steady pace. (It used to wait for a quiet moment, and with a lot of players there never was one.) The host page redraws too, not just the phones and the stream. */
+    sx.pub = () => { if (sxPubT) return; sxPubT = setTimeout(() => { sxPubT = null; if (!sx || !sx.cs) return; if (Date.now() - sxRankT > 400) { sxRankT = Date.now(); ui.refresh(); } else if (!sxLate) sxLate = setTimeout(() => { sxLate = null; ui.refresh(); }, 450); const rk = SH[sx.id].host.rank(sx); sx.cs.rank = rk.map((r) => ({ u: r.u, lab: r.lab, p: r.p, done: !!r.done, fail: !!r.fail })); sx.cs.adv = sx.adv;
       S.set('cs', S.enc(sx.cs)); const keep = { us: sx.us }; SX_KEEP.forEach((k) => { if (sx[k] !== undefined) keep[k] = sx[k]; }); eng.sxSave = S.enc(JSON.parse(JSON.stringify(keep))); save(); }, SH[sx.id].pubMs || 70); };
     return sx;
   }
@@ -520,6 +534,7 @@ export function createEngine(ui) {
     setSetting(k, v) { eng.settings[k] = v; publish(); },
     setView(v) { eng.view = v; publish(); },
     setNextGame(g) { eng.nextGame = g; save(); ui.refresh(); },
+    planned, setPlan(p) { eng.plan = p; save(); ui.refresh(); },
     give(u, type) { const inv = eng.inv[u] || (eng.inv[u] = { idol: 0, steal: 0, extra: 0 }); inv[type] = (inv[type] || 0) + 1; privSet(u, 'inv', inv); log('given', { u, type }); publish(); },
     askQ(to, q) { const tr = eng.tribal; if (!tr || tr.stage !== 'talk' || !q) return; (tr.qa = tr.qa || []).push({ q: String(q).slice(0, 160), to, a: null, t: now() }); publish(); },
     hideAnswer(i) { const x = eng.tribal && (eng.tribal.qa || [])[i]; if (x) { x.hid = true; publish(); } },
@@ -532,7 +547,7 @@ export function createEngine(ui) {
     kick(u) { S.remove('players/' + u); S.remove('pos/' + u); },
     resetBoard() { eng.board = {}; eng.lastPts = null; eng.played = 0; publish(); },
     toLobby() { eng.phase = 'lobby'; eng.endsAt = null; eng.challenge = null; eng.results = null; publish(); },
-    reset: async () => { eng = fresh(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
+    reset: async () => { const plan = eng.plan; eng = fresh(); if (plan) eng.plan = plan; save(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
     markClaimsFromNow() { eng.claimSince = now(); }
   };
 }

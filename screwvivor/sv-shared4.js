@@ -234,15 +234,17 @@ export function install(SH, U) {
   /* ===================================================== DEFEND YOUR JUNK: everybody builds defenses around their OWN pile */
   const DJ = { C: 9, R: 9, S: 38, GX: 9, GY: 147, BUILD: 9, WAVE: 16, PICK: 8, TOP: 5, TALL: 3 };   // TALL = walls this high stop birds
   DJ.P = DJ.BUILD + DJ.WAVE;
-  const DJK = { rat: { hp: 1, spd: 1.8, dmg: 3, bite: 1.2, r: 14 }, coon: { hp: 3, spd: 1.15, dmg: 6, bite: 2.8, r: 19 }, gull: { hp: 1, spd: 2.2, dmg: 4, bite: 0, r: 16 }, boss: { hp: 14, spd: 0.72, dmg: 20, bite: 6, r: 30 } };
+  const DJK = { rat: { hp: 1, spd: 2.1, dmg: 4, bite: 2, r: 14 }, coon: { hp: 3, spd: 1.35, dmg: 8, bite: 4, r: 19 }, gull: { hp: 1, spd: 2.3, dmg: 5, bite: 0, r: 16 }, boss: { hp: 20, spd: 0.8, dmg: 30, bite: 9, r: 30 } };
+  /* critters toughen up as the waves go on, and the hammer needs a moment between swings, so walls and spikes have to do some of the work */
+  const djHp = (k, w) => DJK[k].hp + (k === 'boss' ? 0 : Math.floor(w / 2)), SWING = 0.26;
   const djPer = (k) => { k = ((k % 32) + 32) % 32; if (k < 9) return [k, 0]; if (k < 17) return [8, k - 8]; if (k < 25) return [24 - k, 8]; return [0, 32 - k]; };
   function djSched(seed, W) {
     const r = mkRng(hashStr(seed + ':dj2')), out = []; let i = 0;
     for (let w = 0; w < W; w++) {
-      const n = 5 + w * 2 + (w === W - 1 ? 1 : 0);
+      const n = 7 + w * 3;
       for (let j = 0; j < n; j++) {
         const q = r(), last = w === W - 1 && j === n - 1; let k = last ? 'boss' : q < 0.5 ? 'rat' : q < 0.8 ? 'coon' : 'gull'; if (w === 0 && k === 'coon') k = 'rat';
-        const [c, rw] = djPer(Math.floor(r() * 32)), at = last ? 10.5 : (j + r() * 0.8) * (9.4 / n);
+        const [c, rw] = djPer(Math.floor(r() * 32)), at = last ? 10.5 : (Math.floor(j / 3) * 3 + r() * 1.6) * (9.6 / n);
         out.push({ i: i++, k, c, r: rw, w, T: w * DJ.P + DJ.BUILD + at, ph: r() * 6 });
       }
     }
@@ -254,14 +256,15 @@ export function install(SH, U) {
       init(c) { c.W = clamp(Number(c.o.waves) || 4, 2, 8); const tr = {}, kl = {}; c.us.forEach((u) => { tr[u] = 100; kl[u] = 0; }); c.cs = { us: c.us, pts: tr, k: kl, fin: {}, W: c.W, done: false }; },
       input(c, u, m) {
         const cs = c.cs; if (!cs.us.includes(u) || c.t() < 0) return; const t = c.t();
-        const s = clamp(Math.round(Number(m.s)), 0, 100), k = clamp(Math.round(Number(m.k) || 0), 0, 90);
+        const s = clamp(Math.round(Number(m.s)), 0, 100), k = clamp(Math.round(Number(m.n) || 0), 0, 200);
         if (Number.isFinite(s)) cs.pts = put(cs.pts, u, Math.min(cs.pts[u] == null ? 100 : cs.pts[u], s));
         if (k >= (cs.k[u] || 0)) cs.k = put(cs.k, u, k);
+        if (cs.pts[u] === 0 && !(cs.z || {})[u]) cs.z = put(cs.z, u, Math.max(1, Math.round(t * 10)));
         if (m.fin && !cs.fin[u]) { cs.fin = put(cs.fin, u, 1); if (cs.us.every((x) => cs.fin[x])) cs.done = true; }
         (c.at = c.at || {})[u] = c.now(); c.pub();
       },
       tick() { },
-      rank(c) { const cs = c.cs, key = (u) => (cs.pts[u] == null ? 100 : cs.pts[u]) * 10 + Math.min(9, (cs.k[u] || 0) * 0.1) - (cs.fin[u] ? 0 : 0.0); return cs.us.slice().sort((a, b) => key(b) - key(a)).map((u) => ({ u, key: key(u), lab: (cs.pts[u] == null ? 100 : cs.pts[u]) + ' left', p: (cs.pts[u] == null ? 100 : cs.pts[u]) / 100, done: !!cs.fin[u] })); }
+      rank(c) { const cs = c.cs, key = (u) => (cs.pts[u] == null ? 100 : cs.pts[u]) * 10 + ((cs.z || {})[u] ? Math.min(8.9, cs.z[u] / 10 / (DJ.PICK + c.W * DJ.P + 8) * 9) : Math.min(9, (cs.k[u] || 0) * 0.05)), wv = (u) => clamp(Math.floor((cs.z[u] / 10 - DJ.PICK) / DJ.P) + 1, 1, c.W); return cs.us.slice().sort((a, b) => key(b) - key(a)).map((u) => ({ u, key: key(u), lab: (cs.z || {})[u] ? 'Lost it in wave ' + wv(u) : (cs.pts[u] == null ? 100 : cs.pts[u]) + ' left', p: (cs.pts[u] == null ? 100 : cs.pts[u]) / 100, done: !!cs.fin[u] })); }
     },
     mount(api) {
       const C = DJ.C, R = DJ.R, SZ = DJ.S, GX = DJ.GX, GY = DJ.GY, W_ = () => (api.cs().W || 4);
@@ -277,7 +280,7 @@ export function install(SH, U) {
       const addScrap = (n, x, y) => { S.scrap += n; if (x != null) pop(x, y, '+' + n + ' scrap', '#bfe6ff'); };
       const toolbar = [{ id: 'bar', x: 10, w: 108, lab: 'WALL', sub: '1 scrap a level' }, { id: 'spk', x: 126, w: 108, lab: 'SPIKES', sub: '2 scrap' }, { id: 'del', x: 242, w: 108, lab: 'REMOVE', sub: 'refund 1' }];
       const bonk = (x, y) => {
-        let best = null, bd = 1e9; S.en.forEach((e) => { const d = Math.hypot(cx(e.x) - x, cy(e.y) - y), rr = DJK[e.k].r + 12; if (d < rr && d < bd) { bd = d; best = e; } }); if (!best) return false;
+        let best = null, bd = 1e9; S.en.forEach((e) => { const d = Math.hypot(cx(e.x) - x, cy(e.y) - y), rr = DJK[e.k].r + 12; if (d < rr && d < bd) { bd = d; best = e; } }); if (!best) return false; if (api.t() < S.cd) return true; S.cd = api.t() + SWING;
         const e = best; e.hp -= 1; e.sh = 0.18; SFX.tap && SFX.tap();
         if (e.hp <= 0) { S.kills++; const bonus = e.k === 'boss' ? 4 : e.k === 'coon' ? 2 : 1; addScrap(bonus, cx(e.x), cy(e.y) - 18); dead.push({ e: { k: e.k, sx: 0, sy: 0, tx: e.fx || 1, ty: 0, ph: e.ph, sh: 0 }, x: cx(e.x), y: cy(e.y), l: 0.6, dir: (e.fx || 1) < 0 ? -1 : 1 }); e.gone = 1; } else pop(cx(e.x), cy(e.y) - 16, 'bonk', '#ffd77a');
         return true;
@@ -396,7 +399,7 @@ export function install(SH, U) {
         const sc = S.grid[Math.round(e.x) + Math.round(e.y) * C];
         if (sc && sc.k === 'spk') { e.sp -= dt; if (e.sp <= 0) { e.sp = 0.5; e.hp -= 1; e.sh = 0.15; sc.hp--; pop(cx(e.x), cy(e.y) - 16, 'ouch', '#bfe6ff'); if (sc.hp <= 0) { S.grid[Math.round(e.x) + Math.round(e.y) * C] = null; S.ver++; } if (e.hp <= 0) { S.kills++; S.scrap += 1; dead.push({ e: { k: e.k, sx: 0, sy: 0, tx: e.fx || 1, ty: 0, ph: e.ph, sh: 0 }, x: cx(e.x), y: cy(e.y), l: 0.6, dir: (e.fx || 1) < 0 ? -1 : 1 }); e.gone = 1; } } }
       };
-      const fin = () => { if (S.fin) return; S.fin = true; api.send({ s: S.tre, k: S.kills, fin: 1 }); api.finish(); };
+      const fin = () => { if (S.fin) return; S.fin = true; api.send({ s: S.tre, n: S.kills, fin: 1 }); api.finish(); };
       const spikeArt = (g, x, y, hp) => { g.fillStyle = '#2a2a33'; g.strokeStyle = O; g.lineWidth = 2; rrect(g, x - 16, y - 10, 32, 24, 4); g.fill(); g.stroke(); for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) poly(g, [[x - 13 + i * 10, y + 11 - j * 7], [x - 8 + i * 10, y + 11 - j * 7], [x - 10.5 + i * 10, y + 1 - j * 7]], '#cfd6df', 1.2); if (hp < 6) { g.fillStyle = 'rgba(255,80,60,.45)'; rrect(g, x - 16, y - 10, 32, 24, 4); g.fill(); } };
       return {
         frame(t, dt) {
@@ -407,11 +410,11 @@ export function install(SH, U) {
           if (tr >= 0 && !S.fin) {
             if (wi > S.paid) { S.paid = wi; if (wi > 0) { S.scrap += 6; pop(W / 2, 130, '+6 scrap', '#bfe6ff', 1); } S.ban = 2; S.banT = 'WAVE ' + (wi + 1) + ' of ' + WV + ': BUILD!'; } if (t < 0 && S.junk < 0) S.ban = 0;
             if (!build && S.lph !== 'f' + wi && t < tot) { S.lph = 'f' + wi; S.ban = 1.6; S.banT = wi === WV - 1 ? 'LAST WAVE! BOSS COMING' : 'INCOMING!'; SFX.bad && SFX.bad(); }
-            while (S.ns < S.sched.length && S.sched[S.ns].T <= t) { const q = S.sched[S.ns++]; S.en.push({ i: q.i, k: q.k, x: q.c, y: q.r, cx: q.c, cy: q.r, nx: null, ny: null, p: 0, hp: DJK[q.k].hp, mhp: DJK[q.k].hp, ph: q.ph, sh: 0, fx: q.c > 4 ? -1 : 1, sp: 0, atk: 0 }); }
+            while (S.ns < S.sched.length && S.sched[S.ns].T <= t) { const q = S.sched[S.ns++]; S.en.push({ i: q.i, k: q.k, x: q.c, y: q.r, cx: q.c, cy: q.r, nx: null, ny: null, p: 0, hp: djHp(q.k, q.w), mhp: djHp(q.k, q.w), ph: q.ph, sh: 0, fx: q.c > 4 ? -1 : 1, sp: 0, atk: 0 }); }
             if (S.dver !== S.ver || !S.dist) calcDist();
             S.en.forEach((e) => upd(e, dt)); S.en = S.en.filter((e) => !e.gone);
             if (S.tre <= 0) fin(); else if (S.ns >= S.sched.length && !S.en.length && t >= tot - 6) fin(); else if (t >= tot + 6) fin();
-            if (t - S.sentAt > 0.45 && (S.tre !== S.sentS || S.kills !== S.sentK)) { S.sentAt = t; S.sentS = S.tre; S.sentK = S.kills; api.send({ s: S.tre, k: S.kills }); }
+            if (t - S.sentAt > 0.45 && (S.tre !== S.sentS || S.kills !== S.sentK)) { S.sentAt = t; S.sentS = S.tre; S.sentK = S.kills; api.send({ s: S.tre, n: S.kills }); }
           }
           g.save(); if (S.shake > 0) { S.shake -= dt; g.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8); }
           scene(g, 'yard', 0, '#c89660');
@@ -448,9 +451,9 @@ export function install(SH, U) {
       };
     },
     bot(b, sx, send, dt, now) {
-      const t = sx.t() - DJ.PICK, s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 20 + Math.random() * 70, next: 0, fin: 0 });
+      const t = sx.t() - DJ.PICK, s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 45 + Math.random() * 75, next: 0, fin: 0 });
       if (now() < dj.next) return; dj.next = now() + 1400; const tot = (sx.cs.W || 4) * DJ.P, f = Math.min(1, t / tot), tre = Math.max(0, Math.round(100 - dj.loss * f)), k = Math.round(f * 26 * (0.5 + dj.loss / 140));
-      send({ s: tre, k }); if (t >= tot + 1 && !dj.fin) { dj.fin = 1; send({ s: tre, k, fin: 1 }); }
+      send({ s: tre, n: k }); if (t >= tot + 1 && !dj.fin) { dj.fin = 1; send({ s: tre, n: k, fin: 1 }); }
     }
   };
 }

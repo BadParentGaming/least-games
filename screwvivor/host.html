@@ -68,6 +68,7 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
   <div><div class="ph" id="ph">Lobby</div><span class="mode" id="mode">You moderate</span></div>
   <div class="clk" id="clk"></div>
   <div class="sp"></div>
+  <button class="s" id="bPlan">Plan the season</button>
   <button class="s" id="bAdd">+30s</button>
   <button class="s" id="bEnd">End timer</button>
   <button id="bNext">Start game</button>
@@ -87,7 +88,8 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
         <div class="row"><select class="inp" id="gSel" style="flex:1"></select></div>
         <div class="form" id="gForm"></div>
         <div class="row" id="sellRow"><label class="note"><input type="checkbox" id="sellOwn" checked> Sell this game's advantage</label><label class="note"><input type="checkbox" id="sellHead"> Sell a 3-second head start</label><label class="note"><input type="checkbox" id="sellLate" checked> Screw: late start</label><label class="note"><input type="checkbox" id="sellFog" checked> Screw: fogged screen</label></div>
-        <div class="row"><button id="gUse">Use for the next challenge</button><span class="note" id="gNext"></span></div>
+        <div class="row"><button id="gUse">Use for the next challenge</button><span class="note" id="gNext"></span><button class="s" id="gBack" hidden>Undo</button><button class="s" id="gPlan">Plan the season</button></div>
+        <p class="note">Pick a game here to change only the next challenge. It wins over the season plan.</p>
         <div id="chLive"></div>
       </section>
       <section class="box secret" id="secBox"><h2>Name count (50% alert)</h2><div id="claims" class="note"></div><div class="row"><button class="s" id="clrAlert">Clear alert on screen</button></div></section>
@@ -118,11 +120,12 @@ import {createIsland,createTracks} from './sv-world.js';
 import * as G from './sv-games.js';
 import {createEngine,DEFAULTS,ADV,SCREWS,TRIBAL_QS,FINAL_QS} from './sv-engine.js';
 import {createBots} from './sv-bots.js';
+import {createPlanner} from './sv-plan.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('host');
 const island=createIsland({...SPR,...SPR2});
 const say=m=>{$('say').textContent=m||'';if(m)setTimeout(()=>{if($('say').textContent===m)$('say').textContent=''},6000)};
-let E=null;
+let E=null,PL=null;
 const pic=(k,size=30)=>{const c=document.createElement('canvas');c.width=c.height=size*2;const ch=island.CH[k];if(!ch)return c;const d=()=>{const g=c.getContext('2d'),sc=Math.min(size*1.8/ch.w,size*1.8/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,size-ch.w*sc/2,size*1.95-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d);return c};
 
 /* ---------- sign in ---------- */
@@ -133,7 +136,7 @@ async function start(){
   $('main').hidden=false;
   let refreshQ=false;
   E=createEngine({island,say,refresh:()=>{if(!refreshQ){refreshQ=true;requestAnimationFrame(()=>{refreshQ=false;render()})}},refreshDM:()=>renderDM()});
-  await E.boot();
+  await E.boot();PL=createPlanner({E,say});$('bPlan').onclick=()=>PL.open();
   if(S.SV.mode==='demo')window.__E=E;
   const B=createBots(E,island);B.start();
   $('botAdd').onclick=async()=>{if(E.eng.phase!=='lobby'){say('Add bots in the lobby, before the game starts.');return}await B.add(Math.max(1,Math.min(14,Number($('botN').value)||6)));say('Bots added.')};
@@ -173,6 +176,7 @@ async function start(){
     gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value}})};
   const updSell=()=>{const gm=G.gameById($('gSel').value);const hasOwn=gm.settings.some(s=>s.id==='adv');$('sellOwn').disabled=!hasOwn;const ha=G.headAllowed(gm,gOpts);$('sellHead').disabled=!ha;if(!ha)$('sellHead').checked=false;$('sellLate').disabled=!ha};
   $('gSel').onchange=()=>{buildG();updSell()};buildG();updSell();$('gForm').addEventListener('change',updSell);
+  $('gPlan').onclick=()=>PL.open();$('gBack').onclick=()=>E.setNextGame(null);
   $('gUse').onclick=()=>{const gm=G.gameById($('gSel').value);const np=Object.values(E.players||{}).filter(p=>p&&(p.status||'alive')==='alive').length,err=gm.max&&np>gm.max?gm.name+' works with up to '+gm.max+' players, and you have '+np+'.':gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}E.setNextGame({id:gm.id,opts:Object.assign({},gOpts),sell:{own:$('sellOwn').checked,head:$('sellHead').checked&&!$('sellHead').disabled,late:$('sellLate').checked&&!$('sellLate').disabled,fog:$('sellFog').checked}});say(gm.name+' is next.')};
   /* settings */
   const SET=[['campLen','Camp phase (seconds)'],['workPerCredit','Seconds of work per credit (0 = half of camp)'],['cap','Most credits a player can hold'],['hideCost','Credits to keep a name out of the count'],['advCost','Credits to buy a challenge advantage'],['headCost','Credits for a 3-second head start'],['screwCost','Credits to screw someone in a challenge'],['juryPlays','Jury plays challenges (1 = yes, 0 = no)'],['juryPredict','Shared games: favors for picking the winner (0 = off)'],['juryFavor1','Solo games: favors when a juror beats every active player'],['juryFavor2','Solo games: favors for a top-third placing'],['giftCreditCost','Favors for a juror to give 1 credit'],['hintCost','Favors for a juror to whisper a hint'],['tribalMode','Tribal council mode'],['answerLen','Text mode: seconds to answer'],['autoQs','Text mode, self-moderated: questions per tribal'],['buybackCost','Favors to buy back in (once per game, 0 = off)'],['buybackClose','No buybacks once this many players are left'],['campScrewCost','Credits to screw someone at camp'],['campScrewLen','Seconds a camp screw lasts'],['findR','Search distance for hidden items'],['buyLen','Seconds to buy advantages'],['voteLen','Seconds to vote'],['idolLen','Seconds to play idols'],['talkLen','Self-moderated: tribal talk (seconds)'],['readGap','Self-moderated: seconds between votes read'],['jury','Jury size (0 = automatic, always odd)'],['seq','Each day runs'],['games','Self-moderated: challenge ids (blank = all)']];
@@ -217,7 +221,7 @@ function render(){
   /* stream view buttons */
   island.zones.forEach((z,i)=>$('zb'+i).setAttribute('aria-pressed',e.view.mode==='zone'&&e.view.z===i));$('vAll').setAttribute('aria-pressed',e.view.mode==='all');$('vTitle').setAttribute('aria-pressed',e.view.mode==='title');
   /* challenge */
-  $('gNext').textContent=e.nextGame?'Next: '+G.gameById(e.nextGame.id).name:'Next: random';
+  {const cl0=(e.chalLog||[]).slice(-1)[0],pn=E.alive().length-(e.phase!=='lobby'&&cl0&&cl0.day===e.round&&!(e.tribal||{}).out?1:0),pl=e.phase==='over'||e.phase==='final'?null:E.planned(pn);$('gNext').textContent=e.nextGame?'Next: '+G.gameById(e.nextGame.id).name+' (your pick)':pl&&pl.g?'Next: '+(G.gameById(pl.g.id)||{}).name+' (season plan)':'Next: random';$('gBack').hidden=!e.nextGame;if(PL)PL.render()}
   const cl=$('chLive');
   if(e.challenge&&(e.phase==='prechallenge'||e.phase==='challenge'||e.phase==='results')){const gm=G.gameById(e.challenge.id),rk=E.rankChallenge();
     cl.innerHTML=`<h3 style="margin:10px 0 4px;color:var(--sand)">${esc(gm.name)} ${e.phase==='results'?'· final order':''}</h3>`+rk.map((r,i)=>`<div class="row" style="margin:2px 0"><b style="width:22px">${i+1}</b><span style="width:130px">${esc(E.name(r.u))}${e.challenge.adv[r.u]?' <span class="tag gold">adv</span>':''}${(e.challenge.head||{})[r.u]?' <span class="tag gold">+3s</span>':''}${(e.challenge.screw||{})[r.u]?` <span class="tag red">screwed${e.settings.mode==='auto'&&e.phase!=='over'?'':' by '+esc(E.name(e.challenge.screw[r.u].by))}</span>`:''}</span><div class="bar" style="flex:1"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="note" style="width:150px">${esc(r.lab||(r.s?G.labelOf(gm,e.challenge.opts,r.s):'not started'))}</span></div>`).join('')+(e.phase==='results'&&e.results?`<p>Immunity: <b>${esc(E.name(Object.keys(e.immune)[0]))}</b></p>`:'')+((e.challenge.jury||[]).length?`<h3 style="margin:10px 0 4px;color:var(--sand)">Jury (playing for favors)</h3>`+E.rankJury().map((r,i)=>`<div class="row" style="margin:2px 0"><b style="width:22px">${i+1}</b><span style="width:130px">${esc(E.name(r.u))}</span><div class="bar" style="flex:1"><i style="width:${Math.round(Math.min(1,r.s?(r.s.done?1:r.s.p||0):0)*100)}%"></i></div><span class="note" style="width:150px">${esc(r.s?G.labelOf(gm,e.challenge.opts,r.s):'not started')}</span></div>`).join(''):'')}
@@ -258,7 +262,7 @@ function renderDM(){if(!E||!E.eng)return;const D=E.dm,all=[];Object.keys(D).forE
     const body=m.k==='ask'?'<i>who are you voting for?</i>':m.k==='tell'?`says voting for <b>${esc(E.name(m.n))}</b>${m.h?' (hidden)':''}`:m.k==='ans'?`answers <b>${esc(E.name(m.n))}</b>${m.h?' (hidden)':''}`:esc(m.x);
     return `<div>${who}${body}</div>`}).join('')||'<p class="note">No chats yet.</p>'}
 function renderLog(){const e=E.eng;const L=e.log.slice(-80).reverse();
-  const T={phase:l=>'Phase: '+l.p,start:l=>`Game started with ${l.n} players, jury of ${l.jury}`,spot:l=>`${ADV[l.type]} hidden at ${l.x},${l.y}`,earn:l=>`<b>${esc(E.name(l.u))}</b> earned ${l.got} credit (${l.job})`,find:l=>`<b>${esc(E.name(l.u))}</b> found the ${ADV[l.type]}`,look:l=>`${esc(E.name(l.u))} searched (nothing)`,buy:l=>`<b>${esc(E.name(l.u))}</b> bought the challenge advantage`,immunity:l=>`<b>${esc(E.name(l.u))}</b> won immunity`,vote:l=>`${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,jvote:l=>`Juror ${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,use:l=>`<b>${esc(E.name(l.u))}</b> played ${ADV[l.type]}${l.for?' for '+esc(E.name(l.for)):''}${l.from?' on '+esc(E.name(l.from)):''}`,claim:l=>`${esc(E.name(l.u))} told ${esc(E.name(l.to))}: ${esc(E.name(l.n))}${l.hid?' (hidden)':''}`,alert:l=>`<b>ALERT</b>: ${esc(E.name(l.n))} (${l.count} people)`,out:l=>`<b>${esc(E.name(l.u))}</b> voted out${l.juror?' (jury)':''}`,rocks:l=>l.loser?`Rocks: <b>${esc(E.name(l.loser))}</b> drew the bad rock`:`Rocks: ${esc(E.name(l.winner))} wins`,winner:l=>`<b>${esc(E.name(l.u))}</b> WINS`,lost:l=>`${esc(E.name(l.u))} left with the ${ADV[l.type]}; it went back to the island`,voteopen:l=>l.revote?'Revote opened':'Voting opened',over:()=>'Game over',answer:l=>`${esc(E.name(l.u))} answered "${esc(l.q)}": ${esc(l.a)}`,ask:l=>`Juror ${esc(E.name(l.u))} asked ${esc(E.name(l.to))}: ${esc(l.q)}`,favor:l=>`Juror <b>${esc(E.name(l.u))}</b> earned ${l.n} favor${l.n>1?'s':''}`,gift:l=>`Juror <b>${esc(E.name(l.u))}</b> gave ${esc(E.name(l.to))} ${l.what==='credit'?'a credit':'a hint: '+ADV[l.type]+' is in '+esc(l.zone)}${l.anon?' (anonymously)':''}`,buyback:l=>`<b>${esc(E.name(l.u))} BOUGHT BACK IN</b>`,screw:l=>`<b>${esc(E.name(l.u))}</b> screwed <b>${esc(E.name(l.v))}</b>: ${SCREWS[l.type]} (${l.game==='camp'?'camp':l.game})`,resume:l=>'Host page reloaded; '+l.game+' picked back up',given:l=>`You gave ${esc(E.name(l.u))} a ${ADV[l.type]}`};
+  const T={phase:l=>'Phase: '+l.p,planskip:l=>`Planned game ${esc((G.gameById(l.game)||{}).name||l.game)} did not fit, so a random one was picked`,start:l=>`Game started with ${l.n} players, jury of ${l.jury}`,spot:l=>`${ADV[l.type]} hidden at ${l.x},${l.y}`,earn:l=>`<b>${esc(E.name(l.u))}</b> earned ${l.got} credit (${l.job})`,find:l=>`<b>${esc(E.name(l.u))}</b> found the ${ADV[l.type]}`,look:l=>`${esc(E.name(l.u))} searched (nothing)`,buy:l=>`<b>${esc(E.name(l.u))}</b> bought the challenge advantage`,immunity:l=>`<b>${esc(E.name(l.u))}</b> won immunity`,vote:l=>`${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,jvote:l=>`Juror ${esc(E.name(l.u))} voted ${esc(E.name(l.to))}`,use:l=>`<b>${esc(E.name(l.u))}</b> played ${ADV[l.type]}${l.for?' for '+esc(E.name(l.for)):''}${l.from?' on '+esc(E.name(l.from)):''}`,claim:l=>`${esc(E.name(l.u))} told ${esc(E.name(l.to))}: ${esc(E.name(l.n))}${l.hid?' (hidden)':''}`,alert:l=>`<b>ALERT</b>: ${esc(E.name(l.n))} (${l.count} people)`,out:l=>`<b>${esc(E.name(l.u))}</b> voted out${l.juror?' (jury)':''}`,rocks:l=>l.loser?`Rocks: <b>${esc(E.name(l.loser))}</b> drew the bad rock`:`Rocks: ${esc(E.name(l.winner))} wins`,winner:l=>`<b>${esc(E.name(l.u))}</b> WINS`,lost:l=>`${esc(E.name(l.u))} left with the ${ADV[l.type]}; it went back to the island`,voteopen:l=>l.revote?'Revote opened':'Voting opened',over:()=>'Game over',answer:l=>`${esc(E.name(l.u))} answered "${esc(l.q)}": ${esc(l.a)}`,ask:l=>`Juror ${esc(E.name(l.u))} asked ${esc(E.name(l.to))}: ${esc(l.q)}`,favor:l=>`Juror <b>${esc(E.name(l.u))}</b> earned ${l.n} favor${l.n>1?'s':''}`,gift:l=>`Juror <b>${esc(E.name(l.u))}</b> gave ${esc(E.name(l.to))} ${l.what==='credit'?'a credit':'a hint: '+ADV[l.type]+' is in '+esc(l.zone)}${l.anon?' (anonymously)':''}`,buyback:l=>`<b>${esc(E.name(l.u))} BOUGHT BACK IN</b>`,screw:l=>`<b>${esc(E.name(l.u))}</b> screwed <b>${esc(E.name(l.v))}</b>: ${SCREWS[l.type]} (${l.game==='camp'?'camp':l.game})`,resume:l=>'Host page reloaded; '+l.game+' picked back up',given:l=>`You gave ${esc(E.name(l.u))} a ${ADV[l.type]}`};
   $('logFeed').innerHTML=L.map(l=>`<div><span class="note">D${l.round}</span> ${(T[l.k]||(()=>l.k))(l)}</div>`).join('')}
 
 /* ---------- game log download ---------- */
