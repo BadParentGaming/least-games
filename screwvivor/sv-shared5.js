@@ -4,6 +4,8 @@ import { cover, scene, tileScene, spr, panel, bar as pbar, txt, ball, block as p
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
 import { ALL_ITEMS, item } from './sv-items.js';
 
+/* the tournament tree is shared with Rock Paper Scissors */
+export const TREE = {};
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
   const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.textAlign = al; g.textBaseline = 'middle'; const z = parseFloat((/([\d.]+)px/.exec(font) || [0, 14])[1]); if (z >= 10 && col !== '#102') { g.lineJoin = 'round'; g.lineWidth = Math.max(2.4, z * 0.17); g.strokeStyle = 'rgba(22,12,6,.8)'; g.strokeText(txt, x, y); } g.fillStyle = col; g.fillText(txt, x, y); };
@@ -49,6 +51,7 @@ export function install(SH, U) {
     const ch = cs.champ || (cs.rd === R - 1 && cs.m[0].w) || '', a = ch && o.av && o.av(ch); if (a) drawAvFor(a, g, cx + bw / 2, my + bb * 0.22, bb * 0.62, { pose: 'cheer', shadow: false }); else T(g, '?', cx + bw / 2, my - bb * 0.08, Math.round(bb * 0.5) + 'px ' + L, '#ffd24a');
     T(g, ch ? fit(o.name(ch), bw - 6, Math.round(Math.min(bb * 0.17, 20 * o.z))) : 'Champion', cx + bw / 2, my + bb * 0.36, Math.round(Math.min(bb * 0.17, 20 * o.z)) + 'px ' + L, ch ? '#7dffae' : '#ffd24a');
   };
+  Object.assign(TREE, { first: qFirst, next: qNext, title: qTitle, draw: bracket });
   SH['quick-draw'] = {
     host: {
       init(c) {

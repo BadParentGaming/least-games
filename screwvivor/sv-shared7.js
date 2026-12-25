@@ -7,7 +7,7 @@ import { T, drawGuy, follow } from './sv-shared6.js';
 const L = '"Lilita One",sans-serif', F = '700 14px "Fredoka",sans-serif', OL = '#22180f';
 const put = (o, k, v) => Object.assign({}, o || {}, { [k]: v });
 /* drag anywhere to steer: how far you drag from where you first touched is the direction */
-function stick(api) {
+export function stick(api) {
   const S = { id: null, ox: 0, oy: 0, x: 0, y: 0, k: {} };
   api.on('pointerdown', (e) => { if (S.id != null) return; S.id = e.pointerId; [S.ox, S.oy] = local(e); S.x = S.ox; S.y = S.oy; });
   api.on('pointermove', (e) => { if (e.pointerId !== S.id) return; [S.x, S.y] = local(e); const d = Math.hypot(S.x - S.ox, S.y - S.oy); if (d > 46) { S.ox = S.x - (S.x - S.ox) / d * 46; S.oy = S.y - (S.y - S.oy) / d * 46; } });
@@ -19,7 +19,7 @@ function stick(api) {
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { el.setPointerCapture(pid); } catch (_) { } mv(e); }); el.addEventListener('pointermove', (e) => { if (e.pointerId === pid) mv(e); }); const up = (e) => { if (e.pointerId !== pid) return; pid = null; S.px = S.py = 0; kn.style.transform = ''; }; ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => el.addEventListener(n, up)); el.addEventListener('contextmenu', (e) => e.preventDefault()); };
   return S;
 }
-const PADH = (id, s = 112) => `<div id="${id}" aria-label="Move" style="width:${s}px;height:${s}px;flex:none;border-radius:50%;background:radial-gradient(circle,#4a3018,#2b1a0f);border:3px solid #d9a653;box-shadow:inset 0 0 18px #000a;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none"><span style="width:${s * 0.44}px;height:${s * 0.44}px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff3c4,#ffb63e 45%,#b8640f);box-shadow:0 3px 7px #000a;pointer-events:none"></span></div>`;
+export const PADH = (id, s = 112) => `<div id="${id}" aria-label="Move" style="width:${s}px;height:${s}px;flex:none;border-radius:50%;background:radial-gradient(circle,#4a3018,#2b1a0f);border:3px solid #d9a653;box-shadow:inset 0 0 18px #000a;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none"><span style="width:${s * 0.44}px;height:${s * 0.44}px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#fff3c4,#ffb63e 45%,#b8640f);box-shadow:0 3px 7px #000a;pointer-events:none"></span></div>`;
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
