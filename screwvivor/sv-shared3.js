@@ -1,6 +1,6 @@
 // SCREWVIVOR shared-board challenges, part 3: Carrot Patch Showdown.
 // Each has a host half (the referee), a phone half (draws the board, sends this player's moves) and a bot half for testing.
-import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
+import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe, clouds } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
 
 export function install(SH, U) {
@@ -152,7 +152,7 @@ export function install(SH, U) {
     },
     watch() {
       const oth = {}; return (g, vw, vh, api, t, dt) => {
-        const cs = api.cs(); if (!cs.us || !cs.al) return; const lv = api.lv(), p = progOf(Math.max(0, t)), wrap = !!cs.wrap, k = vh * 0.845 / (SN.R * SN.T + 10), sp = snSpawns(api.seed, cs.us); g.fillStyle = '#3f6b2c'; g.fillRect(0, 0, vw, vh); for (let i = 0; i < 26; i++) { g.fillStyle = i % 2 ? '#46762f' : '#3b6529'; g.fillRect(i * vw / 26, 0, vw / 26 + 1, vh); }
+        const cs = api.cs(); if (!cs.us || !cs.al) return; const lv = api.lv(), p = progOf(Math.max(0, t)), wrap = !!cs.wrap, k = vh * 0.845 / (SN.R * SN.T + 10), sp = snSpawns(api.seed, cs.us); g.fillStyle = '#3f6b2c'; g.fillRect(0, 0, vw, vh); for (let i = 0; i < 26; i++) { g.fillStyle = i % 2 ? '#46762f' : '#3b6529'; g.fillRect(i * vw / 26, 0, vw / 26 + 1, vh); } clouds(g, vw, vh);
         g.save(); g.translate(vw * 0.395 - W * k / 2, vh * 0.125 - (SN.OY - 5) * k); g.scale(k, k); g.fillStyle = '#5a371b'; rrect(g, -9, SN.OY - 9, W + 18, SN.R * SN.T + 18, 9); g.fill(); g.strokeStyle = '#22180f'; g.lineWidth = 3; g.stroke(); g.save(); g.beginPath(); g.rect(0, SN.OY, W, SN.R * SN.T); g.clip(); scene(g, 'garden', 0, '#70482a');
         for (const id in cs.fd || {}) { const f = cs.fd[id]; if (f) baby(g, (f[0] + 0.5) * SN.T, SN.OY + (f[1] + 0.5) * SN.T, !!f[2], t + f[0]); }
         const tags = []; cs.al.forEach((u) => { const q = lv[u], o = oth[u] || (oth[u] = {}); if (q && q.x) return; let h; if (q && q.b) { const c = unpack(q.b); h = drawSn(g, c, c.length - (q.e || 0), q.d, q.k, lagOf(o, q, p, dt), wrap, colOf(cs.us, u), false); } else h = drawSn(g, sp[u].c, sp[u].c.length, sp[u].d, 0, 0, wrap, colOf(cs.us, u), false); tags.push([h, u]); });
