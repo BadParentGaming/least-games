@@ -301,6 +301,7 @@ const DIG={
     {id:'time',label:'Time limit (seconds)',type:'number',def:180,min:30,max:900},
     {id:'grid',label:'Puzzle size',type:'select',def:'3x3',opts:['3x3','4x4']},
     {id:'depth',label:'Sand depth',type:'select',def:'normal',opts:['shallow','normal','deep']},
+    {id:'hard',label:'Hard mode: no faint picture on the board to follow',type:'check',def:false},
     {id:'adv',label:'Advantage: 2 pieces already on the board',type:'check',def:false}],
   botTime:o=>(o.grid==='4x4'?120:85)*(({shallow:.85,normal:1,deep:1.2})[o.depth]||1),
   label:(p,s)=>s.done?'Puzzle solved':s.phase==='dig'?'Dug '+(s.found||0)+'/'+(s.total||9):'Placed '+(s.placed||0)+'/'+(s.total||9),
@@ -365,7 +366,7 @@ const DIG={
         }else{
           scene(g,'sandtop',0,'#ecd08a');pframe(g,BX,BY,S,S,12,'#3b2714');
           g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1;for(let i=1;i<N;i++){g.beginPath();g.moveTo(BX+i*PS,BY);g.lineTo(BX+i*PS,BY+S);g.moveTo(BX,BY+i*PS);g.lineTo(BX+S,BY+i*PS);g.stroke()}
-          g.globalAlpha=.1;g.drawImage(img,BX,BY,S,S);g.globalAlpha=1;
+          if(!o.hard){g.globalAlpha=.1;g.drawImage(img,BX,BY,S,S);g.globalAlpha=1}
           pieces.forEach(p=>{if(!p.found)return;const big=p.locked||(st.drag&&st.drag.p===p&&st.drag.big),sz=big?PS:PS*.72;
             g.save();g.translate(p.x+sz/2,p.y+sz/2);g.rotate(p.rot*Math.PI/2);if(!p.locked){g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=8;g.shadowOffsetY=3}g.drawImage(p.c,-sz/2,-sz/2,sz,sz);g.restore()});
           txt(g,'Drag onto the board · tap to turn',W/2,20,16,'#fff3d2');
@@ -1780,6 +1781,7 @@ const FALLA=sharedMeta('falling-apart','Falling Apart','The floor is collapsing 
 const CLAIMF=sharedMeta('claim-fame','Claim to Fame','Run across the floor to claim squares in your color. Cross someone else\u2019s squares and they become yours. Grab the roller to paint wider, the boots to run faster, and the bomb to claim everything around it. Whoever owns the most squares when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:300}]);
 const SPEEDW=sharedMeta('screwball-speedway','Screwball Speedway','Everyone races karts on the same track, and it is a new track every game. Your kart drives itself: you steer with the arrows. Hold DRIFT while turning to slide around sharp corners, then let go for a boost. Hit the blue pads to go faster, steer around oil slicks and cones, and stay on the road because the dirt slows you down. First across the finish line after the last lap wins.',[{id:'laps',label:'Laps',type:'number',def:4,min:1,max:10},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:30,min:5,max:300},{id:'time',label:'Time limit (seconds)',type:'number',def:180,min:60,max:600}]);
 const PUSHIT=sharedMeta('push-it','Push It Real Good','A crate puzzle. Push every crate onto a red target to clear the room, then move on to the next one. You can push one crate at a time and you can never pull, so do not get one stuck in a corner. If you do, use Undo or start the room over. Everyone gets the same rooms. First to clear them all wins, and if time runs out, whoever got the furthest wins.',[{id:'rooms',label:'Number of rooms',type:'number',def:3,min:1,max:8},{id:'after',label:'Seconds left once the first player finishes',type:'number',def:60,min:5,max:600},{id:'time',label:'Time limit (seconds)',type:'number',def:240,min:60,max:900}]);
+const LANDS=42;
 export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,QDRAW,DBLINK,ISLANDP,BOMBS,FISHY,SNAKEG,CONVC,TOWERT,BLOCKD,JUNKD,ESCAPE,JUMPC,FALLA,CLAIMF,SPEEDW,PUSHIT];
 /* these four put everyone on one shared board; they need a live multiplayer version, coming next */
 export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','island-push','bombs-away','fishy-business','snake-grass','conveyor-chaos','tower-trouble','block-drop','defend-junk','great-escape','jump-conclusions','falling-apart','claim-fame','screwball-speedway','push-it']);
