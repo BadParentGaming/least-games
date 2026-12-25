@@ -1,0 +1,6 @@
+// Sparkles, the community's pet unicorn: every mood and move, cut from her art. She is not an avatar, she just turns up.
+const F = {"walk1":[2,2,268,281],"walk2":[274,2,263,280],"run":[541,2,295,255],"carried":[840,2,231,302],"evil":[1075,2,266,287],"buck":[2,308,287,270],"wake":[293,308,268,252],"eat":[565,308,216,293],"proud":[785,308,263,300],"muddy":[1052,308,231,300],"angry":[1287,308,225,300],"happy":[2,612,225,300],"beg":[231,612,225,300],"asleep":[460,612,322,235],"cry":[786,612,225,300]};
+let im = null;
+export const sparkReady = () => { if (!im) { im = new Image(); im.src = 'img/sparkles.webp'; } return im.complete && im.naturalWidth > 0; };
+/* Sparkles with her feet on (x, y); h is how tall she is sitting up. o.head: only her head, with (x, y) under the chin */
+export const sparkles = (g, name, x, y, h, o = {}) => { if (!sparkReady()) return false; const f = F[name] || F.happy, k = h / 300; g.save(); g.translate(x, y); if (o.flip) g.scale(-1, 1); g.imageSmoothingQuality = 'high'; if (o.head) g.drawImage(im, f[0], f[1], 190, 190, -90 * h / 190, -h, h, h); else { if (o.shadow !== false) { g.fillStyle = 'rgba(0,0,0,.24)'; g.beginPath(); g.ellipse(0, 0, f[2] * k * 0.42, h * 0.05, 0, 0, 7); g.fill(); } g.drawImage(im, f[0], f[1], f[2], f[3], -f[2] * k / 2, -f[3] * k, f[2] * k, f[3] * k); } g.restore(); return true; };

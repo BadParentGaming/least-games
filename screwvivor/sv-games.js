@@ -3,6 +3,7 @@
 const BOTS=['Chickie','Duke','Puppet'];
 import {scene,tileScene,spr,panel,bar,txt,ball,block,rope,flame,puffs,glow,frame as pframe,preload,has as artOK,cached,mprop} from './sv-paint.js';
 import {SPR} from './sv-sprites.js';
+import {sparkles,sparkReady} from './sv-sparkles.js';
 import {beachBG,basket,snack as snackArt,cookie as cookieArt,cookieTable,COOKIE_KINDS} from './sv-art.js';
 const CUR={opts:{}};
 const W=360,H=560;
@@ -1488,14 +1489,14 @@ const GLASS={
 };
 
 /* ---------- WHACK-A-PARENT ---------- */
-const WK_PTS={face:10,gold:30,bomb:-20};
+const WK_PTS={face:10,gold:30,bomb:-20,spark:-30};
 const whackPlan=seed=>{const r=mkRng(seed+919),pops=[];let t=.6;
   while(t<900){const life=Math.max(.62,1.15-t*.008),busy=new Set(pops.filter(p=>p.at+p.life>t).map(p=>p.cell)),free=[0,1,2,3,4,5,6,7,8].filter(c=>!busy.has(c));
     const cell=free.length?free[Math.floor(r()*free.length)]:Math.floor(r()*9),x=r();
-    pops.push({at:t,life,cell,kind:x<.16?'bomb':x<.23?'gold':'face',face:Math.floor(r()*24),star:r()<.5?'ferb':'chickie'});t+=Math.max(.3,.72-t*.007)*(.7+r()*.6)}return pops};
+    pops.push({at:t,life,cell,kind:x<.16?'bomb':x<.23?'gold':x<.29?'spark':'face',face:Math.floor(r()*24),star:r()<.5?'ferb':'chickie'});t+=Math.max(.3,.72-t*.007)*(.7+r()*.6)}return pops};
 const WHACK={
   id:'whack-a-parent',name:'Whack-a-Parent',
-  rules:'Heads pop out of the sand holes. Tap them before they duck back down: 10 points each. Golden Ferb and Chickie heads are worth 30. Do not tap the coconut bombs: they cost 20. It gets faster as it goes. Most points when time runs out wins.',
+  rules:'Heads pop out of the sand holes. Tap them before they duck back down: 10 points each. Golden Ferb and Chickie heads are worth 30. Do not tap the coconut bombs: they cost 20. And never, ever hit Sparkles the unicorn: that costs 30 and makes her cry. It gets faster as it goes. Most points when time runs out wins.',
   settings:[
     {id:'time',label:'Round length (seconds)',type:'number',def:60,min:20,max:300},
     {id:'bombs',label:'Coconut bombs',type:'select',def:'some',opts:['none','some','lots']},
@@ -1513,7 +1514,7 @@ const WHACK={
     const C=i=>[70+(i%3)*110,190+Math.floor(i/3)*120];
     const active=(cell,t)=>{for(let i=0;i<pops.length;i++){const p=pops[i];if(p.at>t)break;if(p.cell===cell&&t<p.at+p.life*stay&&!hit.has(i))return i}return-1};
     const tap=(x,y)=>{if(!api.live())return;const t=api.t();let best=-1,bd=60;for(let c=0;c<9;c++){const [cx,cy]=C(c),d=Math.hypot(cx-x,cy-50-y);if(d<bd){bd=d;best=c}}if(best<0)return;
-      const i=active(best,t);if(i<0)return;hit.add(i);const p=pops[i],v=WK_PTS[p.kind];st.fx.push({p,cell:best,t0:t});st.pts=Math.max(0,st.pts+v);if(p.kind==='bomb')st.b++;else st.h++;
+      const i=active(best,t);if(i<0||(pops[i].kind==='spark'&&!sparkReady()))return;hit.add(i);const p=pops[i],v=WK_PTS[p.kind];st.fx.push({p,cell:best,t0:t});st.pts=Math.max(0,st.pts+v);if(p.kind==='bomb')st.b++;else if(p.kind==='spark')st.sp=(st.sp||0)+1;else st.h++;
       (v>0?SFX.good:SFX.bad)();const [cx,cy]=C(best);st.tags.push({x:cx,y:cy-60,txt:(v>0?'+':'')+v,c:v>0?'#ffd34a':'#ff6b5b',l:.6});report()};
     api.on('pointerdown',e=>{const [x,y]=local(e);tap(x,y)});
     api.key(k=>{const n='789456123'.indexOf(k);if(n>=0){const [x,y]=C(n);tap(x,y-50)}});
@@ -1523,6 +1524,7 @@ const WHACK={
     const deal=()=>{for(let go=0;go<2;go++){const i=deck.findIndex(k=>ready(k)&&!last.includes(k));if(i>=0){const k=deck.splice(i,1)[0];last=[k,...last].slice(0,6);return k}if(!go)deck=deck.concat(mix(cast.filter(k=>!deck.includes(k))))}const ok=cast.filter(ready);return ok.length?ok[Math.floor(wr()*ok.length)]:''};
     const who=p=>{if(!p.who)p.who=p.kind==='gold'?(p.star==='ferb'?'overalls':'jeans'):deal();return p.who};
     const face=(g,p,x,y,s,age,life,over)=>{
+      if(p.kind==='spark'){sparkles(g,over?'cry':age>life*.6?'beg':'happy',x,y+s*.62,s*1.32,{head:1});return}
       if(p.kind==='bomb'){spr(g,'cocobomb',x,y+4,s*.44/19);glow(g,x+s*.4,y-s*.52,10+Math.random()*8,'255,200,80',.8);return}
       if(p.kind==='gold'){glow(g,x,y,s*.8,'255,215,70',.95);g.fillStyle='#ffd34a';g.strokeStyle='#a86a08';g.lineWidth=2.4;g.beginPath();g.arc(x,y,s*.5,0,7);g.fill();g.stroke()}
       const k=who(p);if(k&&drawFace(g,k,over||(age>life*.7?'face_scared':'face_happy'),x,y+4,s*(p.kind==='gold'?.92:1.05),p.face%2))return;
@@ -1530,7 +1532,7 @@ const WHACK={
       const a=CUR.av;if(a&&a.img&&a.img.complete&&a.img.naturalWidth){const q=s*1.25/a.w;g.drawImage(a.img,0,0,a.w,a.h*.62,x-a.w*q/2,y-s*.5,a.w*q,a.h*.62*q)}};
     return{
       frame(t,dt){
-        const g=api.g;if(t<3)warm();scene(g,'holes',0,'#ecd08a');
+        const g=api.g;if(t<3){warm();sparkReady()}scene(g,'holes',0,'#ecd08a');
         for(let c=0;c<9;c++){const [x,y]=C(c);if(!artOK()){g.fillStyle='#3b2a12';g.beginPath();g.ellipse(x,y,40,14,0,0,7);g.fill()}
           const i=t>=0&&api.live()?active(c,t):-1;
           if(i>=0){const p=pops[i],age=t-p.at,life=p.life*stay,up=Math.min(1,age/.12,(life-age)/.12);
@@ -1538,7 +1540,7 @@ const WHACK={
             cached(g,'wklip',110,34,2,x-55,y-4,q=>{q.beginPath();q.moveTo(14,4);q.quadraticCurveTo(55,33,96,4);q.quadraticCurveTo(108,6,105,14);q.quadraticCurveTo(80,32,55,31);q.quadraticCurveTo(30,32,5,14);q.quadraticCurveTo(2,6,14,4);q.fillStyle=lin(q,0,4,0,31,'#fdeab8','#dcb068');q.fill();const r=mkRng(9);for(let i=0;i<26;i++){const u=r(),a=8+u*94,b=12+Math.sin(u*3.14)*14+r()*4;q.beginPath();q.ellipse(a,b,1.4+r()*2.6,1+r()*1.6,0,0,7);q.fillStyle=r()<.5?'#fff2cc':'#c99a50';q.fill()}q.beginPath();q.moveTo(14,4);q.quadraticCurveTo(55,33,96,4);q.strokeStyle='rgba(110,66,24,.75)';q.lineWidth=1.8;q.stroke()})}}
         st.fx=st.fx.filter(f=>t-f.t0<.4);st.fx.forEach(f=>{if(f.p.kind==='bomb')return;const [x,y]=C(f.cell),a=(t-f.t0)/.4;g.save();g.beginPath();g.rect(x-55,y-130,110,130);g.ellipse(x,y,39,15,0,0,7);g.clip('nonzero');g.globalAlpha=1-a;face(g,f.p,x+Math.sin(a*30)*4,y+7-52+a*52,92,0,1,f.p.kind==='gold'?null:'face_angry');g.restore()});
         st.tags.forEach(p=>{p.l-=dt;p.y-=60*dt;g.globalAlpha=Math.max(0,p.l*1.7);txt(g,p.txt,p.x,p.y,28,p.c)});st.tags=st.tags.filter(p=>p.l>0);g.globalAlpha=1;
-        hud(g,st.pts+' pts','hits '+st.h+(st.b?' · bombs '+st.b:''));
+        hud(g,st.pts+' pts','hits '+st.h+(st.b?' · bombs '+st.b:'')+(st.sp?' · Sparkles '+st.sp:''));
       }
     };
   }
