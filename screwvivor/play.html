@@ -129,6 +129,7 @@ body[data-ph=tribal] #over,body[data-ph=final] #over{background:linear-gradient(
 
 <script type="module">
 import * as S from './sv-core.js';
+import {watchState} from './sv-home.js';
 import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks,STEP} from './sv-world.js';
@@ -417,7 +418,7 @@ addEventListener('pointerdown',G.unlock,{once:true});
 S.on('players',v=>{players=v||{};Object.keys(players).forEach(subDM);
   if(players[ME]&&!joined){joined=true;$('joinScr').classList.remove('on');$('app').hidden=false;S.onDisconnectSet('pos/'+ME+'/off',1);try{if(!localStorage.getItem('sv-how-'+ME)){localStorage.setItem('sv-how-'+ME,'1');setTimeout(showHow,600)}}catch(e){setTimeout(showHow,600)}const i=Object.keys(players).indexOf(ME);if(!posAll[ME]){const [x,y]=isl.campSpot(Math.max(0,i));myP.x=x;myP.y=y}sendPos(true)}
   renderJoin();renderOver()});
-S.on('state',v=>{document.body.dataset.ph=(v||{}).phase||'';const prevBb=st.buyback?.t,prevCr=(st.credits||{})[ME],prevA=st.alert?.t,prevPh=st.phase,prevStage=st.tribal?.stage,prevOut=st.tribal?.out,wasImm=(st.immune||{})[ME];st=v||{};
+watchState(v=>{document.body.dataset.ph=(v||{}).phase||'';const prevBb=st.buyback?.t,prevCr=(st.credits||{})[ME],prevA=st.alert?.t,prevPh=st.phase,prevStage=st.tribal?.stage,prevOut=st.tribal?.out,wasImm=(st.immune||{})[ME];st=v||{};
   if(st.buyback&&st.buyback.t!==prevBb){toast(st.buyback.u===ME?"You're back in the game!":`${nameOf(st.buyback.u)} bought their way back into the game!`,6000);buzz([120,60,120],G.SFX.win);if(st.buyback.u===ME){lastOverKey='';const i=alive().indexOf(ME);const [x,y]=isl.campSpot(Math.max(0,i));myP.x=x;myP.y=y;sendPos(true)}}
   {const tr=st.tribal||{},me=players[ME];if(me){
     if(['vote','revote','jury'].includes(tr.stage)&&tr.stage!==prevStage&&(tr.voters||[]).includes(ME))buzz(150,()=>G.tone(660,.12,'triangle',.06,1.2));

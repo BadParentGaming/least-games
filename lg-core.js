@@ -2,7 +2,7 @@
 const ROOT = 'lg';
 const FB_VERSION = '10.12.2';
 
-import { MINIS } from './lg-minis.js?v=25';
+import { MINIS } from './lg-minis.js?v=26';
 export const LG = { mode: null, uid: null, offset: 0 };
 let impl = null;
 

@@ -71,7 +71,7 @@ export function createEngine(ui) {
         credits: eng.credits, answerLen: s.answerLen, favors: eng.favors || {}, giftCreditCost: s.giftCreditCost, hintCost: s.hintCost, buybackCost: s.buybackCost, buybackClose: s.buybackClose, buyback: eng.buyback || null, juryPlays: s.juryPlays, juryPredict: s.juryPredict, juryRank: eng.juryRank || null, cap: s.cap, workPerCredit: s.workPerCredit, hideCost: s.hideCost, advCost: s.advCost, headCost: s.headCost, screwCost: s.screwCost, campScrewCost: s.campScrewCost, campScrewLen: s.campScrewLen, alert: eng.alert,
         immune: eng.immune, view: eng.view, mode: s.mode, jury: eng.jury, winner: eng.winner, recap: eng.recap || null, campStart: eng.campStart || null,
         challenge: eng.challenge ? { id: eng.challenge.id, opts: eng.challenge.opts, seed: eng.challenge.seed, startAt: eng.challenge.startAt, limit: eng.challenge.limit, jury: eng.challenge.jury || [], predict: eng.challenge.predict || 0, adv: eng.challenge.adv || {}, head: eng.challenge.head || {}, sell: eng.challenge.sell || {}, screwed: Object.fromEntries(Object.entries(eng.challenge.screw || {}).map(([v, x]) => [v, x.type])) } : null,
-        results: eng.results, arcade: s.arcade ? 1 : 0, board: s.arcade ? eng.board || {} : null, played: eng.played || 0, last: s.arcade ? eng.lastPts || null : null,
+        results: eng.results, arcade: s.arcade ? 1 : 0, board: s.arcade ? eng.board || {} : null, played: eng.played || 0, last: s.arcade ? eng.lastPts || null : null, at: now(),
         tribal: tr ? { stage: tr.stage, seq: tr.seq, voters: tr.voters, cands: tr.cands, allAlive: tr.allAlive, reads: tr.reads.slice(0, tr.readI), idolsPlayed: tr.stage === 'read' || tr.stage === 'result' || tr.stage === 'deadlock' ? Object.keys(tr.idols) : [], out: tr.stage === 'result' ? tr.out : null, outJury: tr.stage === 'result' ? !!tr.outJury : false, tie: tr.tie || null, rocks: tr.rocks || null, winner: tr.winner || null, final: !!tr.final, finalists: tr.finalists || null, nVoted: Object.keys(tr.votes).length, text: s.tribalMode === 'text', qa: (tr.qa || []).map((x) => ({ q: x.q, to: x.to, by: x.by || null, a: x.hid ? null : x.a, hid: !!x.hid, t: x.t, open: x.a == null && !x.hid && now() - x.t < s.answerLen * 1000 })) } : null,
         reveal: eng.phase === 'over' ? { history: eng.history, finds: eng.finds, uses: eng.uses, outOrder: eng.outOrder, screws: eng.screws, gifts: eng.gifts } : null
       });
@@ -83,7 +83,10 @@ export function createEngine(ui) {
 
   /* ------------------------------------------------ phases */
   const seqList = () => String(eng.settings.seq).split(',').map((x) => x.trim()).filter((x) => ['camp', 'challenge', 'tribal'].includes(x));
-  const setPhase = (p, endsAt = null) => { eng.phase = p; eng.endsAt = endsAt; log('phase', { p }); publish(); };
+  /* arcade only: results stay up for a minute, then it is back to the home screen */
+  const HOME = 60000; let homeAt = 0;
+  const toLobby = () => { homeAt = 0; eng.phase = 'lobby'; eng.endsAt = null; eng.allEndAt = null; eng.challenge = null; eng.results = null; if (S.ARCADE) { sx = null; eng.sxSave = null; S.remove('cs'); } publish(); };
+  const setPhase = (p, endsAt = null) => { homeAt = S.ARCADE && p === 'results' && !endsAt ? now() + HOME : 0; eng.phase = p; eng.endsAt = endsAt; log('phase', { p }); publish(); };
 
   function startGame() {
     const a = alive();
@@ -458,7 +461,7 @@ export function createEngine(ui) {
   let tickN = 0;
   function tick() {
     if (!eng) return; tickN++;
-    const t = now();
+    const t = now(); if (homeAt && t >= homeAt && eng.phase === 'results') return toLobby();
     let pubNeeded = false;
     if (eng.phase === 'camp') {
       const changed = [];
@@ -516,6 +519,14 @@ export function createEngine(ui) {
     eng.campScrewed = eng.campScrewed || {};
     if (eng.challenge) { eng.challenge.screw = eng.challenge.screw || {}; eng.challenge.adv = eng.challenge.adv || {}; eng.challenge.head = eng.challenge.head || {}; eng.challenge.sell = eng.challenge.sell || {}; }
     eng.claimSince = eng.claimSince || 0; eng.proc = eng.proc || {};
+    if (S.ARCADE) {
+      /* a game left over from an earlier time is over. A quick refresh of the dock carries on */
+      players = (await S.get('players')) || {}; const old = (await S.get('state')) || {}, away = old.off ? now() - old.off : 0;
+      if (eng.phase !== 'lobby' && (away > 60000 || (eng.endsAt && now() > eng.endsAt + 30000) || (eng.phase === 'results' && now() - (old.at || 0) > HOME))) toLobby();
+      if (eng.phase === 'results' && !eng.endsAt) homeAt = now() + HOME;
+      /* when this page closes, the database itself marks the show as off. While it is open, the mark is taken away again */
+      S.onConnected((ok) => { if (ok) { S.onDisconnectSet('state/off', S.TS()); if (eng) publish(); } }); S.on('state/off', (v) => { if (v) S.remove('state/off'); });
+    }
     resumeSx();
     S.on('players', (v) => { players = v || {}; ui.refresh(); });
     S.on('pos', (v) => { pos = v || {}; });
@@ -547,7 +558,7 @@ export function createEngine(ui) {
     clearAlert() { eng.alert = null; publish(); },
     kick(u) { S.remove('players/' + u); S.remove('pos/' + u); },
     resetBoard() { eng.board = {}; eng.lastPts = null; eng.played = 0; publish(); },
-    toLobby() { eng.phase = 'lobby'; eng.endsAt = null; eng.challenge = null; eng.results = null; publish(); },
+    toLobby,
     reset: async () => { const plan = eng.plan; eng = fresh(); if (plan) eng.plan = plan; save(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
     markClaimsFromNow() { eng.claimSince = now(); }
   };

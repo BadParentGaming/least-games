@@ -79,6 +79,7 @@ table.rev td,table.rev th{border-bottom:1px solid #8a6230;padding:.4vh .6vw;text
 <script type="module">
 import{flame as pFlame,glow as pGlow,spr as pSpr,pic as pPic}from './sv-paint.js';
 import * as S from './sv-core.js';
+import {watchState} from './sv-home.js';
 import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks} from './sv-world.js';
@@ -89,7 +90,7 @@ const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
 const isl=createIsland({...SPR,...SPR2});
 let st={},players={},pos={},live={};
-S.on('state',v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{};tracks.feed(pos)}); S.on('live',v=>{live=v||{}});
+watchState(v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on('players',v=>{players=v||{}}); S.on('pos',v=>{pos=v||{};tracks.feed(pos)}); S.on('live',v=>{live=v||{}});
 const nameOf=u=>players[u]?.name||'?';
 /* music and stings. Add ?mute to the address to keep a second copy of this page silent. */
 const SND={};if(!new URLSearchParams(location.search).has('mute'))['intro','start','tribal','snuff'].forEach(n=>{const a=new Audio('snd-'+n+'.mp3');a.preload='auto';SND[n]=a});
