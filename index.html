@@ -38,8 +38,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=20';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=20';
+import * as L from './lg-core.js?v=21';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=21';
 import * as S from './lg-sfx.js?v=18';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
@@ -132,7 +132,7 @@ function render() {
   const g = game();
   // the tower canvas must not be rebuilt while playing
   const playing = g && g.status === 'playing';
-  const view = !p ? 'join' : (playing && g.type === 'tower' ? 'tower:' + g.key : playing && ((g.mini && p.status === 'alive') || SKILL[g.type] || (g.type === 'finale' && (g.finalists || []).includes(uid))) ? 'skill:' + g.key : 'other');
+  const view = !p ? 'join' : (playing && g.type === 'tower' ? 'tower:' + g.key : playing && ((g.mini && (p.status === 'alive' || g.ghosts)) || SKILL[g.type] || (g.type === 'finale' && (g.finalists || []).includes(uid))) ? 'skill:' + g.key : 'other');
   if (view.startsWith('tower:')) { if (lastView !== view) { if (lastView.startsWith('skill:')) stopSkill(); lastView = view; renderTower(); } else updateJuryHost(); return; }
   if (view.startsWith('skill:')) { if (lastView !== view) { if (lastView.startsWith('tower:')) stopTower(); lastView = view; renderSkill(); } else updateJuryHost(); return; }
   if (lastView.startsWith('tower:')) stopTower();
@@ -207,7 +207,7 @@ function body(p, g) {
 
 /* ---------------- tower (results screens) ---------------- */
 function towerAfter(p, g) {
-  if (g.status !== 'results' && g.status !== 'done') return `<div class="card center">${g.mini ? 'This one is for the players still in. Watch it on the stream!' : 'Waiting…'}</div>`;
+  if (g.status !== 'results' && g.status !== 'done') return `<div class="card center">${g.mini ? (L.ghostsNeeded(g.mini) > 1 && !g.ghosts && me().status === 'out' ? 'Ghosts need at least two players for this one. Watch it on the stream!' : 'Watch this one on the stream!') : 'Waiting…'}</div>`;
   const rk = g.ranking || [];
   const i = rk.indexOf(uid);
   if (i < 0) return `<div class="card center dim">You played as a ghost this round.</div>`;
@@ -323,7 +323,11 @@ let skillEngine = null;
 async function renderSkill() {
   const g = game();
   if (g.mini) { /* a community mini game: its own page, full screen, until the host page calls time */
-    $main.innerHTML = `<iframe id="miniFrame" title="${esc(GAMES[g.type].name)}" src="${L.miniPage('index.html')}" allow="autoplay; vibrate" style="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:40;background:#120925"></iframe>`;
+    const gh = me().status === 'out', top = gh ? 46 : 0;
+    $main.innerHTML = (gh ? `<div style="position:fixed;left:0;right:0;top:0;height:${top}px;z-index:41;background:#1a0a33;border-bottom:2px solid #8b3dff;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:14px"><b style="flex:1;min-width:0;line-height:1.15">👻 GHOST GAME<br><span class="dim" style="font-size:12px;font-weight:400">Play for jury points</span></b><button class="btn" id="juryT" style="padding:6px 12px;font-size:13px;width:auto" aria-expanded="false">⚖️ Who goes home?</button></div>
+      <div id="juryP" hidden style="position:fixed;left:0;right:0;top:${top}px;max-height:70vh;overflow:auto;z-index:42;background:#0d0719;padding:10px;border-bottom:2px solid #8b3dff"><div id="juryHost"></div></div>` : '') +
+      `<iframe id="miniFrame" title="${esc(GAMES[g.type].name)}" src="${L.miniPage('index.html', gh)}" allow="autoplay; vibrate" style="position:fixed;left:0;top:${top}px;width:100%;height:calc(100% - ${top}px);border:0;z-index:40;background:#120925"></iframe>`;
+    if (gh) { const b = document.getElementById('juryT'), q = document.getElementById('juryP'); b.onclick = () => { q.hidden = !q.hidden; b.setAttribute('aria-expanded', !q.hidden); b.textContent = q.hidden ? '⚖️ Who goes home?' : 'Back to the game'; }; updateJuryHost(); }
     const f = document.getElementById('miniFrame'); f.onload = () => { try { f.contentWindow.focus(); } catch (e) {} };
     skillEngine = { stop() { f.remove(); } }; return;
   }

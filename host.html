@@ -69,8 +69,8 @@ window.oneHost=function(name){return new Promise(function(ok){if(!navigator.lock
     b.onclick=function(){d.remove();ok();navigator.locks.request(key,{steal:true},hold).catch(function(){location.reload()})}}).catch(function(){location.reload()})})};
 </script>
 <script type="module">
-import * as L from './lg-core.js?v=20';
-import { SKILL, HEARTS } from './lg-games.js?v=20';
+import * as L from './lg-core.js?v=21';
+import { SKILL, HEARTS } from './lg-games.js?v=21';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -220,12 +220,16 @@ function rankList(order, cutTo, extra = () => '') {
   return h;
 }
 
-/* the referee for a community mini game sits in a hidden frame while that game is loaded */
-let refEl = null;
+/* the referees for a community mini game sit in hidden frames while that game is loaded: one for the players still in, and one for the
+   ghosts, who play their own separate copy for jury points */
+const refs = { mini: null, ghost: null };
 function refFrame() {
-  const g = state.game, want = !!(g && g.mini && ['intro', 'playing'].includes(g.status));
-  if (want && !refEl) { refEl = document.createElement('iframe'); refEl.src = L.miniPage('ref.html'); refEl.title = 'Mini game referee'; refEl.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;border:0;pointer-events:none'; document.body.append(refEl); }
-  else if (!want && refEl && !refEl.dataset.bye) { const f = refEl; f.dataset.bye = 1; refEl = null; setTimeout(() => { f.remove(); if (!(state.game && state.game.mini && state.game.status === 'playing')) ['state', 'cs', 'live', 'pos'].forEach((k) => L.remove('live/mini_' + k)); }, 4000); }
+  const g = state.game, on = !!(g && g.mini && ['intro', 'playing'].includes(g.status));
+  for (const k of ['mini', 'ghost']) {
+    const want = on && (k === 'mini' || Object.values(players).some((p) => p.status === 'out'));
+    if (want && !refs[k]) { const f = refs[k] = document.createElement('iframe'); f.src = L.miniPage('ref.html', k === 'ghost'); f.title = k === 'ghost' ? 'Ghost game referee' : 'Mini game referee'; f.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;border:0;pointer-events:none'; document.body.append(f); }
+    else if (!want && refs[k]) { const f = refs[k]; refs[k] = null; setTimeout(() => { f.remove(); if (!refs[k]) ['state', 'cs', 'live', 'pos'].forEach((x) => L.remove(`live/${k}_${x}`)); }, 4000); }
+  }
 }
 addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.miniDone && state.game && e.data.miniDone === state.game.key) towerFinish(); });
 const scoreOf = (g, r) => (g.mini ? esc((live[r.uid] || {}).lab || '') : fmtScore(g.type, r.s));
@@ -1048,7 +1052,8 @@ async function act(a, el) {
       if (M.mini) {
         const secs = M.secs ? Math.max(20, Number(ui['secs_' + g.type]) || M.secs) : 0, at = t + 8000, o = { ...M.opts };
         if (secs) o.time = secs; if (M.words) o.word = M.words[Math.floor(Math.random() * M.words.length)];
-        G({ status: 'playing', mini: M.mini, mopts: o, seed: Math.floor(Math.random() * 1e9), startedAt: at, endsAt: secs ? at + secs * 1000 : null }); break;
+        const out = Object.values(players).filter((p) => p.status === 'out').length;
+        G({ status: 'playing', mini: M.mini, ghosts: out >= L.ghostsNeeded(M.mini), mopts: o, seed: Math.floor(Math.random() * 1e9), startedAt: at, endsAt: secs ? at + secs * 1000 : null }); break;
       }
       G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + (ui['secs_' + g.type] || GAMES[g.type].secs || 120) * 1000, ...(g.type === 'dalgona' ? { diff: ui.dgDiff || 'normal' } : {}), ...(g.type === 'bridge' ? { diff: ui.brMode || 'normal' } : {}) });
       break;

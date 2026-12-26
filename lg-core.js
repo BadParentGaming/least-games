@@ -2,7 +2,7 @@
 const ROOT = 'lg';
 const FB_VERSION = '10.12.2';
 
-import { MINIS } from './lg-minis.js?v=20';
+import { MINIS } from './lg-minis.js?v=21';
 export const LG = { mode: null, uid: null, offset: 0 };
 let impl = null;
 
@@ -359,7 +359,10 @@ export function rankTower(uids, live) {
 export const rankSkill = rankTower;
 // The community mini games: played, watched and refereed by the community games pages, ranked and cut here like any skill game.
 MINIS.forEach((m) => { GAMES['m_' + m.id] = { name: m.name, kind: 'skill', mini: m.id, secs: m.secs || 0, rules: m.rules, opts: m.opts, words: m.words, max: m.max }; });
-export const miniPage = (page) => '../community-games/' + page + '?lg' + (LG.mode === 'demo' ? '&demo' : '');
+export const miniPage = (page, ghost) => '../community-games/' + page + '?lg' + (ghost ? '&ghost' : '') + (LG.mode === 'demo' ? '&demo' : '');
+// Eliminated players get their own copy of every mini game. These need somebody to play against, so two ghosts at least.
+const GHOST2 = ['parent-ball', 'rps-tourney', 'quick-draw', 'face-off', 'plinko', 'island-push', 'bombs-away', 'pick-side'];
+export const ghostsNeeded = (mini) => (GHOST2.includes(mini) ? 2 : 1);
 export const isSkill = (type) => (GAMES[type] || {}).kind === 'skill';
 
 // Decide who leaves each group. fallbackRank(uid) -> lower is better.
