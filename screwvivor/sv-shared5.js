@@ -1,5 +1,5 @@
 // SCREWVIVOR shared-board challenges, part 5: Quick Draw (duel bracket), Conveyor Chaos (belt runner),
-// Tower of Trouble (odd shapes with real physics) and Block Drop (the old swinging-block tower, renamed).
+// Tower of Trouble (odd shapes with real physics).
 import { cover, scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
 import { ALL_ITEMS, item } from './sv-items.js';
@@ -18,7 +18,6 @@ export function install(SH, U) {
   const rankPts = (c, cs, labFn, scale) => { const k = tieKey(c, cs); return cs.us.slice().sort((a, b) => k(b) - k(a)).map((u) => ({ u, key: k(u), lab: labFn(u), p: Math.max(0, (cs.pts[u] || 0) / scale), done: !!cs.done })); };
 
   /* the old swinging-block tower keeps working, under a new name */
-  SH['block-drop'] = SH['tower-trouble'];
 
   /* ===================================================== QUICK DRAW: a knockout tournament */
   /* The whole bracket is drawn before the first shot. Free passes (byes) only happen in round one and are spread out,

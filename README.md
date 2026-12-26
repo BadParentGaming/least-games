@@ -10,7 +10,7 @@ Version 1 has four pages:
 The games are:
 
 - **Opener:** The Buyout
-- **Skill games:** Tower Stack, Red Light Green Light, Snake, Dalgona, Memory Tiles and Clock Out
+- **Skill games:** Tower Stack, Red Light Green Light, Glass Bridge, Dalgona, Memory Tiles and Clock Out
 - **Social games:** Group Sacrifice, Marbles, Allegiance Chain, The Train, Elimination Vote and Circle of Trust
 - **Finale:** What's in the Box
 
@@ -134,7 +134,7 @@ Eliminated players stay on their phones as the Jury. They play Tower Stack as gh
 
 ## Version 2 games: host notes
 
-- **Skill games** (Red Light, Snake, Dalgona, Memory Tiles) work exactly like Tower Stack: **Load → Start → watch the live ranking → Eliminate**. Each has its own default length, which you can change before starting.
+- **Skill games** (Red Light, Glass Bridge, Dalgona, Memory Tiles) work exactly like Tower Stack: **Load → Start → watch the live ranking → Eliminate**. Each has its own default length, which you can change before starting.
 - **Allegiance Chain:**
   1. Pick the first saver. The suggestion is the top scorer from the last skill game.
   2. Click **Start the chain**.
@@ -150,7 +150,7 @@ Eliminated players stay on their phones as the Jury. They play Tower Stack as gh
 
 **Full-night lineup.** In the Round plan card, click **Full-night lineup**. It loads all 14 games:
 
-Buyout → Tower Stack → Red Light → Group Sacrifice → Snake → Clock Out → The Train → Dalgona → Marbles → Allegiance Chain → Memory Tiles → Elimination Vote → Circle of Trust → What's in the Box.
+Buyout → Tower Stack → Red Light → Group Sacrifice → Glass Bridge → Clock Out → The Train → Dalgona → Marbles → Allegiance Chain → Memory Tiles → Elimination Vote → Circle of Trust → What's in the Box.
 
 That's about 4 hours. Remove games with ✕ for a shorter night, then click **Auto-plan**.
 

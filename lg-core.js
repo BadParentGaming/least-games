@@ -150,8 +150,9 @@ export const GAMES = {
     name: 'Red Light, Green Light', kind: 'skill', secs: 75,
     rules: 'Hold the RUN button to move toward the finish. When the light turns RED you must let go. Get caught moving on red and you go all the way back to the start. Furthest along, or first to finish, survives.'
   },
+  /* retired: kept only so an old saved plan still opens. It is not offered anywhere */
   snake: {
-    name: 'Carrot', kind: 'skill', secs: 120,
+    name: 'Carrot', kind: 'skill', secs: 120, retired: true,
     rules: 'Steer your carrot. Swipe or tap the arrows to turn. Eat the baby carrots to grow longer. Hit a wall or yourself and your run is over. Everyone gets the same baby carrots. Longest carrot survives.'
   },
   dalgona: {

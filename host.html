@@ -929,7 +929,7 @@ const HALF_GAMES = ['marbles', 'poison'];
 const dockKind = (k) => (k === 'marbles' || k === 'hearts' ? 'skill' : (GAMES[k] || {}).kind);
 const gameClass = (k) => (HALF_GAMES.includes(k) ? 'half' : dockKind(k) === 'social' ? 'social' : '');
 // Dropdown sections: skill games, social games, then the finale
-const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind)]);
+const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind && !GAMES[k].retired)]);
 // How many players this plan line sends home (null if not planned yet)
 const outCount = (it) => (it.from != null && it.cutTo != null && it.type !== 'buyout' && it.type !== 'finale' ? Math.max(0, it.from - it.cutTo) : null);
 function planCard() {
@@ -1001,7 +1001,7 @@ function keepFinale() {
   const rest = plan.items.slice(step).filter((i) => i.type !== 'finale');
   plan.items = plan.items.slice(0, step).concat(rest, [{ type: 'finale' }]);
 }
-const FULL_NIGHT = ['buyout', 'tower', 'redlight', 'sacrifice', 'snake', 'clockout', 'train', 'dalgona', 'marbles', 'allegiance', 'memory', 'vote', 'circle', 'finale'];
+const FULL_NIGHT = ['buyout', 'tower', 'redlight', 'sacrifice', 'bridge', 'clockout', 'train', 'dalgona', 'marbles', 'allegiance', 'memory', 'vote', 'circle', 'finale'];
 const G = (patch) => L.update('state/game', patch);
 
 async function act(a, el) {
