@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=24';
+import { rng } from './lg-core.js?v=25';
 // Community heads load separately; until they arrive (or if the file is missing) Whack-a-Parent falls back to emoji faces.
 let HEADS = [], FERB = '', CHICKIE = '';
 import('./lg-heads.js?v=18').then((m) => { HEADS = m.HEADS || []; FERB = m.FERB || ''; CHICKIE = m.CHICKIE || ''; }).catch(() => {});
@@ -227,11 +227,7 @@ const snake = {
 /* =========================================================== DALGONA */
 const DG = { M: 120, tol: 15, near: 13 };
 // Host difficulty. easy = the old feel. normal/hard tighten the line, add a needle tremor and crack the cookie if you rush.
-const DG_DIFF = {
-  easy: { tol: 10, near: 9, fast: 380, wob: 2.2 },
-  normal: { tol: 7, near: 7, fast: 260, wob: 3.6 },
-  hard: { tol: 5, near: 5.5, fast: 190, wob: 4.8 }
-};
+const DG_DIFF = { easy: { tol: 7, near: 6.5, fast: 125, wob: 2.2, lift: 4 }, normal: { tol: 5.5, near: 5.4, fast: 92, wob: 2.8, lift: 7 }, hard: { tol: 3.8, near: 4.2, fast: 62, wob: 3.2, lift: 11 } };
 function shapePoints(kind) {
   const pts = []; const M = DG.M, cx = 150, cy = 150;
   const poly = (verts) => { // evenly sample a closed polygon
@@ -270,7 +266,7 @@ function drawCookie(ctx, w, h, pts, cov, meter, cracked, trail) {
 }
 const dalgona = {
   name: 'Dalgona', secs: 120,
-  rules: 'Press and drag to trace the shape pressed into your cookie. Stay on the line and take your time: wander off it, or rush, and the cookie starts to crack. If it breaks you are done. Whoever traces the most of their shape survives; ties go to the fastest.',
+  rules: 'Press and drag to trace the shape pressed into your cookie. Keep your finger down the whole way, stay right on the line and take your time: lift your finger, wander off, or rush, and the cookie starts to crack. If it breaks you are done. Whoever traces the most of their shape survives; ties go to the fastest.',
   shapeFor: (seed) => SHAPES[seed % SHAPES.length],
   play(root, ctx) {
     const g = ctx.game;
@@ -287,25 +283,26 @@ const dalgona = {
     send(true);
     const D = DG_DIFF[g.diff] || DG_DIFF.normal;
     const toWorld = (e) => { const r = cv.getBoundingClientRect(); const s = Math.min(r.width, r.height) / 300; const ox = (r.width - 300 * s) / 2, oy = (r.height - 300 * s) / 2; return [(e.clientX - r.left - ox) / s, (e.clientY - r.top - oy) / s]; };
-    let drawing = false, last = null, lastT = 0, tooFastUntil = 0, spd = 0;
+    let drawing = false, last = null, lraw = null, lastT = 0, tooFastUntil = 0, spd = 0, any = cov.includes('1'); const got = (i) => cov[(i % DG.M + DG.M) % DG.M] === '1';
     const active = () => { const n = ctx.now(); return n >= g.startedAt && n < g.endsAt && !cracked && pct() < 100; };
     const wobble = (tt) => [Math.sin(tt / 137) * D.wob + Math.sin(tt / 53) * D.wob * 0.4, Math.cos(tt / 151) * D.wob + Math.sin(tt / 61) * D.wob * 0.4];
     // One point of the needle: credit the line only right under it; off the line chips the cookie.
     const visit = (p, len, rushing) => {
       let best = 1e9;
-      for (let i = 0; i < pts.length; i++) { const q = pts[i]; const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (!rushing && d < D.near) cov[i] = '1'; }
+      for (let i = 0; i < pts.length; i++) { const q = pts[i]; const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < best) best = d; if (!rushing && d < D.near && cov[i] !== '1' && (!any || got(i - 1) || got(i + 1) || got(i - 2) || got(i + 2))) { cov[i] = '1'; any = true; } }
       if (best > D.tol) meter += len * (0.45 + Math.min(1.5, (best - D.tol) * 0.04));
-      if (rushing) meter += len * 0.18;
+      if (rushing) meter += len * 0.34;
     };
     const stroke = (e) => {
       if (!drawing || !active()) return;
       if (e.pointerType === 'mouse' && !(e.buttons & 1)) { endStroke(); return; }
       const tt = e.timeStamp || performance.now(), wb = wobble(tt), raw = toWorld(e), p = [raw[0] + wb[0], raw[1] + wb[1]];
       trail.push(p); if (trail.length > 40) trail.shift();
-      if (!last) { visit(p, 1, false); last = p; lastT = tt; spd = 0; send(); return; }
+      if (!last) { visit(p, 1, false); last = p; lraw = raw; lastT = tt; spd = 0; send(); return; }
       const dist = Math.hypot(p[0] - last[0], p[1] - last[1]);
-      if (dist > 45) { last = p; lastT = tt; return; } // a jump is not tracing: no credit for the gap
-      const dt = (tt - lastT) / 1000; if (dt > 0) spd = spd * 0.6 + (dist / Math.max(dt, 0.002)) * 0.4; const rushing = spd > D.fast;
+      const rd = Math.hypot(raw[0] - lraw[0], raw[1] - lraw[1]); lraw = raw;
+      if (dist > 45) { meter += 8; last = p; lastT = tt; return; } // a jump is not tracing: no credit for the gap
+      const dt = (tt - lastT) / 1000; if (dt > 0) { const a = Math.min(1, dt / 0.09); spd = spd * (1 - a) + (rd / Math.max(dt, 0.002)) * a; } const rushing = spd > D.fast;
       if (rushing) tooFastUntil = tt + 700;
       const steps = Math.max(1, Math.ceil(dist / 2));
       for (let k = 1; k <= steps; k++) visit([last[0] + (p[0] - last[0]) * k / steps, last[1] + (p[1] - last[1]) * k / steps], dist / steps, rushing);
@@ -315,7 +312,7 @@ const dalgona = {
       send();
     };
     const endStroke = () => { drawing = false; last = null; trail = []; };
-    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!active()) return; drawing = true; last = null; trail = []; try { cv.setPointerCapture(e.pointerId); } catch (_) {} stroke(e); });
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!active()) return; drawing = true; last = null; trail = []; if (any) meter += D.lift; try { cv.setPointerCapture(e.pointerId); } catch (_) {} stroke(e); });
     cv.addEventListener('pointermove', (e) => { if (!drawing) return; e.preventDefault(); const list = e.getCoalescedEvents ? e.getCoalescedEvents() : []; if (list.length) list.forEach(stroke); else stroke(e); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => cv.addEventListener(t, endStroke));
     cv.addEventListener('dragstart', (e) => e.preventDefault());

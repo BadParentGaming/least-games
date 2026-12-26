@@ -84,6 +84,7 @@ import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
+import {wall} from './sv-wall.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
 const isl=createIsland({...SPR,...SPR2});
@@ -102,10 +103,12 @@ let sndWas=null;const sounds=()=>{if(!st.phase)return;const tr=st.tribal||{},now
   sndWas=now};
 /* live view of the shared-board games that have one */
 let wat=null;const avOf=u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null};
-const watching=ph=>{const c=st.challenge;return ph==='challenge'&&c&&c.startAt&&SH[c.id]&&SH[c.id].watch&&csNow.us};
-const drawWatch=dt=>{const c=st.challenge,cv2=$('gcv');if(!wat||wat.seed!==c.seed)wat={seed:c.seed,draw:SH[c.id].watch()};const w=Math.min(1920,innerWidth),h=Math.round(w*innerHeight/innerWidth);if(cv2.width!==w||cv2.height!==h){cv2.width=w;cv2.height=h}
-  const gm=G.gameById(c.id),o=Object.assign(G.defaults(gm),c.opts||{}),lv={};Object.keys(live).forEach(u=>{if(live[u]&&live[u].seed===c.seed)lv[u]=live[u]});
-  wat.draw(cv2.getContext('2d'),w,h,{me:null,seed:c.seed,opts:o,limit:c.limit||G.limitOf(gm,o),cs:()=>csNow,lv:()=>lv,av:avOf,name:nameOf,now:S.now},(S.now()-c.startAt)/1000,dt)};
+const watching=ph=>{const c=st.challenge;return ph==='challenge'&&c&&c.startAt&&(onWall(c)||SH[c.id]&&SH[c.id].watch&&csNow.us)};
+/* games everybody plays on their own phone: a wall of all their screens */
+const onWall=c=>!!G.gameById(c.id)&&(!SH[c.id]||!!SH[c.id].wall),soloCs=c=>{const gm=G.gameById(c.id),us=alive().filter(u=>!((c.out||[]).includes&&(c.out||[]).includes(u)));return{us,rank:us.map(u=>{const s=live[u]&&live[u].seed===c.seed?live[u]:null,k=G.rankKey(gm,c.opts||{},s,c.limit);return{u,key:isFinite(k)?k:-1e9,lab:s?G.labelOf(gm,Object.assign(G.defaults(gm),c.opts||{}),s)||'':'',p:s?Math.max(0,Math.min(1,s.p||0)):0,done:!!(s&&s.done),fail:!!(s&&s.fail)}}).sort((a,b)=>b.key-a.key)}};
+const drawWatch=dt=>{const c=st.challenge,cv2=$('gcv');if(!wat||wat.seed!==c.seed)wat={seed:c.seed,draw:onWall(c)?wall(c.id):SH[c.id].watch()};const w=Math.min(1920,innerWidth),h=Math.round(w*innerHeight/innerWidth);if(cv2.width!==w||cv2.height!==h){cv2.width=w;cv2.height=h}
+  const sc=onWall(c)?soloCs(c):null;const gm=G.gameById(c.id),o=Object.assign(G.defaults(gm),c.opts||{}),lv={};Object.keys(live).forEach(u=>{if(live[u]&&live[u].seed===c.seed)lv[u]=live[u]});
+  wat.draw(cv2.getContext('2d'),w,h,{me:null,seed:c.seed,opts:o,limit:c.limit||G.limitOf(gm,o),cs:()=>sc||csNow,lv:()=>lv,tape:()=>{const o={};Object.keys(pos).forEach(u=>{if(pos[u]&&pos[u].tp)o[u]=pos[u].tp});return o},av:avOf,name:nameOf,now:S.now},(S.now()-c.startAt)/1000,dt)};
 const pics={};const pic=k=>{if(pics[k])return pics[k];const c=document.createElement('canvas');c.width=c.height=72;const ch=isl.CH[k];if(ch){const d=()=>{const g=c.getContext('2d'),sc=Math.min(66/ch.w,66/ch.h);g.drawImage(ch.img,0,0,ch.w,ch.h,36-ch.w*sc/2,70-ch.h*sc,ch.w*sc,ch.h*sc)};ch.img.complete?d():ch.img.addEventListener('load',d)}return pics[k]=c};
 const picClone=k=>{const c=document.createElement('canvas');c.width=c.height=72;const src=pic(k);const d=()=>c.getContext('2d').drawImage(src,0,0);d();setTimeout(d,400);return c};
 const alive=()=>Object.keys(players).filter(u=>players[u].status==='alive');
@@ -177,7 +180,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
     let v=st.view||{mode:'zone',z:4};if(v.mode==='title')v={mode:'all'};
     isl.render(cv,v.mode==='all'?{mode:'all'}:{mode:'zone',z:v.z??4},list,{});zoneName=v.mode==='all'?'The island':isl.zones[v.z??4].name}
   /* credits (everyone can see these) */
-  if(wOn){show('creds',true);const rk=csNow.rank||[];setHTML('creds',`<div style="font:700 2.4vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">${esc(G.gameById(st.challenge.id).name)}</div>`+rk.slice(0,12).map((r,i)=>`<div data-u="${r.u}" style="${r.fail?'opacity:.45':''}"><span style="width:2.4vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[r.u]?.ch}"></span>${esc(nameOf(r.u))}<b>${esc(r.lab)}</b></div>`).join(''))}
+  if(wOn&&onWall(st.challenge))show('creds',false);else if(wOn){show('creds',true);const rk=csNow.rank||[];setHTML('creds',`<div style="font:700 2.4vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">${esc(G.gameById(st.challenge.id).name)}</div>`+rk.slice(0,12).map((r,i)=>`<div data-u="${r.u}" style="${r.fail?'opacity:.45':''}"><span style="width:2.4vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[r.u]?.ch}"></span>${esc(nameOf(r.u))}<b>${esc(r.lab)}</b></div>`).join(''))}
   else   if(st.arcade){const B=st.board||{},ids=Object.keys(B).filter(u=>players[u]).sort((a,b)=>B[b].pts-B[a].pts||B[b].wins-B[a].wins),sh=ids.length>0&&ph!=='challenge';show('creds',sh);
     if(sh)setHTML('creds',`<div style="font:700 2.2vh 'Fredoka',sans-serif;color:#f0d48a;justify-content:center">Leaderboard</div>`+ids.slice(0,12).map((u,i)=>`<div data-u="${u}"><span style="width:2.2vh;opacity:.7">${i+1}</span><span class="pc" data-k="${players[u].ch}"></span>${esc(nameOf(u))}${ph==='results'&&(st.last||{})[u]?`<span class="tag">+${st.last[u]}</span>`:''}<b>${B[u].pts}</b></div>`).join(''))}
   else{

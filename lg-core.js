@@ -2,7 +2,7 @@
 const ROOT = 'lg';
 const FB_VERSION = '10.12.2';
 
-import { MINIS } from './lg-minis.js?v=24';
+import { MINIS } from './lg-minis.js?v=25';
 export const LG = { mode: null, uid: null, offset: 0 };
 let impl = null;
 
@@ -158,7 +158,7 @@ export const GAMES = {
   },
   dalgona: {
     name: 'Dalgona', kind: 'skill', secs: 120,
-    rules: 'Press and drag to trace the shape pressed into your cookie. Stay on the line and take your time: wander off it, or rush, and the cookie cracks. If it breaks you are done. Whoever traces the most of their shape survives. Ties go to the fastest.'
+    rules: 'Press and drag to trace the shape pressed into your cookie. Keep your finger down the whole way, stay right on the line and take your time: lift your finger, wander off, or rush, and the cookie cracks. If it breaks you are done. Whoever traces the most of their shape survives. Ties go to the fastest.'
   },
   memory: {
     name: 'Memory Tiles', kind: 'skill', secs: 180,

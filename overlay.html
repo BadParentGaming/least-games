@@ -182,12 +182,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=24';
+import * as L from './lg-core.js?v=25';
 import SFX_BOX from './sfx-box.js?v=7';
 import * as S from './lg-sfx.js?v=18';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=24';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=25';
 let CHICKIE_BIG = ''; import('./lg-heads.js?v=18').then((m) => { CHICKIE_BIG = m.CHICKIE_BIG || ''; }).catch(() => {});
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);

@@ -187,7 +187,7 @@ let sel=null;
 const myP={x:isl.zones[4].cx,y:isl.zones[4].cy,face:-1,walk:0,moving:false,work:null,look:0};
 let posT=0,lastSent='';
 const sendPos=force=>{if(!players[ME])return;const n=performance.now();const o={x:Math.round(myP.x*10)/10,y:Math.round(myP.y*10)/10,f:myP.face,m:myP.moving?1:0,w:myP.work||'',t:S.TS()};
-  const key=o.x+','+o.y+','+o.f+','+o.m+','+o.w;if(!force&&(key===lastSent||n-posT<160))return;posT=n;lastSent=key;S.set('pos/'+ME,o)};
+  const key=o.x+','+o.y+','+o.f+','+o.m+','+o.w;if(!force&&(key===lastSent||n-posT<160))return;posT=n;lastSent=key;S.update('pos/'+ME,Object.assign({off:null,f:null,m:null,w:null,l:null},o)).catch(()=>{})};
 const keys={};
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea,select'))return;if(chal)return;const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[k]=1;if(k==='e')doWork();if(k===' ')doLook();if(k==='t')openTalk()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
@@ -406,7 +406,9 @@ const renderChal=()=>{
   const extra=shared?{me:ME,cs:()=>Object.assign({adv:c.adv||{}},csNow),name:nameOf,now:S.now,lv:()=>liveAll,av:u=>{const c=isl.CH[(players[u]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null},
     send:m=>inp(Object.assign({seed:c.seed},m,{k:'cg'})),priv:()=>{const q=priv.cg;if(!q||q.seed!==c.seed)return{};if(q!==pvRaw){pvRaw=q;pvVal=S.dec(q.v)||{}}return pvVal},
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
-  chal=G.runChallenge({canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0),fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
+  /* the tape of this phone's game, so the stream can show it being played */
+  const tapeHead=shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0);let tn=0;const tid=Math.random().toString(36).slice(2,8);const tape=!shared||shared.solo?b=>{const k='c'+String(tn).padStart(4,'0');(tn++?S.set('pos/'+ME+'/tp/c/'+k,b):S.set('pos/'+ME+'/tp',{seed:c.seed,id:tid,adv:bought?1:0,head:tapeHead,c:{[k]:b}})).catch(()=>{})}:null;
+  chal=G.runChallenge({tape,canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:tapeHead,fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
     onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
 };
 addEventListener('pointerdown',G.unlock,{once:true});
