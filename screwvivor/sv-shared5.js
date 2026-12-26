@@ -11,6 +11,7 @@ export function install(SH, U) {
   const T = (g, txt, x, y, font, col, al = 'center') => { g.font = font; g.textAlign = al; g.textBaseline = 'middle'; const z = parseFloat((/([\d.]+)px/.exec(font) || [0, 14])[1]); if (z >= 10 && col !== '#102') { g.lineJoin = 'round'; g.lineWidth = Math.max(2.4, z * 0.17); g.strokeStyle = 'rgba(22,12,6,.8)'; g.strokeText(txt, x, y); } g.fillStyle = col; g.fillText(txt, x, y); };
   const L = '"Lilita One",sans-serif', F = '700 13px "Fredoka",sans-serif';
   const put = (o, k, v) => Object.assign({}, o || {}, { [k]: v });
+  const penal = () => { try { globalThis.dispatchEvent(new Event('penalized')); } catch (e) { } };
   const pops = [];
   const drawPops = (g, dt) => { for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.l -= dt; if (p.l <= 0) { pops.splice(i, 1); continue; } p.y -= 38 * dt; g.globalAlpha = Math.min(1, p.l * 1.6); g.font = (p.big ? '32px ' : '24px ') + L; { const hw = g.measureText(p.txt).width / 2 + 8; T(g, p.txt, clamp(p.x, hw, W - hw), p.y, (p.big ? '32px ' : '24px ') + L, p.c); } g.globalAlpha = 1; } };
   const pop = (x, y, txt, c, big) => pops.push({ x, y, txt, c, l: 1, big });
@@ -40,14 +41,14 @@ export function install(SH, U) {
       rows[r].forEach((q, i) => {
         const my = cy(r, i), bw = cw - gap, sh = bh / 2, z = Math.max(9, Math.round(Math.min(sh * 0.7, bw * 0.17, 21 * o.z))), hot = on && !q.bye && !q.w && q.a && q.b && (cs.cur < 0 || cs.cur === i), me = o.me && (q.a === o.me || q.b === o.me);
         /* the line on to the next round */ const nx = cx + cw, ny = r === R - 1 ? my : cy(r + 1, i >> 1) + (i % 2 ? bh / 4 : -bh / 4); [['rgba(20,8,4,.75)', 5 * o.z], [q.w ? '#ffd24a' : 'rgba(255,255,255,.55)', 2.2 * o.z]].forEach(([c, lw]) => { g.strokeStyle = c; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); g.moveTo(cx + bw, my); g.lineTo(cx + bw + gap / 2, my); g.lineTo(cx + bw + gap / 2, ny); g.lineTo(nx, ny); g.stroke(); });
-        rrect(g, cx, my - bh / 2, bw, bh, Math.min(8 * o.z, bh * 0.2)); g.fillStyle = 'rgba(30,14,8,.9)'; g.fill(); g.strokeStyle = hot ? '#ffe14a' : me ? '#7dffae' : 'rgba(255,220,160,.55)'; g.lineWidth = (hot || me ? 2.4 : 1.3) * o.z; g.stroke();
+        rrect(g, cx, my - bh / 2, bw, bh, Math.min(8 * o.z, bh * 0.2)); if (o.neon) { const ng = g.createLinearGradient(cx, my - bh / 2, cx, my + bh / 2); ng.addColorStop(0, 'rgba(14,86,92,.94)'); ng.addColorStop(0.49, 'rgba(18,40,72,.94)'); ng.addColorStop(0.51, 'rgba(74,22,74,.94)'); ng.addColorStop(1, 'rgba(128,24,84,.94)'); g.fillStyle = ng; } else g.fillStyle = 'rgba(30,14,8,.9)'; g.fill(); g.strokeStyle = hot ? '#ffe14a' : me ? '#7dffae' : o.neon ? 'rgba(190,170,255,.6)' : 'rgba(255,220,160,.55)'; g.lineWidth = (hot || me ? 2.4 : 1.3) * o.z; g.stroke();
         [q.a, q.b].forEach((u, k) => { const ty = my - bh / 2 + sh * (k + 0.5) + 0.5, win = q.w && q.w === u, lost = q.w && u && !win, p = sh * 0.5; if (win && !q.bye) { rrect(g, cx + 2, my - bh / 2 + sh * k + 2, bw - 4, sh - 4, 4 * o.z); g.fillStyle = 'rgba(60,170,90,.45)'; g.fill(); }
-          if (!u) { if (q.bye) T(g, 'free pass', cx + bw / 2, ty, Math.max(9, Math.round(z * 0.8)) + 'px ' + L, '#bfa58c'); return; }
+          if (!u) { if (q.bye) T(g, 'free pass', cx + bw / 2, ty, Math.max(9, Math.round(z * 0.8)) + 'px ' + L, o.neon ? '#b9aede' : '#bfa58c'); return; }
           const a = sh > 11 * o.z && bw > 84 * o.z ? o.av && o.av(u) : null, ax = a ? sh * 0.95 : 5 * o.z; if (a) { g.save(); g.globalAlpha = lost ? 0.4 : 1; drawAvFor(a, g, cx + sh * 0.52, ty + sh * 0.44, sh * 0.88, { pose: 'neutral', shadow: false }); g.restore(); }
-          T(g, fit(o.name(u), bw - ax - 4 * o.z, z), cx + ax, ty, z + 'px ' + L, lost ? '#96806e' : u === o.me ? '#7dffae' : '#fff', 'left'); if (lost) { g.strokeStyle = 'rgba(255,120,100,.75)'; g.lineWidth = 1.6 * o.z; g.beginPath(); g.moveTo(cx + ax, ty); g.lineTo(cx + bw - 6 * o.z, ty); g.stroke(); } void p; });
+          T(g, fit(o.name(u), bw - ax - 4 * o.z, z), cx + ax, ty, z + 'px ' + L, lost ? (o.neon ? '#a79cc4' : '#96806e') : u === o.me ? '#7dffae' : '#fff', 'left'); if (lost) { g.strokeStyle = 'rgba(255,120,100,.75)'; g.lineWidth = 1.6 * o.z; g.beginPath(); g.moveTo(cx + ax, ty); g.lineTo(cx + bw - 6 * o.z, ty); g.stroke(); } void p; });
       });
     }
-    /* the winner's spot */ const cx = x + (R - r0) * cw, my = cy(R - 1, 0), bw = cw - 2, bb = Math.min(cw * 0.95, h * 0.5); rrect(g, cx, my - bb / 2, bw, bb, 10 * o.z); g.fillStyle = 'rgba(60,36,6,.92)'; g.fill(); g.strokeStyle = '#ffd24a'; g.lineWidth = 2.6 * o.z; g.stroke();
+    /* the winner's spot */ const cx = x + (R - r0) * cw, my = cy(R - 1, 0), bw = cw - 2, bb = Math.min(cw * 0.95, h * 0.5); rrect(g, cx, my - bb / 2, bw, bb, 10 * o.z); if (o.neon) { const ng = g.createRadialGradient(cx + bw / 2, my, 4, cx + bw / 2, my, bb * 0.8); ng.addColorStop(0, 'rgba(122,74,10,.96)'); ng.addColorStop(1, 'rgba(38,16,70,.96)'); g.fillStyle = ng; } else g.fillStyle = 'rgba(60,36,6,.92)'; g.fill(); g.strokeStyle = '#ffd24a'; g.lineWidth = 2.6 * o.z; g.stroke();
     const ch = cs.champ || (cs.rd === R - 1 && cs.m[0].w) || '', a = ch && o.av && o.av(ch); if (a) drawAvFor(a, g, cx + bw / 2, my + bb * 0.22, bb * 0.62, { pose: 'cheer', shadow: false }); else T(g, '?', cx + bw / 2, my - bb * 0.08, Math.round(bb * 0.5) + 'px ' + L, '#ffd24a');
     T(g, ch ? fit(o.name(ch), bw - 6, Math.round(Math.min(bb * 0.17, 20 * o.z))) : 'Champion', cx + bw / 2, my + bb * 0.36, Math.round(Math.min(bb * 0.17, 20 * o.z)) + 'px ' + L, ch ? '#7dffae' : '#ffd24a');
   };
@@ -104,7 +105,7 @@ export function install(SH, U) {
       const myMatch = (cs) => { const i = mine(cs); return i >= 0 && cs.phase !== 'bracket' && qOn(cs, i) ? cs.m[i] : null; };
       const tap = () => {
         const cs = api.cs(); if (!api.live() || !cs.m || cs.done || st.sent) return; const mm = myMatch(cs); if (!mm || mm.w) return; const ph = phaseNow(cs);
-        if (ph === 'wait') { st.sent = true; st.early = true; api.send({ r: cs.rd, early: 1 }); SFX.bad && SFX.bad(); }
+        if (ph === 'wait') { st.sent = true; st.early = true; api.send({ r: cs.rd, early: 1 }); SFX.bad && SFX.bad(); penal(); }
         else if (ph === 'go') { st.sent = true; st.myRt = Math.round(performance.now() - st.goSeen); st.shotAt = performance.now(); api.send({ r: cs.rd, rt: st.myRt }); SFX.tap && SFX.tap(); }
       };
       document.getElementById('qdBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
@@ -144,9 +145,9 @@ export function install(SH, U) {
       };
     },
     /* the stream: the whole bracket between rounds, every duel at once in the early rounds, then one big duel at a time */
-    watch() {
+    watch() { let seenP = null;
       return (g, vw, vh, api, t) => {
-        const cs = api.cs(); if (!cs.us || !cs.m) return; cover(g, 'west', vw, vh, '#f0705a');
+        const cs = api.cs(); if (!cs.us || !cs.m) return; cover(g, 'west', vw, vh, '#f0705a'); { const k = cs.m.map((q, i) => (q.w && !q.bye && (q.ea || q.eb) ? cs.rd + '.' + i : '')).filter(Boolean); if (seenP && k.some((x) => !seenP.includes(x))) penal(); seenP = k; }
         const X = vw * 0.02, Y = vh * 0.135, AW = vw * 0.745, AH = vh * 0.615, fz = (z) => Math.round(z) + 'px ' + L, ph = cs.phase === 'wait' && api.now() >= cs.goAt ? 'go' : cs.phase;
         const pose = (q, u) => (q.w ? (q.w === u ? 'cheer' : 'knocked') : (q.a === u ? q.ea : q.eb) ? 'stunned' : ph === 'go' ? 'blaster' : 'crouch');
         const how = (q, u) => { const e = q.a === u ? q.ea : q.eb, r = q.a === u ? q.ra : q.rb; return e ? 'Too early!' : r ? r + ' ms' : q.w ? 'No shot' : ''; };

@@ -133,6 +133,8 @@ import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks,STEP} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
+/* Sam: He has to be penalized! */
+addEventListener('penalized',()=>{try{const a=new Audio('snd/penal.mp3');a.play().catch(()=>{})}catch(e){}});
 const {esc,fmt}=S;
 const $=id=>document.getElementById(id);
 
