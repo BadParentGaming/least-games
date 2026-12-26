@@ -2,7 +2,7 @@
 // Shad's 5 Ounces is always off-white.
 import { rrect } from './sv-games.js';
 const OL = '#22180f', F = '"Fredoka",sans-serif';
-/* the first 13 are the ones people vote for in Clue; the extras come after them */
+/* the first 13 are the ones people vote for in Who Dookied?; the extras come after them */
 export const ITEMS = ['Sniper Rifle', 'Shad\u2019s 5oz', 'Ferb\u2019s Baby Carrot', 'Sparkles\u2019 Horn', 'Duke\u2019s Cronus', 'MrsRillos\u2019 Bong', 'Chickie\u2019s Crochet Needle', 'Sam\u2019s Back Hand', 'BST\u2019s Microphone', 'Twisted Art Lady\u2019s Paint Brush', 'Puppet\u2019s Buttocks', 'Twistinrillos\u2019 Air Horn', 'Otipel\u2019s Bear Spray'];
 export const EXTRAS = ['Kumquat', 'Duke\u2019s Crown', 'Ferb\u2019s Visor', 'Ferb\u2019s Corolla Cross'];
 export const ALL_ITEMS = ITEMS.concat(EXTRAS);
