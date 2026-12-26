@@ -1,7 +1,7 @@
 // SCREWVIVOR shared-board challenges, part 4: Conveyor Chaos, Tower of Trouble and Defend Your Junk.
 // Each has a host half (the referee), a phone half (draws the board, sends this player's moves) and a bot half for testing.
 import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
-import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor } from './sv-games.js';
+import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor, $, pnow, rnd, running } from './sv-games.js';
 import { ALL_ITEMS, item } from './sv-items.js';
 
 export function install(SH, U) {
@@ -10,9 +10,9 @@ export function install(SH, U) {
   const L = '"Lilita One",sans-serif', F = '700 13px "Fredoka",sans-serif';
   const put = (o, k, v) => Object.assign({}, o || {}, { [k]: v });
   const rankOf = (c, cs, labFn, scale) => { const k = tieKey(c, cs); return cs.us.slice().sort((a, b) => k(b) - k(a)).map((u) => ({ u, key: k(u), lab: labFn(u), p: Math.max(0, (cs.pts[u] || 0) / scale), done: !!cs.done })); };
-  const pops = [];
-  const drawPops = (g, dt) => { for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.l -= dt; if (p.l <= 0) { pops.splice(i, 1); continue; } p.y -= 38 * dt; g.globalAlpha = Math.min(1, p.l * 1.6); g.font = (p.big ? '32px ' : '24px ') + L; { const hw = g.measureText(p.txt).width / 2 + 8; T(g, p.txt, clamp(p.x, hw, W - hw), p.y, (p.big ? '32px ' : '24px ') + L, p.c); } g.globalAlpha = 1; } };
-  const pop = (x, y, txt, c, big) => pops.push({ x, y, txt, c, l: 1, big });
+  const mine_ = [], POP = () => { const v = running(); return v ? v.pops || (v.pops = []) : mine_; };
+  const drawPops = (g, dt) => { const pops = POP(); for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.l -= dt; if (p.l <= 0) { pops.splice(i, 1); continue; } p.y -= 38 * dt; g.globalAlpha = Math.min(1, p.l * 1.6); g.font = (p.big ? '32px ' : '24px ') + L; { const hw = g.measureText(p.txt).width / 2 + 8; T(g, p.txt, clamp(p.x, hw, W - hw), p.y, (p.big ? '32px ' : '24px ') + L, p.c); } g.globalAlpha = 1; } };
+  const pop = (x, y, txt, c, big) => POP().push({ x, y, txt, c, l: 1, big });
 
   /* ===================================================== CONVEYOR CHAOS */
   const CVC = ['#e5483f', '#3b82f6', '#37b24d', '#f5c518'], CVN = ['Red', 'Blue', 'Green', 'Yellow'], BELT = [112, 190, 268, 346, 424];
@@ -88,7 +88,7 @@ export function install(SH, U) {
           if (cs.done && !api.over()) api.finish();
           const me = cvCol(cs.us, api.me), dn = cs.dn || {};
           Object.keys(dn).forEach((k) => { if (seen[k]) return; seen[k] = 1; const u = dn[k], it = items[Number(k.slice(1))]; if (!it) return; if (u !== api.me && u && t - it.t0 < it.dur + 1) { const x = cvX(it, t); if (x > -20 && x < W + 20) pop(x, BELT[it.b] - 12, '\u2022', colOf(cs.us, u)); } });
-          g.save(); if (shake > 0) { shake -= dt; g.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6); }
+          g.save(); if (shake > 0) { shake -= dt; g.translate((rnd() - 0.5) * 6, (rnd() - 0.5) * 6); }
           const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#2c3140'); bg.addColorStop(1, '#171a24'); g.fillStyle = bg; g.fillRect(-10, -10, W + 20, H + 20);
           g.strokeStyle = 'rgba(255,255,255,.04)'; g.lineWidth = 2; for (let x = 0; x < W; x += 40) { g.beginPath(); g.moveTo(x, 60); g.lineTo(x, 500); g.stroke(); }
           for (let b = 0; b < 5; b++) {
@@ -110,10 +110,10 @@ export function install(SH, U) {
       };
     },
     bot(b, sx, send, dt, now) {
-      const cs = sx.cs, t = sx.t(), s = b.sh; if (t < 0 || !sx.items || cs.done) return; if (now() < (s.next || 0)) return; s.next = now() + 420 + Math.random() * 520;
-      const me = cvCol(cs.us, b.u), r = Math.random();
+      const cs = sx.cs, t = sx.t(), s = b.sh; if (t < 0 || !sx.items || cs.done) return; if (now() < (s.next || 0)) return; s.next = now() + 420 + rnd() * 520;
+      const me = cvCol(cs.us, b.u), r = rnd();
       const opts = sx.items.filter((it) => t >= it.t0 && t < it.t0 + it.dur && cs.dn['k' + it.i] == null && cvX(it, t) > 12 && cvX(it, t) < W - 12);
-      const pickBy = (f) => { const a = opts.filter(f); return a.length ? a[Math.floor(Math.random() * a.length)] : null; };
+      const pickBy = (f) => { const a = opts.filter(f); return a.length ? a[Math.floor(rnd() * a.length)] : null; };
       const it = r < 0.74 ? pickBy((x) => x.k === 'gold' || (x.k === 'col' && x.c === me)) : r < 0.9 ? pickBy((x) => x.k === 'col' && x.c !== me) : pickBy((x) => x.k === 'bomb');
       if (it) send({ c: it.i });
     }
@@ -146,7 +146,7 @@ export function install(SH, U) {
       };
       const by = (i) => TW.BASE - (i + 1) * TW.BH + S.cam;
       const drop = () => {
-        if (S.out || !api.live() || api.over() || api.t() < 0 || performance.now() < S.nextAt) return; S.nextAt = performance.now() + 160;
+        if (S.out || !api.live() || api.over() || api.t() < 0 || pnow() < S.nextAt) return; S.nextAt = pnow() + 160;
         const top = S.blocks[S.blocks.length - 1], dx = S.sx - top.x, lo = Math.max(S.sx - S.w / 2, top.x - top.w / 2), hi = Math.min(S.sx + S.w / 2, top.x + top.w / 2), ov = hi - lo;
         if (ov <= 1) { S.out = true; S.pcs.push({ x: S.sx, bi: S.n + 1, y: 0, w: S.w, vx: dx * 0.6, vy: -80, r: 0, vr: dx > 0 ? 2 : -2, hue: S.n }); SFX.bad && SFX.bad(); api.send({ x: 1 }); return; }
         const perfect = Math.abs(dx) <= 8; let nx, nw;
@@ -200,8 +200,8 @@ export function install(SH, U) {
       };
     },
     bot(b, sx, send, dt, now) {
-      const cs = sx.cs, s = b.sh, t = sx.t(); if (t < 0.4 || cs.done || cs.out[b.u]) return; if (s.w == null) { s.w = TW.BW; s.n = 0; s.sg = 7 + Math.random() * 20; s.perf = 0; } if (now() < (s.next || 0)) return; s.next = now() + 900 + Math.random() * 900 - Math.min(400, s.n * 12);
-      const off = (Math.random() + Math.random() + Math.random() - 1.5) * s.sg * 2;
+      const cs = sx.cs, s = b.sh, t = sx.t(); if (t < 0.4 || cs.done || cs.out[b.u]) return; if (s.w == null) { s.w = TW.BW; s.n = 0; s.sg = 7 + rnd() * 20; s.perf = 0; } if (now() < (s.next || 0)) return; s.next = now() + 900 + rnd() * 900 - Math.min(400, s.n * 12);
+      const off = (rnd() + rnd() + rnd() - 1.5) * s.sg * 2;
       if (s.w - Math.abs(off) <= 1) { send({ x: 1 }); return; }
       const perfect = Math.abs(off) <= 5; if (perfect) { s.perf++; if (s.perf >= 3) s.w = Math.min(TW.BW, s.w + 8); } else { s.perf = 0; s.w = s.w - Math.abs(off); }
       s.n++; send({ n: s.n, p: perfect ? 1 : 0, w: Math.round(s.w) });
@@ -400,11 +400,14 @@ export function install(SH, U) {
         if (sc && sc.k === 'spk') { e.sp -= dt; if (e.sp <= 0) { e.sp = 0.5; e.hp -= 1; e.sh = 0.15; sc.hp--; pop(cx(e.x), cy(e.y) - 16, 'ouch', '#bfe6ff'); if (sc.hp <= 0) { S.grid[Math.round(e.x) + Math.round(e.y) * C] = null; S.ver++; } if (e.hp <= 0) { S.kills++; S.scrap += 1; dead.push({ e: { k: e.k, sx: 0, sy: 0, tx: e.fx || 1, ty: 0, ph: e.ph, sh: 0 }, x: cx(e.x), y: cy(e.y), l: 0.6, dir: (e.fx || 1) < 0 ? -1 : 1 }); e.gone = 1; } } }
       };
       const fin = () => { if (S.fin) return; S.fin = true; api.send({ s: S.tre, n: S.kills, fin: 1 }); api.finish(); };
+      api.play = (tr, dt, z) => { const t = tr - DJ.PICK; z.w = (z.w == null ? 1 + z.r() * 4 : z.w) - dt; if (z.w > 0) return; if (pickOpen(tr)) { const [a, b] = PX(Math.floor(z.r() * ALL_ITEMS.length)); z.tap(a + 40, b + 38); z.w = 1; return; } if (t < 0.4) return;
+        const near = S.en.filter((e) => !e.gone).sort((a, b) => Math.hypot(a.x - 4, a.y - 4) - Math.hypot(b.x - 4, b.y - 4))[0]; if (near && (S.scrap < 1 || z.r() < 0.8)) { const e = (1.1 - z.q) * 26; z.tap(cx(near.x) + (z.r() - 0.5) * e, cy(near.y) + (z.r() - 0.5) * e); z.w = 0.27 + z.r() * 0.2 + (1 - z.q) * 0.35; return; }
+        if (S.scrap < 1) { z.w = 0.3; return; } let b = -1, bs = 1e9; for (let r = 2; r < 7; r++) for (let c = 2; c < 7; c++) { const ring = Math.max(Math.abs(c - 4), Math.abs(r - 4)); if (!ring) continue; const n = lv(S.grid[c + r * C]), sc = (ring === 1 ? n : n + 2.4) + z.r() * 0.8; if (n < 4 && sc < bs) { bs = sc; b = c + r * C; } } if (b >= 0) z.tap(cx(b % C), cy(Math.floor(b / C))); z.w = 0.3 + z.r() * 0.35 + (1 - z.q) * 0.3; };
       const spikeArt = (g, x, y, hp) => { g.fillStyle = '#2a2a33'; g.strokeStyle = O; g.lineWidth = 2; rrect(g, x - 16, y - 10, 32, 24, 4); g.fill(); g.stroke(); for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) poly(g, [[x - 13 + i * 10, y + 11 - j * 7], [x - 8 + i * 10, y + 11 - j * 7], [x - 10.5 + i * 10, y + 1 - j * 7]], '#cfd6df', 1.2); if (hp < 6) { g.fillStyle = 'rgba(255,80,60,.45)'; rrect(g, x - 16, y - 10, 32, 24, 4); g.fill(); } };
       return {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.us) { sky(g, '#223', '#111'); return; }
-          const WV = cs.W || 4, tot = WV * DJ.P, tr = t; t -= DJ.PICK; if (S.junk < 0 && t >= 0) S.junk = Math.floor(Math.random() * ALL_ITEMS.length); dt = Math.min(dt, 0.05); if (!S.sched) S.sched = djSched(api.seed, WV);
+          const WV = cs.W || 4, tot = WV * DJ.P, tr = t; t -= DJ.PICK; if (S.junk < 0 && t >= 0) S.junk = Math.floor(rnd() * ALL_ITEMS.length); dt = Math.min(dt, 0.05); if (!S.sched) S.sched = djSched(api.seed, WV);
           if (cs.done && !api.over()) fin();
           const wi = Math.max(0, Math.min(WV - 1, Math.floor(t / DJ.P))), within = t - wi * DJ.P, build = tr >= 0 && (t < 0 || within < DJ.BUILD) && t < tot;
           if (tr >= 0 && !S.fin) {
@@ -416,7 +419,7 @@ export function install(SH, U) {
             if (S.tre <= 0) fin(); else if (S.ns >= S.sched.length && !S.en.length && t >= tot - 6) fin(); else if (t >= tot + 6) fin();
             if (t - S.sentAt > 0.45 && (S.tre !== S.sentS || S.kills !== S.sentK)) { S.sentAt = t; S.sentS = S.tre; S.sentK = S.kills; api.send({ s: S.tre, n: S.kills }); }
           }
-          g.save(); if (S.shake > 0) { S.shake -= dt; g.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8); }
+          g.save(); if (S.shake > 0) { S.shake -= dt; g.translate((rnd() - 0.5) * 8, (rnd() - 0.5) * 8); }
           scene(g, 'yard', 0, '#c89660');
           /* the board */
           g.fillStyle = 'rgba(90,48,18,.24)'; rrect(g, GX - 3, GY - 3, C * SZ + 6, R * SZ + 6, 8); g.fill(); g.strokeStyle = 'rgba(70,34,10,.55)'; g.lineWidth = 2; g.stroke();
@@ -451,7 +454,7 @@ export function install(SH, U) {
       };
     },
     bot(b, sx, send, dt, now) {
-      const t = sx.t() - DJ.PICK, s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 45 + Math.random() * 75, next: 0, fin: 0 });
+      const t = sx.t() - DJ.PICK, s = b.sh; if (t < 0 || sx.cs.done) return; const dj = s.dj || (s.dj = { loss: 45 + rnd() * 75, next: 0, fin: 0 });
       if (now() < dj.next) return; dj.next = now() + 1400; const tot = (sx.cs.W || 4) * DJ.P, f = Math.min(1, t / tot), tre = Math.max(0, Math.round(100 - dj.loss * f)), k = Math.round(f * 26 * (0.5 + dj.loss / 140));
       send({ s: tre, n: k }); if (t >= tot + 1 && !dj.fin) { dj.fin = 1; send({ s: tre, n: k, fin: 1 }); }
     }

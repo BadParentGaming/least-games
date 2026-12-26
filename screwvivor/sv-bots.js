@@ -94,32 +94,18 @@ export function createBots(E, island) {
       }
     }, 1000 + Math.random() * 4000);
   }
-  /* solo games: the same progress model the challenge test page uses for its bots */
-  function soloSim(b) {
-    const c = E.eng.challenge, gm = G.gameById(c.id), o = c.opts, L = c.limit; if (!c.startAt) return;
-    const t = (now() - c.startAt) / 1000; if (t < 0) return;
-    if (!b.sim || b.sim.seed !== c.seed) {
-      const r = Math.random; let bot;
-      if (gm.makeBot) bot = gm.makeBot(b.u, r, o, L);
-      else if (G.isSurvival(gm, o)) bot = { outAt: L * (0.25 + r() * 0.9) };
-      else bot = { T: (gm.botTime ? gm.botTime(o) : 60) * (0.75 + r() * 0.85), stall: r() < 0.3 ? 0.55 + r() * 0.35 : 1 };
-      b.sim = { seed: c.seed, bot, ended: false, lastP: -1 };
-    }
-    if (b.sim.ended) return;
-    const tt = Math.min(t, L), bt = b.sim.bot; let s;
-    if (gm.bot && !(G.isSurvival(gm, o) && !gm.makeBot)) s = gm.bot(bt, tt, L, o);
-    else if (G.isSurvival(gm, o)) s = tt >= bt.outAt && bt.outAt < L ? { p: bt.outAt / L, fail: true, at: bt.outAt } : { p: tt / L, done: tt >= L, at: tt >= L ? L : null };
-    else if (bt.stall < 1) s = { p: Math.min(bt.stall, tt / bt.T) };
-    else s = tt >= bt.T && bt.T <= L ? { p: 1, done: true, at: bt.T } : { p: Math.min(0.97, tt / bt.T) };
-    s = Object.assign({ seed: c.seed }, s);
-    if (s.pts == null && s.p != null && gm.score && gm.noTime) s.pts = Math.round(s.p * 40);
-    const end = s.done || s.fail || t >= L;
-    if (end) { s.ended = 1; b.sim.ended = true; }
-    if (end || Math.abs((s.p || 0) - b.sim.lastP) > 0.02) { b.sim.lastP = s.p || 0; S.set('live/' + b.u, s); }
+  /* games on your own screen: the bot plays the real game and sends the same tape a phone does, so the stream can show it */
+  function auto(b, sh) {
+    const c = E.eng.challenge, u = b.u; if (!c || !c.startAt) return; const t = (now() - c.startAt) / 1000; if (t < -3) return;
+    if (!b.ap || b.ap.seed !== c.seed) { const a = b.ap = { seed: c.seed, id: Math.random().toString(36).slice(2, 8), n: 0, at: 0 }, put = (s) => S.set('live/' + u, Object.assign({}, s, { seed: c.seed })), av = (w) => { const q = island.CH[(E.players[w] || {}).ch]; return q ? { k: q.k, img: q.img, w: q.w, h: q.h, glide: q.glide, bounce: q.bounce } : null; };
+      a.g = G.autoplay(Object.assign({ gameId: c.id, opts: c.opts, seed: c.seed, avatar: av(u) }, sh ? { mount: sh.mount, extra: { me: u, cs: () => Object.assign({ adv: c.adv || {} }, (E.sx || {}).cs), lv: () => (E.sx && E.sx.lv ? E.sx.lv() : {}), name: (w) => (E.players[w] || {}).name || '?', av, now, priv: () => ({}), pub: () => { }, send: (m) => E.input(u, Object.assign({ seed: c.seed }, m, { k: 'cg' })) } } : { onReport: put, onEnd: (s) => put(Object.assign({}, s, { ended: 1 })) })); }
+    const a = b.ap; if (a.g.over) return; a.g.step(t * 1000); const n = performance.now(); if (n - a.at < 380) return; const tp = a.g.take(); if (!tp) return; a.at = n; const k = 'c' + String(a.n).padStart(4, '0');
+    if (!a.n++) S.set('pos/' + u + '/tp', { seed: c.seed, id: a.id, c: { [k]: tp } }); else S.set('pos/' + u + '/tp/c/' + k, tp);
   }
+  function soloSim(b) { return auto(b, null); }
   /* shared boards: act through the referee the same way a phone would */
   function sharedSim(b, dt) {
-    const c = E.eng.challenge, sx = E.sx; if (!sx || sx.seed !== c.seed || !sx.cs) return; const t = sx.t(), cs = sx.cs; if (t < 0) return;
+    const c = E.eng.challenge, sx = E.sx; if (!sx || sx.seed !== c.seed || !sx.cs) return; if (SH[c.id] && SH[c.id].own) return auto(b, SH[c.id]); const t = sx.t(), cs = sx.cs; if (t < 0) return;
     const send = (m) => E.input(b.u, Object.assign({ seed: c.seed }, m, { k: 'cg' }));
     b.sh = b.sh && b.sh.seed === c.seed ? b.sh : { seed: c.seed, next: 0, x: 40 + Math.random() * 280 };
     { const H2 = SH[c.id]; if (H2 && H2.bot) { H2.bot(b, sx, send, dt, now, (x) => S.set('live/' + b.u, Object.assign({ seed: c.seed }, x))); return; } }

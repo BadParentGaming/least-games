@@ -2,7 +2,7 @@
 // Each game has a host half (runs inside the host page and settles who got what)
 // and a phone half (draws the board and sends this player's moves).
 import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
-import { PLK, W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ, drawAv } from './sv-games.js';
+import { PLK, W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, FACEQ, drawAv, drawAvFor, $ } from './sv-games.js';
 import { beachBG, basket, snack as snackArt, cookie as cookieArt, cookieTable } from './sv-art.js';
 
 export const SH = {};
@@ -15,7 +15,7 @@ const tieKey = (c, cs) => (u) => (cs.pts[u] || 0) + (c.at && c.at[u] ? 0.5 / (1 
 const shortName = (n) => (n.length > 11 ? n.slice(0, 10) + '…' : n);
 
 /* scoreboard strip used by the point games: top three plus you */
-function strip(g, api, pts) {
+function strip(g, api, pts) { if (api.tv) return;
   const us = api.cs().us || [], order = byScore(us, pts), me = api.me;
   let show = order.slice(0, 3); if (!show.includes(me) && us.includes(me)) show = show.slice(0, 2).concat(me);
   panel(g, 8, 8, W - 16, 34, 10);
@@ -165,8 +165,8 @@ SH.plinko = {
     const st = { aimX: W / 2, drag: false, keys: {}, balls: {}, key: '', sentRound: 0, reShown: false };
     api.ctrl(`<button class="big" id="pkDrop">Drop</button><button id="pkRe" style="display:none">Re-drop</button>`);
     const drop = () => { const cs = api.cs(); if (!api.live() || cs.phase !== 'aim' || !(cs.alive || []).includes(api.me) || (cs.drops || {})[api.me] || st.sentRound === cs.round) return; st.sentRound = cs.round; api.send({ aim: Math.round(st.aimX), round: cs.round }); SFX.drop(); };
-    document.getElementById('pkDrop').onclick = (e) => { e.currentTarget.blur(); drop(); };
-    document.getElementById('pkRe').onclick = (e) => { e.currentTarget.blur(); const cs = api.cs(); api.send({ redrop: true, round: cs.round }); e.currentTarget.style.display = 'none'; SFX.drop(); };
+    $('pkDrop').onclick = (e) => { e.currentTarget.blur(); drop(); };
+    $('pkRe').onclick = (e) => { e.currentTarget.blur(); const cs = api.cs(); api.send({ redrop: true, round: cs.round }); e.currentTarget.style.display = 'none'; SFX.drop(); };
     api.on('pointerdown', (e) => { st.drag = true; st.aimX = clamp(local(e)[0], PK.PX0 + 8, PK.PX1 - 8); });
     api.on('pointermove', (e) => { if (st.drag) st.aimX = clamp(local(e)[0], PK.PX0 + 8, PK.PX1 - 8); });
     api.on('pointerup', () => { st.drag = false; }); api.on('pointercancel', () => { st.drag = false; });
@@ -182,16 +182,16 @@ SH.plinko = {
         Object.keys(cs.drops || {}).forEach((u) => { const d = cs.drops[u], id = cs.round + ':' + d.k + ':' + d.x; if (!st.balls[u] || st.balls[u].id !== id) { st.balls[u] = pkBall(api.seed, cs.round, u, d.k, d.x); st.balls[u].id = id; st.balls[u].go = cs.phase !== 'aim'; } });
         Object.keys(st.balls).forEach((u) => { if (!(cs.drops || {})[u]) delete st.balls[u]; });
         if (cs.phase === 'drop' || cs.phase === 'choice' || cs.phase === 'reveal') Object.values(st.balls).forEach((b) => { let n = Math.round(dt / PK_DT); while (n-- > 0 && !b.done) pkStep(b, false); });
-        const reBtn = document.getElementById('pkRe'); if (reBtn) reBtn.style.display = cs.phase === 'choice' && (cs.choice || []).includes(me) ? '' : 'none';
-        const db = document.getElementById('pkDrop'); if (db) db.disabled = !(cs.phase === 'aim' && inGame && !(cs.drops || {})[me] && st.sentRound !== cs.round);
+        const reBtn = $('pkRe'); if (reBtn) reBtn.style.display = cs.phase === 'choice' && (cs.choice || []).includes(me) ? '' : 'none';
+        const db = $('pkDrop'); if (db) db.disabled = !(cs.phase === 'aim' && inGame && !(cs.drops || {})[me] && st.sentRound !== cs.round);
         PLK.board(g, { PX0: PK.PX0, PX1: PK.PX1, TOP: PK.TOP, SLOTY: PK.SLOTY, BOTY: PK.BOTY, NS: PK.NS, SW: PK.SW, PR: PK.PR, pegs: PK.pegs, slots: cs.slots });
         if (cs.phase === 'aim' && inGame && !(cs.drops || {})[me]) { g.fillStyle = '#ffd77a'; g.beginPath(); g.moveTo(st.aimX, PK.TOP - 4); g.lineTo(st.aimX - 9, PK.TOP - 18); g.lineTo(st.aimX + 9, PK.TOP - 18); g.fill(); }
         Object.keys(st.balls).forEach((u) => { const b = st.balls[u]; const y = cs.phase === 'aim' ? PK.TOP - 10 : b.y; g.globalAlpha = u === me ? 1 : 0.7; ball(g, b.x, y, PK.BR + 0.6, colOf(us, u), u === me ? '#ffffff' : undefined); g.globalAlpha = 1; });
         panel(g, 8, 8, W - 16, 64, 10); g.fillStyle = '#f6ead0'; g.textAlign = 'center';
         const left = Math.max(0, Math.ceil((cs.endsAt - api.now()) / 1000));
         g.font = '18px "Lilita One",sans-serif'; g.fillText(cs.done ? 'Game over' : `Round ${cs.round} · ${(cs.alive || []).length} left` + (cs.phase === 'aim' && t >= 0 ? ` · drop in ${left}` : ''), W / 2, 26);
-        g.font = '700 13px "Fredoka",sans-serif'; g.fillStyle = inGame ? '#7fe08a' : '#ff6b5b';
-        g.fillText(inGame ? (cs.phase === 'aim' ? ((cs.drops || {})[me] ? 'Dropped. Waiting for the others.' : 'Slide, then press Drop. Lowest landing is out.') : 'Still in') : 'You are out: watching', W / 2, 50);
+        g.font = '700 13px "Fredoka",sans-serif'; g.fillStyle = inGame || api.tv ? '#7fe08a' : '#ff6b5b';
+        g.fillText(api.tv ? 'Lowest landing is out' : inGame ? (cs.phase === 'aim' ? ((cs.drops || {})[me] ? 'Dropped. Waiting for the others.' : 'Slide, then press Drop. Lowest landing is out.') : 'Still in') : 'You are out: watching', W / 2, 50);
         if (cs.phase === 'choice' && (cs.choice || []).includes(me)) { panel(g, 30, 236, W - 60, 44, 10); g.fillStyle = '#7fe08a'; g.font = '18px "Lilita One",sans-serif'; g.fillText('Not happy? Re-drop in ' + left, W / 2, 258); }
         if (cs.phase === 'reveal' || cs.done) { panel(g, 24, 236, W - 48, 44, 10); g.fillStyle = '#ffd77a'; g.font = '19px "Lilita One",sans-serif'; g.fillText(cs.log, W / 2, 258); }
       }
@@ -250,7 +250,7 @@ SH.cookies = {
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); g.fillStyle = p.c; g.font = '18px "Lilita One",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.txt, p.x, p.y); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
         panel(g, W / 2 - 90, H - 48, 180, 36, 9); g.fillStyle = '#f6ead0'; g.font = '700 15px "Fredoka",sans-serif'; g.textAlign = 'center';
-        g.fillText(t < 0 && mine() && t > -2 ? 'Head start! Grab now' : `${plate.length - Object.keys(taken).length} cookies left · you ${(cs.pts || {})[api.me] || 0}`, W / 2, H - 30);
+        g.fillText(t < 0 && mine() && t > -2 ? 'Head start! Grab now' : `${plate.length - Object.keys(taken).length} cookies left` + (api.tv ? '' : ` · you ${(cs.pts || {})[api.me] || 0}`), W / 2, H - 30);
       }
     };
   }
@@ -295,7 +295,7 @@ SH['snack-attack'] = {
     const hop = (d) => { if (me.air > 0 || stunned() || me.hopCd > 0 || !api.live()) return; me.face = d; me.air = SN.HOP; me.hx0 = me.x; me.hx1 = clamp(me.x + d * SN.HD, SN.CW, W - SN.CW); me.hopCd = 0.15; tone(520, 0.08, 'triangle', 0.05, 1.6); };
     /* hold an arrow to slide, HOP jumps the way you are going */
     const sb = 'flex:1;min-height:84px;font-size:32px;touch-action:none;padding:4px'; api.ctrl(`<div style="display:flex;gap:8px;width:100%;user-select:none;-webkit-user-select:none"><button class="big" id="saL" aria-label="Left" style="${sb}">\u25C0</button><button class="big" id="saR" aria-label="Right" style="${sb}">\u25B6</button><button class="big" id="saH" style="${sb};flex:1.4;font-size:28px">HOP</button></div><p class="note">Hold an arrow to slide. HOP over baskets in your way.</p>`);
-    const hold = (id, f) => { const b = document.getElementById(id), on = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } f(true); }, off = () => f(false); b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => b.addEventListener(n, off)); b.addEventListener('contextmenu', (e) => e.preventDefault()); };
+    const hold = (id, f) => { const b = $(id), on = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } f(true); }, off = () => f(false); b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => b.addEventListener(n, off)); b.addEventListener('contextmenu', (e) => e.preventDefault()); };
     hold('saL', (v) => { keys.l = v; if (v) me.face = -1; }); hold('saR', (v) => { keys.r = v; if (v) me.face = 1; }); hold('saH', (v) => { if (v) hop(me.face); });
     api.on('pointerdown', (e) => { drag = true; me.tx = local(e)[0]; }); api.on('pointermove', (e) => { if (drag) me.tx = local(e)[0]; });
     const up = () => { drag = false; }; api.on('pointerup', up); api.on('pointercancel', up);
@@ -306,10 +306,10 @@ SH['snack-attack'] = {
       if (type === 'coco' || type === 'gold') { g.fillStyle = type === 'gold' ? '#ffd34a' : '#6b4423'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); g.fillStyle = type === 'gold' ? '#fff4b0' : '#8a5a2b'; g.beginPath(); g.arc(x - 3, y - 3, 4, 0, 7); g.fill(); return; }
       if (type === 'banana') { g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 8, 12, 0.4, 2.7); g.stroke(); return; }
       g.fillStyle = '#4fb3ff'; g.beginPath(); g.ellipse(x, y, 13, 7, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(x + 10, y); g.lineTo(x + 19, y - 7); g.lineTo(x + 19, y + 7); g.fill(); };
-    const cup = (g, x, lf, col, label, dim, shield, mine) => {
+    const cup = (g, x, lf, col, label, dim, shield, mine, av) => {
       if (lf) { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, SN.CY + 30, SN.CW * (1 - lf / 140), 5, 0, 0, 7); g.fill(); }
       g.save(); g.globalAlpha = dim;
-      if (mine) drawAv(g, x, SN.CY - lf + 79, 50, { pose: 'cheer' });
+      if (mine) drawAv(g, x, SN.CY - lf + 79, 50, { pose: 'cheer' }); else if (av) drawAvFor(av, g, x, SN.CY - lf + 79, 50, { pose: 'cheer' });
       basket(g, x, SN.CY - lf, SN.CW * 0.95, col);
       g.restore();
       if (shield) { g.strokeStyle = 'rgba(127,224,138,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(x, SN.CY - lf + 8, SN.CW + 8, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); }
@@ -324,7 +324,7 @@ SH['snack-attack'] = {
           delete pend[i]; });
         /* others' cups, eased toward where their phone says they are */
         us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.sx == null) return; const p = others[u] || (others[u] = { x: q.sx, air: 0 }); const k = Math.min(1, dt * 12); p.x += (q.sx - p.x) * k; p.lift = q.sl || 0; });
-        if (api.live()) {
+        if (api.live() && !api.tv) {
           if (me.hopCd > 0 && me.air <= 0) me.hopCd -= dt;
           if (me.air > 0) { me.air -= dt; const k = clamp(1 - me.air / SN.HOP, 0, 1); me.x = me.hx0 + (me.hx1 - me.hx0) * k;
             if (me.air <= 0) { me.air = 0; me.x = me.hx1; me.tx = me.x; for (let it = 0; it < 6; it++) { const q = Object.values(others).find((p) => !p.lift && Math.abs(p.x - me.x) < SN.CW * 2); if (!q) break; let nx = q.x + (me.x >= q.x ? 1 : -1) * SN.CW * 2; if (nx < SN.CW || nx > W - SN.CW) nx = q.x - (me.x >= q.x ? 1 : -1) * SN.CW * 2; me.x = clamp(nx, SN.CW, W - SN.CW); } } }
@@ -339,14 +339,24 @@ SH['snack-attack'] = {
         if (cs.done && !api.over()) api.finish();
         beachBG(g, t);
         if (t >= 0) for (const d of drops) { if (t < d.t || (cs.taken || {})[d.i] != null || pend[d.i]) continue; const y = snY(d, t); if (y < -20 || y > H + 20) continue; snackArt(g, d.type, d.x, y, t, d.x * 0.37); }
-        us.forEach((u) => { if (u === api.me) return; const p = others[u]; if (!p) return; cup(g, p.x, p.lift || 0, colOf(us, u), shortName(api.name(u)), ((cs.stun || {})[u] || 0) > t ? 0.5 : 0.85, false); });
-        cup(g, me.x, lift(me), '#ff8a2a', 'You', stunned() ? 0.5 + 0.3 * Math.sin(t * 20) : 1, (cs.adv || {})[api.me] && !(cs.blocked || {})[api.me], true);
+        us.forEach((u) => { if (u === api.me) return; const p = others[u]; if (!p) return; cup(g, p.x, p.lift || 0, colOf(us, u), shortName(api.name(u)), ((cs.stun || {})[u] || 0) > t ? 0.5 : api.tv ? 1 : 0.85, false, false, api.av && api.av(u)); });
+        if (!api.tv) cup(g, me.x, lift(me), '#ff8a2a', 'You', stunned() ? 0.5 + 0.3 * Math.sin(t * 20) : 1, (cs.adv || {})[api.me] && !(cs.blocked || {})[api.me], true);
         pops.forEach((p) => { p.l -= dt; p.y -= 40 * dt; g.globalAlpha = Math.max(0, p.l); txt(g, p.txt, p.x, p.y, 22, p.c); }); for (let i = pops.length - 1; i >= 0; i--) if (pops[i].l <= 0) pops.splice(i, 1); g.globalAlpha = 1;
         strip(g, api, cs.pts || {});
       }
     };
   }
 };
+
+/* practice players for the three boards above */
+SH.plinko.bot = (b, sx, send, dt) => { const cs = sx.cs; if (sx.t() >= 0 && cs.phase === 'aim' && (cs.alive || []).includes(b.u) && !(cs.drops || {})[b.u] && Math.random() < dt * 0.6) send({ round: cs.round, aim: 40 + Math.random() * 280 }); };
+SH.cookies.bot = (b, sx, send, dt, now) => { if (sx.t() < 0 || now() < (b.sh.next || 0)) return; b.sh.next = now() + (1500 + Math.random() * 2300) * Math.max(1, sx.us.length / 6); const tk = sx.cs.taken || {}, open = (sx.plate || []).filter((c) => tk[c.i] == null && !ckCovered(sx.plate, tk, c)).slice(-7); if (open.length) send({ i: open[Math.floor(Math.random() * open.length)].i }); };
+SH['snack-attack'].bot = (b, sx, send, dt, now, live) => { const t = sx.t(), cs = sx.cs, s = b.sh; if (t < 0) return; const tk = cs.taken || {}, D = sx.drops || []; let best = null, bs = -1e9; if (s.sk == null) { s.sk = 0.5 + Math.random() * 0.5; s.x = clamp(30 + (Math.max(0, cs.us.indexOf(b.u)) + 0.5) * (W - 60) / cs.us.length, SN.CW, W - SN.CW); }
+  D.forEach((d) => { if (tk[d.i] != null || t < d.t || d.type === 'rock') return; const y = snY(d, t); if (y > SN.CY + 10) return; const tl = (SN.CY - y) / d.v, q = Math.abs(d.x - s.x) / 300; if (q > tl + 0.1) return; const v = -tl - q; if (v > bs) { bs = v; best = d; } });
+  if (best && !((cs.stun || {})[b.u] > t)) { const x = Math.max(-280 * dt, Math.min(280 * dt, best.x - s.x)) * s.sk, nx = clamp(s.x + x, SN.CW, W - SN.CW), lv = sx.lv() || {}; const hit = cs.us.some((u) => u !== b.u && lv[u] && lv[u].sx != null && Math.abs(lv[u].sx - nx) < SN.CW * 1.6 && Math.abs(lv[u].sx - nx) < Math.abs(lv[u].sx - s.x)); if (hit && !(s.hop > t)) { if (Math.random() < 0.3) { s.hop = t + SN.HOP; s.h0 = s.x; s.h1 = clamp(s.x + Math.sign(x) * SN.HD, SN.CW, W - SN.CW); } } else if (!hit && !(s.hop > t)) s.x = nx; }
+  let lf = 0; if (s.hop > t) { const k = 1 - (s.hop - t) / SN.HOP; s.x = s.h0 + (s.h1 - s.h0) * k; lf = Math.sin(k * Math.PI) * 70; }
+  D.forEach((d) => { if (tk[d.i] != null || t < d.t) return; const y = snY(d, t); if (y >= SN.CY - lf - 18 && y <= SN.CY - lf + 26 && Math.abs(d.x - s.x) < SN.CW + 5 && (d.type !== 'rock' || Math.random() < 0.12)) send({ c: d.i, t }); });
+  live({ sx: Math.round(s.x), sl: Math.round(lf) }); };
 
 import { install } from './sv-shared2.js';
 install(SH, { colOf, strip, tieKey, hashStr, shortName });
@@ -372,3 +382,7 @@ import { install as install17 } from './sv-shared17.js';
 install17(SH);
 import { install as install18 } from './sv-shared18.js';
 install18(SH);
+import { wall, board } from './sv-wall.js';
+/* own: everybody has a board of their own, so the stream shows a wall of them. The others share one board, so the stream shows that */
+['conveyor-chaos', 'tower-trouble', 'defend-junk'].forEach((id) => { const h = SH[id]; if (!h) return; h.own = 1; h.wall = 1; h.watch = () => wall(id, h.mount); });
+['plinko', 'cookies', 'snack-attack', 'dont-blink', 'bombs-away', 'fishy-business'].forEach((id) => { const h = SH[id]; if (!h) return; h.board = 1; h.watch = () => board(id, h.mount); });

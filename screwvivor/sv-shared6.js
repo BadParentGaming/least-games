@@ -42,7 +42,7 @@ export function step(L_, P, I, t, dt, ev) {
   for (let i = 0; i < pl.length; i++) { const p = pl[i]; if (p.x > hi || p.x + p.w < lo || p.k !== 'gnd') continue; if (P.y > p.y + 9 && P.y - 40 < p.y + 400 && P.x + 10 > p.x && P.x - 10 < p.x + p.w) { if (P.x < p.x + p.w / 2) P.x = p.x - 10; else P.x = p.x + p.w + 10; P.vx = 0; } }
   if (P.on >= 0) { const p = pl[P.on], a = platAt(p, t); if (!solid(p, P.on, P, t) || P.x < a[0] - 8 || P.x > a[0] + p.w + 8) { P.on = -1; P.coy = 0.1; } else P.y = a[1]; }
   if (P.on < 0 && P.vy >= 0) for (let i = 0; i < pl.length; i++) { const p = pl[i]; if (p.x - 200 > hi || p.x + p.w + 200 < lo || !solid(p, i, P, t)) continue; const a = platAt(p, t), b = p.mv ? platAt(p, t - dt) : a; if (y0 <= b[1] + 7 && P.y >= a[1] && P.x > a[0] - 9 && P.x < a[0] + p.w + 9) { P.y = a[1]; P.vy = 0; P.on = i; if (p.k === 'spring') { P.vy = -690; P.on = -1; P.coy = 0; P.spr = 1; P.sq = t; ev && ev('spring'); } else ev && ev('land'); break; } }
-  if (P.on >= 0) { const p = pl[P.on]; if (p.k === 'crum' || p.k === 'trap') { const c = P.cr[P.on] || (P.cr[P.on] = {}); if (c.s == null || (c.f != null && t - c.f > 2.5)) { c.s = t; c.f = null; ev && ev(p.k); } if (c.f == null && t - c.s > (p.k === 'trap' ? 0.1 : 0.5)) c.f = t; } }
+  if (P.on >= 0) { const p = pl[P.on]; if (p.k === 'crum' || p.k === 'trap') { const c = P.cr[P.on] || (P.cr[P.on] = {}); if (c.s == null || (c.f != null && t - c.f > 2.5)) { c.s = t; c.f = null; ev && ev(p.k); } if (c.f == null && t - c.s > (p.k === 'trap' ? 0.1 : L_.ct || 0.5)) c.f = t; } }
   if (P.inv <= 0) for (const h of L_.haz) { if (h.x0 > P.x + 60 || h.x1 < P.x - 60) continue; let hit = false; if (h.k === 'spike') hit = P.x > h.x0 + 1 && P.x < h.x1 - 1 && P.y > h.y - 13; else if (h.k === 'fire') hit = hazAt(h, t) === 2 && P.x > h.x0 && P.x < h.x1 && P.y > h.y - 96; else if (h.k === 'log') { const q = hazAt(h, t); hit = Math.hypot(P.x - q.x, P.y - 22 - q.y) < q.r + 15; } else hit = hazAt(h, t).some((q) => Math.abs(P.x - q.x) < q.r + 7 && P.y > q.y - q.r + 5 && P.y < q.y + 30);
     if (hit) { P.stun = 0.5; P.inv = 1.3; P.vx = -190; P.vy = -230; P.on = -1; P.coy = 0; ev && ev('hit'); break; } }
   for (let i = P.cp + 1; i < L_.cps.length; i++) if (P.x >= L_.cps[i] - 14 && P.on >= 0) { P.cp = i; ev && ev('cp'); }
@@ -53,13 +53,16 @@ export function step(L_, P, I, t, dt, ev) {
 
 /* ---------- courses ---------- */
 const lvCache = {};
-export function escapeCourse(seed, N) {
-  const key = 'e' + seed + ':' + N; if (lvCache[key]) return lvCache[key];
+/* easy, medium or hard. g: how wide the gaps are, w: how long the ground is, s: how slow things move, ct: how long a crumbling tile holds, cp: a flag every so many sections */
+const DIFF = { easy: { g: 0.86, w: 1.12, s: 1.28, ct: 0.75, cp: 1 }, medium: { g: 1, w: 1, s: 1, ct: 0.5, cp: 1 }, hard: { g: 1.13, w: 0.8, s: 0.7, ct: 0.3, cp: 2 } };
+const tune = (O, D, hard) => { O.ct = D.ct; O.plats.forEach((p) => { if (p.per) p.per *= D.s; if (p.on != null && p.k === 'van') p.on *= D.s; }); O.haz.forEach((h) => { if (h.k === 'barrel') { h.v /= D.s; h.gap *= D.s; if (hard) h.gap *= 1.12; } else if (h.per) { h.per *= D.s; if (h.on) h.on *= D.s; } }); return O; };
+export function escapeCourse(seed, N, df) {
+  const D = DIFF[df] || DIFF.medium, hard = df === 'hard', key = 'e' + seed + ':' + N + ':' + df; if (lvCache[key]) return lvCache[key];
   const r = mkRng(hash(seed + ':esc')), R = (a, b) => a + r() * (b - a), O = { plats: [], haz: [], cps: [], cpy: [], deco: [], theme: 'jungle' }; let x = 0, y = 400;
   const gnd = (w) => { O.plats.push({ k: 'gnd', x, y, w }); for (let q = x + 26; q < x + w - 20; q += R(38, 90)) O.deco.push({ x: q, y, k: ['bush0', 'bush1', 'tree0', 'tree2', 'tree3', 'rock', 'palm0', 'palm1'][Math.floor(r() * 8)], s: R(1.35, 1.8) }); x += w; };
   const cp = () => { O.cps.push(x + 40); O.cpy.push(y); }, ny = () => { y = clamp(y + R(-34, 34), 350, 430); };
   const C = {
-    gaps() { gnd(R(130, 170)); for (let i = 0; i < 3; i++) { x += R(74, 104); ny(); gnd(R(90, 140)); } },
+    gaps() { gnd(R(130, 170)); for (let i = 0; i < 3; i++) { x += R(74, 104) * D.g; ny(); gnd(R(90, 140) * D.w); } },
     mover() { gnd(150); const g = R(290, 340); O.plats.push({ k: 'mov', x: x + g / 2 - 38, y: y + 4, w: 76, mv: 1, ax: g / 2 - 38 - 34, ay: 0, per: R(3.4, 4.2), ph: R(0, 6) }); x += g; },
     lifts() { gnd(140); for (let i = 0; i < 3; i++) { x += 66; O.plats.push({ k: 'mov', x, y: y - 12, w: 66, mv: 1, ax: 0, ay: R(38, 58), per: R(2.6, 3.3), ph: R(0, 6) }); x += 66; } x += 66; },
     spikes() { const a = x; gnd(R(440, 480)); for (let q = a + 140, i = 0; i < 3; i++, q += R(104, 124)) { const w = i === 1 ? 44 : 28; O.haz.push({ k: 'spike', x0: q, x1: q + w, y }); } },
@@ -69,40 +72,42 @@ export function escapeCourse(seed, N) {
     fire() { const a = x; gnd(470); [150, 262, 374].forEach((o, i) => O.haz.push({ k: 'fire', x0: a + o - 17, x1: a + o + 17, y, per: 2.5, on: 1.05, ph: i * 0.8 + R(0, 0.4) })); },
     bridge() { gnd(130); for (let i = 0; i < 6; i++) { O.plats.push({ k: 'crum', x: x + 6, y: y + 3, w: 42 }); x += 48; } x += 8; },
     spring() { gnd(140); x += 62; O.plats.push({ k: 'spring', x, y: y + 6, w: 54 }); x += 54 + 58; y = Math.max(255, y - 130); gnd(120); x += 80; y = clamp(y + 110, 350, 420); },
-    pillars() { gnd(R(120, 150)); for (let i = 0; i < 4; i++) { x += R(58, 82); y = clamp(y + R(-28, 28), 340, 430); gnd(48); } x += R(60, 80); ny(); },
-    hopspike() { gnd(R(120, 150)); for (let i = 0; i < 2; i++) { x += R(72, 92); const a = x; gnd(238); O.haz.push({ k: 'spike', x0: a + 112, x1: a + 142, y }); } },
+    pillars() { gnd(R(120, 150)); for (let i = 0; i < 4; i++) { x += R(58, 82) * D.g; y = clamp(y + R(-28, 28), 340, 430); gnd(48 * D.w); } x += R(60, 80); ny(); },
+    hopspike() { gnd(R(120, 150)); for (let i = 0; i < 2; i++) { x += R(72, 92) * D.g; const a = x; gnd(238); O.haz.push({ k: 'spike', x0: a + 112, x1: a + 142, y }); } },
     logbridge() { gnd(130); const a = x; for (let i = 0; i < 5; i++) { O.plats.push({ k: 'crum', x: x + 6, y: y + 3, w: 46 }); x += 52; } x += 8; const h = { k: 'log', x: a + 130, y: y - 190, len: 160, per: R(2.6, 3.2), ph: R(0, 6) }; h.x0 = h.x - 170; h.x1 = h.x + 170; O.haz.push(h); },
     relay() { gnd(140); const g = R(230, 260); O.plats.push({ k: 'mov', x: x + g / 2 - 38, y: y + 4, w: 76, mv: 1, ax: g / 2 - 38 - 30, ay: 0, per: R(3, 3.8), ph: R(0, 6) }); x += g; gnd(74); x += 68; O.plats.push({ k: 'mov', x, y: y - 10, w: 68, mv: 1, ax: 0, ay: R(34, 50), per: R(2.6, 3.2), ph: R(0, 6) }); x += 68 + 66; },
     firesteps() { gnd(110); for (let i = 0; i < 3; i++) { y = Math.max(280, y - 34); const a = x; gnd(140); O.haz.push({ k: 'fire', x0: a + 66, x1: a + 100, y, per: 2.6, on: 1, ph: i * 0.9 + R(0, 0.4) }); } x += 84; y = clamp(y + 96, 350, 420); }
   };
-  const names = Object.keys(C); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = '';
+  /* hard leaves out the gentle parts, easy leaves out the nasty ones */
+  const names = Object.keys(C).filter((n) => !(hard ? ['spikes', 'stairs', 'gaps'] : df === 'easy' ? ['logbridge', 'relay', 'firesteps'] : []).includes(n)); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = '';
   gnd(120); O.y0 = y; O.cps.push(50); O.cpy.push(y);
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 ? 'gaps' : 'pillars'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i) cp(); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'gaps' : 'pillars'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i && i % D.cp === 0) cp(); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
   cp(); gnd(330); O.end = x - 120; O.len = O.end; O.finY = y; O.right = x; O.deco = O.deco.filter((d) => d.x < O.end - 90 && !O.haz.some((h) => h.k !== 'log' && d.x > h.x0 - 24 && d.x < h.x1 + 24 && h.k !== 'barrel'));
-  return (lvCache[key] = O);
+  return (lvCache[key] = tune(O, D, hard));
 }
-export function jumpCourse(seed, N) {
-  const key = 'j' + seed + ':' + N; if (lvCache[key]) return lvCache[key];
+export function jumpCourse(seed, N, df) {
+  const D = DIFF[df] || DIFF.medium, hard = df === 'hard', key = 'j' + seed + ':' + N + ':' + df; if (lvCache[key]) return lvCache[key];
   const r = mkRng(hash(seed + ':jtc')), R = (a, b) => a + r() * (b - a), O = { plats: [], haz: [], cps: [], cpy: [], deco: [], theme: 'lava' }; let x = 0, y = 370;
   const add = (k, w, o) => { O.plats.push(Object.assign({ k, x, y, w }, o || {})); x += w; }, ny = (a = 34) => { y = clamp(y + R(-a, a), 300, 400); };
   const base = () => { O.cps.push(x + 40); O.cpy.push(y); add('safe', 104); };
   const C = {
-    hops() { for (let i = 0; i < 4; i++) { x += R(72, 100); ny(); add('stone', R(46, 64)); } x += 82; ny(); },
-    crack() { for (let i = 0; i < 5; i++) { x += R(58, 80); ny(28); add('crum', 48); } x += 74; ny(); },
+    hops() { for (let i = 0; i < 4; i++) { x += R(72, 100) * D.g; ny(); add('stone', R(46, 64) * D.w); } x += 82; ny(); },
+    crack() { for (let i = 0; i < 5; i++) { x += R(58, 80) * D.g; ny(28); add('crum', 48); } x += 74; ny(); },
     move() { x += 70; const a = R(48, 62); x += a; add('mov', 66, { mv: 1, ax: a, ay: 0, per: R(3, 3.8), ph: R(0, 6) }); x += a + 66; add('mov', 62, { mv: 1, ax: 0, ay: R(36, 50), per: R(2.6, 3.2), ph: R(0, 6) }); x += 72; ny(18); },
-    blink() { for (let i = 0; i < 4; i++) { x += R(64, 80); ny(26); add('van', 58, { per: 3, on: 2, ph: (i % 2) * 1.5 + R(0, 0.2) }); } x += 72; },
+    blink() { for (let i = 0; i < 4; i++) { x += R(64, 80) * D.g; ny(26); add('van', 58, { per: 3, on: 2, ph: (i % 2) * 1.5 + R(0, 0.2) }); } x += 72; },
     fork() { for (let i = 0; i < 2; i++) { x += 74; const y0 = y, up = r() < 0.5, x0 = x; y = y0 - 42; add(up ? 'stone' : 'trap', 60); x = x0; y = y0 + 44; add(up ? 'trap' : 'stone', 60); y = y0; x += 70; add('stone', 46); } x += 80; },
     trio() { x += 72; const y0 = clamp(y, 330, 385), good = Math.floor(r() * 3); [0, 1, 2].forEach((i) => { y = y0 + [-34, 14, -20][i]; add(i === good ? 'stone' : 'trap', 40); x += i < 2 ? 26 : 0; }); y = y0; x += good === 0 ? 14 : 66; if (good === 0) { x -= 66; O.plats.splice(O.plats.length - 1, 1); } add('stone', 48); x += 78; },
     mix() { x += 72; ny(20); add('crum', 48); x += 72; ny(20); add('van', 58, { per: 3, on: 2.05, ph: R(0, 3) }); x += 74; add('mov', 62, { mv: 1, ax: 0, ay: 42, per: 2.9, ph: R(0, 6) }); x += 74; ny(16); },
     climb() { for (let i = 0; i < 4; i++) { x += R(54, 72); y = Math.max(262, y - R(16, 26)); add(i === 2 ? 'crum' : 'stone', 50); } x += 80; y = clamp(y + 70, 320, 390); },
     ferry() { for (let i = 0; i < 2; i++) { const a = R(42, 56); x += 60 + a; add('mov', 64, { mv: 1, ax: a, ay: 0, per: R(3, 3.6), ph: R(0, 6) }); x += a + 58; add('stone', 40); } x += 72; ny(18); },
-    tiny() { for (let i = 0; i < 5; i++) { x += R(52, 68); ny(24); add('stone', 34); } x += 70; ny(18); },
+    tiny() { for (let i = 0; i < 5; i++) { x += R(52, 68) * D.g; ny(24); add('stone', 34 * (hard ? 0.88 : D.w)); } x += 70; ny(18); },
     flash() { for (let i = 0; i < 4; i++) { x += R(60, 74); ny(22); if (i % 2) add('crum', 48); else add('van', 60, { per: 3.2, on: 2.2, ph: R(0, 3) }); } x += 72; ny(16); }
   };
-  const names = Object.keys(C); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = ''; O.y0 = y; base();
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 ? 'hops' : 'crack'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); C[last](); if (i < N - 1) base(); }
+  const names = Object.keys(C).filter((n) => !(hard ? ['hops'] : df === 'easy' ? ['tiny', 'mix'] : []).includes(n)); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = ''; O.y0 = y; base();
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'hops' : 'crack'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); C[last](); if (i < N - 1) base(); }
+  if (D.cp > 1) { const keep = O.cps.map((_, i) => i % D.cp === 0); O.cps = O.cps.filter((_, i) => keep[i]); O.cpy = O.cpy.filter((_, i) => keep[i]); }
   O.cps.push(x + 40); O.cpy.push(y); O.plats.push({ k: 'goal', x, y, w: 260 }); O.end = x + 130; O.len = O.end; O.finY = y; O.right = x + 260;
-  return (lvCache[key] = O);
+  return (lvCache[key] = tune(O, D, hard));
 }
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -198,7 +203,7 @@ export const raceHost = (lv) => {
 /* ---------- a race: host, phone, bot and stream view ---------- */
 export function race(U, course) {
   const { colOf, shortName } = U, N = (o) => clamp(Number(o.len) || 12, 4, 30);
-  const lv = (seed, o) => course(String(seed), N(o));
+  const lv = (seed, o) => course(String(seed), N(o), o.diff || 'medium');
   const bar = (g, L_, cs, me, px, x, y, w, api, big) => { const h = big ? 14 : 9; panel(g, x, y, w, h, h / 2); g.fillStyle = 'rgba(255,255,255,.22)'; rrect(g, x + 3, y + h / 2 - 1.5, w - 6, 3, 1.5); g.fill(); T(g, '\u2691', x + w - 4, y - (big ? 8 : 4), (big ? 20 : 13) + 'px sans-serif', '#ffd77a'); cs.us.filter((u) => u !== me).concat(cs.us.includes(me) ? [me] : []).forEach((u) => { const p = cs.fin && cs.fin[u] ? 1 : clamp((px[u] || 0) / L_.end, 0, 1), r = big ? 13 : u === me ? 8 : 6.5, cx = x + 8 + p * (w - 16), cy = y + h / 2; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = u === me ? '#ffd77a' : colOf(cs.us, u); g.fill(); g.strokeStyle = OL; g.lineWidth = 1.6; g.stroke(); const av = api.av && api.av(u); if (av) drawAvFor(av, g, cx, cy + r * 0.86, r * 1.75, { pose: 'face_happy', shadow: false, pf: false }); }); };
   return {
     pubMs: 150,

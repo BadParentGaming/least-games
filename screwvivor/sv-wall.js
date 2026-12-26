@@ -1,18 +1,28 @@
 // SCREWVIVOR: the wall of live games on the stream, one screen for everybody who is playing.
 import { cover } from './sv-paint.js';
-import { clamp, rrect, replay } from './sv-games.js';
+import { clamp, rrect, replay, spectate } from './sv-games.js';
 import { T, F7, man } from './sv-shared9.js';
 
 const short = (n, k = 11) => (n.length > k ? n.slice(0, k - 1) + '\u2026' : n);
 /* a stream view for games that only have a phone screen: a wall with everybody's own game on it, live. Each phone sends a tape of its touches and the stream plays the same game along with it (see replay in sv-games.js) */
 const LAG = 900;
-export const wall = (id) => { const V = {}; let fr = 0, lay = '', L_ = null; return (g, vw, vh, api, t, dt) => { const cs = api.cs(); if (!cs.us) return; cover(g, 'night', vw, vh); fr++;
+/* H.api is the stream's newest look at the game */
+const extraFor = (H, u) => ({ me: u, cs: () => H.api.cs(), lv: () => H.api.lv(), name: (w) => H.api.name(w), av: (w) => H.api.av(w), now: () => H.api.now(), send() { }, pub() { }, priv: () => ({}) });
+/* a game played on one board: that board, big, in the middle, with everybody's score down the sides */
+export const board = (id, mount) => { let S = null, k0 = 0; const H = {}; return (g, vw, vh, api, t, dt) => { H.api = api; const cs = api.cs(); if (!cs.us) return; cover(g, 'night', vw, vh); const k = vw / 1920; if (!S || k0 !== k) { k0 = k; S = spectate({ gameId: id, opts: api.opts, seed: api.seed, mount, extra: Object.assign(extraFor(H, '~tv'), { tv: 1 }), w: Math.round(598 * k), h: Math.round(930 * k) }); } S.draw(t * 1000);
+  g.save(); g.scale(k, k); const x = 661, y = 128, w = 598, h = 930; g.save(); g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 26; g.shadowOffsetY = 8; rrect(g, x, y, w, h, 18); g.fillStyle = '#150a2e'; g.fill(); g.restore(); g.save(); rrect(g, x, y, w, h, 18); g.clip(); g.drawImage(S.canvas, x, y, w, h); g.restore(); rrect(g, x, y, w, h, 18); g.lineWidth = 5; g.strokeStyle = '#5bb8ff'; g.stroke();
+  const R = (cs.rank || []).filter((q) => api.av(q.u)).slice(0, 28), per = Math.ceil(R.length / 2), two = per > 7, rows = two ? Math.ceil(per / 2) : per, ch = Math.min(150, (700 - (rows - 1) * 10) / Math.max(1, rows)), cw = two ? 303 : 420;
+  R.forEach((q, i) => { const side = i % 2, n = Math.floor(i / 2), col = two ? n % 2 : 0, row = two ? Math.floor(n / 2) : n, X = side ? 1284 + (two ? col * (cw + 10) : 0) : 636 - cw - (two ? col * (cw + 10) : 0), Y = 132 + row * (ch + 10), lead = i === 0 && t > 3, fs = Math.min(30, ch * 0.28);
+    rrect(g, X, Y, cw, ch, 14); g.fillStyle = lead ? 'rgba(74,50,8,.94)' : 'rgba(24,12,52,.9)'; g.fill(); g.lineWidth = lead ? 5 : 2.5; g.strokeStyle = lead ? '#ffd23f' : '#5bb8ff'; g.stroke(); g.save(); g.globalAlpha = q.fail ? 0.45 : 1; man(g, api.av(q.u), X + ch * 0.5 + 6, Y + ch * 0.95, ch * 0.88, { shadow: false, pf: false, pose: lead ? 'cheer' : 'neutral' });
+    const tx = X + ch + 14, rm = cw - ch - 74, fit = (s, z, f) => { g.font = z + f; const m = g.measureText(s).width; return m > rm ? z * rm / m : z; }, nm = short(api.name(q.u), 14); T(g, nm, tx, Y + ch * 0.34, fit(nm, fs, 'px "Lilita One",sans-serif'), '#fff', 'left', 4); if (q.lab) F7(g, q.lab, tx, Y + ch * 0.7, fit(q.lab, fs * 0.84, 'px "Fredoka",sans-serif'), lead ? '#ffe14a' : '#bff6ee', 'left'); T(g, String(i + 1), X + cw - 32, Y + ch * 0.5, fs * 1.4, lead ? '#ffd23f' : 'rgba(211,178,255,.75)', 'center', 4); g.restore(); });
+  g.restore(); }; };
+export const wall = (id, mount) => { const V = {}, H = {}; let fr = 0, lay = '', L_ = null; return (g, vw, vh, api, t, dt) => { H.api = api; const cs = api.cs(); if (!cs.us) return; cover(g, 'night', vw, vh); fr++;
   const k = vw / 1920, tapes = api.tape ? api.tape() : {}, R = cs.rank || [], by = {}; R.forEach((r, i) => { by[r.u] = Object.assign({ i }, r); });
   let us = cs.us.filter((u) => api.av(u)); const has = (u) => { const q = tapes[u]; return q && q.seed === api.seed ? q : null; }; if (us.length > 27) us = us.slice().sort((a, b) => !!has(b) - !!has(a)).slice(0, 27); const n = us.length; if (!n) return;
   const key = n + '|' + vw; if (key !== lay) { lay = key; let best = null; for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), gap = 14, hh = Math.min((700 - gap * (r - 1)) / r, ((1868 - gap * (c - 1)) / c) * 560 / 360 + 72), f = clamp(hh * 0.15, 46, 72), ww = Math.min((hh - f) * 360 / 560, (1868 - gap * (c - 1)) / c); if (!best || ww > best.w + 1) best = { c, r, h: ww * 560 / 360 + f, w: ww, f, gap }; } L_ = best; }
   const { c, r, h, w, f, gap } = L_, top = 132 + (700 - (h * r + gap * (r - 1))) / 2, every = n <= 4 ? 1 : n <= 10 ? 2 : 3; g.save(); g.scale(k, k);
   us.forEach((u, i) => { const row = Math.floor(i / c), m = row === r - 1 ? n - c * row : c, x = 960 - (m * w + (m - 1) * gap) / 2 + (i % c) * (w + gap), y = top + row * (h + gap), ph = h - f, rk = by[u] || {}, q = has(u), lead = rk.i === 0 && t > 3 && (rk.p > 0 || rk.done); let v = V[u] = V[u] || { id: null };
-    if (q && q.id !== v.id) { v.id = q.id; v.k = ''; v.r = replay({ gameId: id, opts: api.opts, seed: api.seed, avatar: api.av(u), adv: !!q.adv, head: q.head || 0, w: Math.round(w * k), h: Math.round(ph * k) }); v.head = (q.head || 0) * 1000; v.on = 0; }
+    if (q && q.id !== v.id) { v.id = q.id; v.k = ''; v.r = replay({ mount, extra: mount ? extraFor(H, u) : { veil: 1 + ((api.seed + i * 7919) % 1e9) }, gameId: id, opts: api.opts, seed: api.seed, avatar: api.av(u), adv: !!q.adv, head: q.head || 0, w: Math.round(w * k), h: Math.round(ph * k) }); v.head = (q.head || 0) * 1000; v.on = 0; }
     if (v.r && q) { Object.keys(q.c || {}).sort().forEach((z) => { if (z > v.k) { v.k = z; v.r.feed(q.c[z]); } }); if (v.r.run(t * 1000 - LAG + v.head, (fr + i) % every === 0)) v.on = 1; }
     g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 16; g.shadowOffsetY = 6; rrect(g, x, y, w, h, 14); g.fillStyle = '#150a2e'; g.fill(); g.restore();
     g.save(); rrect(g, x, y, w, h, 14); g.clip();

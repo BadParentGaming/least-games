@@ -2,7 +2,7 @@
 // Get Off My Island, Bombs Away and Fishy Business. Each has a host half (the referee) and a
 // phone half (draws the board, sends this player's moves) and a bot half for testing.
 import { scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
-import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv, drawAvFor } from './sv-games.js';
+import { W, H, clamp, SFX, tone, mkRng, rrect, sky, local, esc, drawAv, drawAvFor, $, pnow } from './sv-games.js';
 
 export function install(SH, U) {
   const { colOf, strip, tieKey, hashStr, shortName } = U;
@@ -59,9 +59,9 @@ export function install(SH, U) {
           const cs = api.cs(); if (!api.live() || !cs.N || st.sent || cs.done) return;
           const ph = phaseNow(cs);
           if (ph === 'wait') { st.sent = true; st.early = true; api.send({ r: cs.round, early: 1 }); SFX.bad(); }
-          else if (ph === 'go') { st.sent = true; st.myRt = Math.max(90, Math.round(api.now() - (cs.goAt || cs.endsAt))); st.shotAt = performance.now(); api.send({ r: cs.round, rt: st.myRt }); SFX.tap(); }
+          else if (ph === 'go') { st.sent = true; st.myRt = Math.max(90, Math.round(api.now() - (cs.goAt || cs.endsAt))); st.shotAt = pnow(); api.send({ r: cs.round, rt: st.myRt }); SFX.tap(); }
         };
-        document.getElementById('qdBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
+        $('qdBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
         api.on('pointerdown', tap); api.key((k) => { if (k === ' ' || k === 'Enter') tap(); });
         /* ---- art, built once ---- */
         const mk = (draw) => { const c = document.createElement('canvas'); c.width = W; c.height = H; draw(c.getContext('2d')); return c; };
@@ -117,11 +117,11 @@ export function install(SH, U) {
             const g = api.g, cs = api.cs(), now = api.now(); if (!cs.N) { sky(g, '#222', '#111'); return; }
             if (cs.round !== st.round) { st.round = cs.round; st.sent = false; st.early = false; st.goSeen = 0; st.myRt = 0; st.lph = ''; st.shotAt = -9; }
             const ph = phaseNow(cs);
-            if (ph !== st.lph) { st.lph = ph; if (ph === 'go') { st.goSeen = performance.now(); if (!st.sent) { SFX.good(); tone(1320, 0.18, 'square', 0.05, 1); } } }
+            if (ph !== st.lph) { st.lph = ph; if (ph === 'go') { st.goSeen = pnow(); if (!st.sent) { SFX.good(); tone(1320, 0.18, 'square', 0.05, 1); } } }
             if (cs.done && !api.over()) api.finish();
-            const since = st.goSeen ? (performance.now() - st.goSeen) / 1000 : 0, res = cs.phase === 'reveal' ? cs.res : null;
+            const since = st.goSeen ? (pnow() - st.goSeen) / 1000 : 0, res = cs.phase === 'reveal' ? cs.res : null;
             const rs = res ? { order: res.order || [], early: res.early || [] } : null;
-            const first = rs && rs.order.length ? rs.order[0].u : null, tm = performance.now() / 1000;
+            const first = rs && rs.order.length ? rs.order[0].u : null, tm = pnow() / 1000;
             if (!BL) {
               g.save(); if (ph === 'go' && since < 0.3 && !st.sent) g.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
               g.drawImage(duelBG, 0, 0);
@@ -136,7 +136,7 @@ export function install(SH, U) {
                 g.restore();
               }
               const mode = ph === 'go' ? 'draw' : (rs && first !== api.me && first != null ? 'idle' : 'idle');
-              const OX = 270, OY = 440, MX = 92, MY = 440, hh = 176, fell = rs && first === api.me, shotSince = (performance.now() - st.shotAt) / 1000;
+              const OX = 270, OY = 440, MX = 92, MY = 440, hh = 176, fell = rs && first === api.me, shotSince = (pnow() - st.shotAt) / 1000;
               outlaw(g, OX, OY, hh, fell ? 'fall' : (ph === 'go' || (rs && first !== api.me && rs.order.length) ? 'draw' : 'idle'), fell ? Math.min(2, (tm - (st.fallT || (st.fallT = tm)))) : tm);
               if (!fell) st.fallT = 0;
               const pose = st.early ? 'stunned' : (rs && rs.order.length && first !== api.me && rs.order.some((q) => q.u === api.me) === false ? 'lose' : (rs && first !== api.me && rs.order.length ? 'lose' : (st.sent && !st.early ? (shotSince < 0.35 ? 'blaster' : 'recoil') : (ph === 'go' ? 'blaster' : 'neutral'))));
@@ -159,9 +159,9 @@ export function install(SH, U) {
               if (ph === 'wait') T(g, st.early ? 'Too early!' : 'Wait for GREEN', W / 2, 372, '30px ' + L, st.early ? '#ff9a8a' : '#fff');
               if (ph === 'wait') T(g, st.early ? '-1 point' : 'Yellow and blue are fakes', W / 2, 400, '700 15px "Fredoka",sans-serif', 'rgba(255,255,255,.9)');
               if (st.sent && !st.early && !rs) T(g, st.myRt + ' ms', W / 2, 455, '38px ' + L, '#fff');
-              const run = st.sent && !st.early && ph === 'go', sx0 = run ? 70 + Math.min(1, (performance.now() - st.shotAt) / 700) * 230 : 70;
+              const run = st.sent && !st.early && ph === 'go', sx0 = run ? 70 + Math.min(1, (pnow() - st.shotAt) / 700) * 230 : 70;
               if (run) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(sx0 - 40 - k * 18, 505 - k * 22 + 40); g.lineTo(sx0 - 80 - k * 18, 505 - k * 22 + 40); g.stroke(); } }
-              const ok = drawAv(g, sx0, 540, 96, { pose: st.early ? 'stunned' : (run ? 'run1' : (ph === 'go' ? 'crouch' : 'crouch')), flip: true, walk: run ? performance.now() / 70 : null });
+              const ok = api.tv ? true : drawAv(g, sx0, 540, 96, { pose: st.early ? 'stunned' : (run ? 'run1' : (ph === 'go' ? 'crouch' : 'crouch')), flip: true, walk: run ? pnow() / 70 : null });
               if (!ok) { g.fillStyle = '#ff8a2a'; g.beginPath(); g.arc(sx0, 500, 26, 0, 7); g.fill(); }
             }
             if (rs) {
@@ -247,19 +247,19 @@ export function install(SH, U) {
     },
     mount(api) {
       const cs0 = api.cs(), us0 = cs0.us || [api.me], me = Object.assign(isSpot(us0, api.me), { fx: 1, fy: 0, cd: 0, lunge: 0, fall: 0, shk: 0, ex: 0, ey: 0, pt: 0, dx: 0, dy: 0 }); { const d = Math.hypot(IS.CX - me.x, IS.CY - me.y) || 1; me.fx = (IS.CX - me.x) / d; me.fy = (IS.CY - me.y) / d; }
-      const fxs = [], ring = [], V = {}, hist = [], keys = {}, stamp = () => Math.round(performance.now()) % 10000000; let drag = false, tx = null, ty = 0, acc = 0, koN = null, toast = null;
+      const fxs = [], ring = [], V = {}, hist = [], keys = {}, stamp = () => Math.round(pnow()) % 10000000; let drag = false, tx = null, ty = 0, acc = 0, koN = null, toast = null;
       api.ctrl(`<button class="big" id="ipBtn" style="min-height:84px;width:100%;touch-action:none">PUSH!</button><p class="note">Drag to move. PUSH goes at whoever is closest in front of you, shown with a red ring.</p>`);
       const alive = () => (api.cs().alive || []).includes(api.me);
       const list = () => (api.cs().alive || []).filter((u) => u !== api.me && V[u] && V[u].x != null && !V[u].fall).map((u) => ({ u, x: V[u].x, y: V[u].y }));
       const push = () => { if (!api.live() || !alive() || me.cd > 0 || me.fall || me.st > 0.12) return; const o = isAim(me.x, me.y, me.fx, me.fy, list()); if (o) { const X = o.x - me.x, Y = o.y - me.y, d = Math.hypot(X, Y) || 1; me.fx = X / d; me.fy = Y / d; } me.cd = CD; me.lunge = 0.28; me.vx += me.fx * 200; me.vy += me.fy * 200; api.send({ push: 1, dx: Math.round(me.fx * 100) / 100, dy: Math.round(me.fy * 100) / 100 }); SFX.tap(); ring.push({ x: me.x + me.fx * 30, y: me.y + me.fy * 30, l: 0.3 }); };
-      document.getElementById('ipBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); push(); });
+      $('ipBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); push(); });
       api.on('pointerdown', (e) => { drag = true; [tx, ty] = local(e); }); api.on('pointermove', (e) => { if (drag) [tx, ty] = local(e); });
       const up = () => { drag = false; tx = null; }; api.on('pointerup', up); api.on('pointercancel', up);
       api.key((k) => { keys[k] = 1; if (k === ' ' || k === 'Enter') push(); }); api.keyUp((k) => { keys[k] = 0; }); if (window.__cgt) window.__isl = { me, V, push, keys };
       return {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.us) return; const R = isR(Math.max(0, t), api.limit), isAlive = alive(), now = api.now(); if (cs.done && !api.over()) api.finish();
-          me.cd = Math.max(0, me.cd - dt); me.lunge = Math.max(0, me.lunge - dt); me.shk = Math.max(0, me.shk - dt); { const b0 = document.getElementById('ipBtn'); if (b0) b0.style.opacity = me.cd > 0 ? 0.5 : 1; }
+          me.cd = Math.max(0, me.cd - dt); me.lunge = Math.max(0, me.lunge - dt); me.shk = Math.max(0, me.shk - dt); { const b0 = $('ipBtn'); if (b0) b0.style.opacity = me.cd > 0 ? 0.5 : 1; }
           isNews(V, cs, (u, h) => { if (u === api.me) { me.vx = me.vx * 0.3 + h.dx; me.vy = me.vy * 0.3 + h.dy; me.st = 0.34; me.shk = 0.3; me.lunge = 0; fxs.push({ x: me.x, y: me.y, l: 0.5 }); SFX.bad(); try { navigator.vibrate && navigator.vibrate(90); } catch (e) { } } else { const o = V[u]; if (o && o.x != null) { o.hurt = 0.35; fxs.push({ x: o.x, y: o.y, l: 0.5 }); } if (h.by === api.me) { me.vx *= 0.25; me.vy *= 0.25; SFX.good(); } } if (V[h.by]) V[h.by].lg = 0.28; });
           /* my own player: the same rules as the host, right away */
           let dx = 0, dy = 0; if (keys.ArrowLeft || keys.a) dx -= 1; if (keys.ArrowRight || keys.d) dx += 1; if (keys.ArrowUp || keys.w) dy -= 1; if (keys.ArrowDown || keys.s) dy += 1; if (tx != null) { const X = tx - me.x, Y = ty - me.y, d = Math.hypot(X, Y); if (d > 5) { const q = Math.min(1, d / 16); dx = X / d * q; dy = Y / d * q; } } { const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; } if (m > 0.1 && me.st <= 0 && me.lunge <= 0) { me.fx = dx / m; me.fy = dy / m; if (m > 1) { me.fx *= m; me.fy *= m; } const q = Math.hypot(me.fx, me.fy) || 1; me.fx /= q; me.fy /= q; } }
@@ -357,10 +357,10 @@ export function install(SH, U) {
     mount(api) {
       let lay = null, key = ''; const me = { x: 0, y: 0, dir: null, cd: 0, dead: 0, sent: 0, face: 1 }; const others = {}; const seenE = {}; let inited = false;
       api.ctrl(`<div style="display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,50px);gap:6px;justify-content:center"><span></span><button id="bmU">▲</button><span></span><button id="bmL">◀</button><button id="bmD">▼</button><button id="bmR">▶</button></div><button class="big" id="bmB" style="width:100%;margin-top:6px">Drop bomb</button>`);
-      [['bmU', [0, -1]], ['bmL', [-1, 0]], ['bmD', [0, 1]], ['bmR', [1, 0]]].forEach(([id, d]) => { const el = document.getElementById(id); const on = (e) => { e.preventDefault(); me.dir = d; }; const off = () => { if (me.dir === d) me.dir = null; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off); });
+      [['bmU', [0, -1]], ['bmL', [-1, 0]], ['bmD', [0, 1]], ['bmR', [1, 0]]].forEach(([id, d]) => { const el = $(id); const on = (e) => { e.preventDefault(); me.dir = d; }; const off = () => { if (me.dir === d) me.dir = null; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off); });
       const alive = () => (api.cs().alive || []).includes(api.me);
       const bomb = () => { const cs = api.cs(); if (!api.live() || !alive() || (cs.bombs || []).filter((b) => b.u === api.me).length >= (cs.shut ? 2 : 1)) return; api.send({ bomb: [me.x, me.y] }); SFX.drop(); };
-      document.getElementById('bmB').addEventListener('pointerdown', (e) => { e.preventDefault(); bomb(); });
+      $('bmB').addEventListener('pointerdown', (e) => { e.preventDefault(); bomb(); });
       const kmap = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
       api.key((k) => { if (kmap[k]) me.dir = kmap[k]; if (k === ' ' || k === 'Enter') bomb(); }); api.keyUp((k) => { if (kmap[k] && me.dir === kmap[k]) me.dir = null; });
       let sx0 = 0, sy0 = 0; api.on('pointerdown', (e) => { [sx0, sy0] = local(e); }); api.on('pointerup', (e) => { const [x, y] = local(e), dx = x - sx0, dy = y - sy0; if (Math.hypot(dx, dy) > 24) { me.dir = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]; me.step = 1; } });
@@ -392,7 +392,7 @@ export function install(SH, U) {
           cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o || !(cs.alive || []).includes(u)) return; if (!avOther(api, g, u, o, o.y + 14, shortName(api.name(u)).slice(0, 7), 0.95, 38)) disc(g, o.x, o.y - 2, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), 0.95, false, 13); });
           if (isAlive) { const ok = drawAv(g, cx(me.x), cy(me.y) + 16, 38, { flip: me.face > 0 ? false : true, shadow: true }); if (!ok) disc(g, cx(me.x), cy(me.y) - 2, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', cx(me.x), cy(me.y) - 22, '700 10px "Fredoka",sans-serif', '#ffd77a'); }
           panel(g, 8, 8, W - 16, 48, 10); const nAl = (cs.alive || []).length;
-          T(g, t < 0 ? 'Get ready' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive ? '#7fe08a' : '#ff6b5b'); T(g, cs.shut ? 'Two bombs, bigger blasts. Get to the middle!' : 'One bomb at a time. Crates hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');
+          T(g, t < 0 ? 'Get ready' : api.tv ? nAl + ' alive' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive || api.tv ? '#7fe08a' : '#ff6b5b'); T(g, cs.shut ? 'Two bombs, bigger blasts. Get to the middle!' : 'One bomb at a time. Crates hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');
           if (me.swT > 0 && !cs.done) { g.globalAlpha = Math.min(1, me.swT); T(g, 'THE WALLS ARE', W / 2, 262, '40px ' + L, '#ff6b5b'); T(g, 'CLOSING IN!', W / 2, 306, '40px ' + L, '#ffd77a'); g.globalAlpha = 1; }
           if (cs.done) T(g, nAl === 1 ? ((cs.alive[0] === api.me ? 'You' : api.name(cs.alive[0])) + ' won!') : 'Time!', W / 2, 300, '34px ' + L, '#ffd77a');
         }
@@ -448,15 +448,15 @@ export function install(SH, U) {
       api.on('pointerdown', (e) => {
         const cs = api.cs(); if (!fish || !api.live() || api.over()) return; const [x, y] = local(e), t = api.t();
         const mineH = Object.keys(cs.hook || {}).find((i) => cs.hook[i].u === api.me);
-        if (mineH != null) { if (Math.hypot(x - cs.hook[mineH].x, y - cs.hook[mineH].y) < 70) { api.send({ c: Number(mineH) }); SFX.tap(); lastTap = performance.now(); } return; }
+        if (mineH != null) { if (Math.hypot(x - cs.hook[mineH].x, y - cs.hook[mineH].y) < 70) { api.send({ c: Number(mineH) }); SFX.tap(); lastTap = pnow(); } return; }
         let best = null, bd = 34; fish.forEach((f) => { if (t < f.t || (cs.done || {})[f.i] != null || (cs.hook || {})[f.i]) return; const p = fyPos(f, t); if (p.x < -8 || p.x > W + 8) return; const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = f; } });
         if (best) { api.send({ c: best.i }); SFX.tap(); } else SFX.bad && 0;
       });
       const drawFish = (g, f, x, y, dir, col, hooked, shake) => {
-        const ty = FY_T[f.ty], w = ty.w; { const q = performance.now() / 1000; g.fillStyle = 'rgba(0,30,50,.25)'; g.beginPath(); g.ellipse(x + 4, y + w * 0.9 + 6, w, w * 0.3, 0, 0, 7); g.fill(); if (ty.n === 'golden') pglow(g, x, y, 46, '255,220,100', 0.45 + 0.2 * Math.sin(q * 5)); if (spr(g, 'fish' + f.ty, x + (shake || 0), y, 1, { flip: dir < 0, rot: ty.n === 'boot' ? Math.sin(q * 1.4 + f.ph) * 0.3 : Math.sin(q * 7 + f.ph) * 0.06, sx: ty.n === 'boot' ? 1 : 1 + Math.sin(q * 9 + f.ph) * 0.045 })) return; }
+        const ty = FY_T[f.ty], w = ty.w; { const q = pnow() / 1000; g.fillStyle = 'rgba(0,30,50,.25)'; g.beginPath(); g.ellipse(x + 4, y + w * 0.9 + 6, w, w * 0.3, 0, 0, 7); g.fill(); if (ty.n === 'golden') pglow(g, x, y, 46, '255,220,100', 0.45 + 0.2 * Math.sin(q * 5)); if (spr(g, 'fish' + f.ty, x + (shake || 0), y, 1, { flip: dir < 0, rot: ty.n === 'boot' ? Math.sin(q * 1.4 + f.ph) * 0.3 : Math.sin(q * 7 + f.ph) * 0.06, sx: ty.n === 'boot' ? 1 : 1 + Math.sin(q * 9 + f.ph) * 0.045 })) return; }
         g.save(); g.translate(x + (shake || 0), y); g.scale(dir, 1);
         if (ty.n === 'boot') { g.fillStyle = '#7a5a3a'; g.fillRect(-8, -12, 12, 20); g.fillRect(-8, 4, 22, 8); g.fillStyle = '#4a3220'; g.fillRect(-8, 10, 22, 3); g.restore(); return; }
-        g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, w, w * 0.55, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-w + 2, 0); g.lineTo(-w - 10, -9 + Math.sin(performance.now() / 120 + f.ph) * 3); g.lineTo(-w - 10, 9 + Math.sin(performance.now() / 120 + f.ph) * 3); g.closePath(); g.fill();
+        g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, w, w * 0.55, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-w + 2, 0); g.lineTo(-w - 10, -9 + Math.sin(pnow() / 120 + f.ph) * 3); g.lineTo(-w - 10, 9 + Math.sin(pnow() / 120 + f.ph) * 3); g.closePath(); g.fill();
         g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(2, w * 0.18, w * 0.7, w * 0.2, 0, 0, 7); g.fill();
         if (ty.n === 'bass') { g.fillStyle = 'rgba(0,0,0,.2)'; for (let k = -1; k <= 1; k++) g.fillRect(k * 6 - 1, -w * 0.5, 3, w * 0.9); }
         if (ty.n === 'golden') { g.strokeStyle = '#fff4b0'; g.lineWidth = 2; g.beginPath(); g.ellipse(0, 0, w + 3, w * 0.55 + 3, 0, 0, 7); g.stroke(); }

@@ -391,7 +391,7 @@ const renderChal=()=>{
        <div class="row">${sell.late?`<button data-screw="late" ${cr<sc?'disabled':''}>Late start (3 seconds)</button>`:''}${sell.fog?`<button data-screw="fog" ${cr<sc?'disabled':''}>Fog their screen (10 seconds)</button>`:''}</div>`:'<p>Everyone has already been screwed.</p>'}</div>`})():''}
      ${juryPlay?`<p style="border:2px solid #ffd77a;border-radius:12px;padding:10px"><b style="color:#ffd77a">You're playing for the jury.</b> You can't win immunity. Earn favors by posting a score that would have beaten the active players (${st.juryFavor1||2} favors for beating them all, ${st.juryFavor2||1} for a top-third score).</p>`:''}
      ${me.status==='jury'&&c.predict?predictCard(c):''}
-     <p>Starting soon. Get ready!</p>`;
+     <p style="color:#7dffae;font-weight:700">${G.bestWith(gm.id)}</p><p>Starting soon. Get ready!</p>`;
     overIn.querySelectorAll('[data-screw]').forEach(b=>b.onclick=()=>{const v=$('scrV').value;inp({k:'screw',seed:c.seed,v,type:b.dataset.screw});overIn.querySelectorAll('[data-screw]').forEach(x=>x.disabled=true);toast('You screwed '+nameOf(v)+'. Nobody knows it was you.');buzz(60,G.SFX.tap)});
     overIn.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{inp({k:'buy',seed:c.seed,what:b.dataset.buy});b.disabled=true});bindPred(c);
     return}
@@ -407,7 +407,7 @@ const renderChal=()=>{
     send:m=>inp(Object.assign({seed:c.seed},m,{k:'cg'})),priv:()=>{const q=priv.cg;if(!q||q.seed!==c.seed)return{};if(q!==pvRaw){pvRaw=q;pvVal=S.dec(q.v)||{}}return pvVal},
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
   /* the tape of this phone's game, so the stream can show it being played */
-  const tapeHead=shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0);let tn=0;const tid=Math.random().toString(36).slice(2,8);const tape=!shared||shared.solo?b=>{const k='c'+String(tn).padStart(4,'0');(tn++?S.set('pos/'+ME+'/tp/c/'+k,b):S.set('pos/'+ME+'/tp',{seed:c.seed,id:tid,adv:bought?1:0,head:tapeHead,c:{[k]:b}})).catch(()=>{})}:null;
+  const tapeHead=shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0);let tn=0;const tid=Math.random().toString(36).slice(2,8);const tape=!shared||shared.own?b=>{const k='c'+String(tn).padStart(4,'0');(tn++?S.set('pos/'+ME+'/tp/c/'+k,b):S.set('pos/'+ME+'/tp',{seed:c.seed,id:tid,adv:bought?1:0,head:tapeHead,c:{[k]:b}})).catch(()=>{})}:null;
   chal=G.runChallenge({tape,canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:tapeHead,fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
     onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
 };

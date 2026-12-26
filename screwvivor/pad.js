@@ -5,7 +5,7 @@
   if(!navigator.getGamepads)return;
   var S=' ',MOVE={m:'k',a:S};
   var MAP={
-    'fire-rope':{a:S,h:'A: stoke the fire'},'simmotion':{a:S,h:'A: drop the ball in'},'five-ounces':{a:S,b:'Enter',h:'Hold A: pour, B: pour it back'},'pole-balance':{h:'Stick: lean left or right'},'ball-maze':{h:'Stick: tilt the board'},
+    'fire-rope':{a:S,h:'A: stoke the fire'},'simmotion':{l:'ArrowLeft',r:'ArrowRight',x:'ArrowLeft',b:'ArrowRight',a:S,h:'Left or right (stick, or LB and RB): catch on that side. A: send it back in'},'five-ounces':{a:S,b:'Enter',h:'Hold A: pour, B: pour it back'},'pole-balance':{h:'Stick: lean left or right'},'ball-maze':{h:'Stick: tilt the board'},
     'snack-attack':{a:S,h:'Stick: move, A: hop'},'tiki-drums':{dl:'d',dr:'f',x:'j',b:'k',a:'j',l:'d',r:'k',h:'D-pad left and right, X and B: the four drums'},'branch-leap':{h:'Stick or D-pad: jump left or right'},'plinko':{a:S,h:'Stick: aim, A: drop'},
     'coconut-chop':{a:S,b:S,x:S,y:S,h:'Mash any button'},'red-light':{a:S,h:'Hold A: run'},'glass-bridge':{l:'ArrowLeft',r:'ArrowRight',h:'Left or right: pick a pane'},'steady-hand':{h:'Stick: steer'},'tower-stack':{a:S,h:'A: drop'},'clock-out':{a:S,h:'Hold A, let go on time'},
     'quick-draw':{a:S,r:S,h:'A: draw!'},'dont-blink':{a:S,h:'A: react'},'island-push':{a:S,h:'Stick: move, A: shove'},'bombs-away':{four:1,a:S,h:'Stick: move, A: drop a bomb'},'snake-grass':{four:1,h:'Stick: steer'},'conveyor-chaos':{a:S,h:'Stick: move, A: jump'},
