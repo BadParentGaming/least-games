@@ -29,6 +29,8 @@ const rrect=(g,x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,
 const sky=(g,top,bot)=>{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,top);gr.addColorStop(1,bot);g.fillStyle=gr;g.fillRect(0,0,W,H)};
 
 /* =========================================================== LETTER STACK */
+/* the head on top of the Red Light, Green Light totem: Peff Jobst on the island, somebody from the community everywhere else */
+const GUARD=seed=>'survivorhost';
 /* the player's own island avatar: {img,w,h,glide,bounce} from the sprite sheet (frame 0 standing, 1-6 walking).
    drawAv puts its feet at (x,y), h pixels tall; returns false when there is no avatar so the game draws its stand-in. */
 /* action poses (sv-poses.js): one atlas per character, facing right. o.pose picks one; walk alternates run1/run2. */
@@ -704,7 +706,7 @@ const botLive=(b)=>LIVE[b.n]||{p:0};
 /* =========================================================== SNACK ATTACK (shared board) */
 const SNACK={
   id:'snack-attack',name:'Snack Attack',
-  rules:'Everyone shares one beach and food falls from the sky. Slide your cup left and right (drag, or the arrow keys) to catch it. Other cups block your way, so hop over them: tap a Hop button, or press Up or Space to hop the way you are facing. You can catch things in mid-air too. Coconuts and bananas are 1 point, fish 2, golden coconuts 5. Catch a boulder and you are stunned for a few seconds. Most points when time runs out wins.',
+  rules:'Everyone shares one beach and food falls from the sky. Hold the left or right button (or the arrow keys) to slide your basket and catch it. Other baskets block your way, so press HOP (or Up or Space) to jump over them the way you are going. You can catch things in mid-air too. Coconuts and bananas are 1 point, fish 2, golden coconuts 5. Catch a boulder and you are stunned for a few seconds. Most points when time runs out wins.',
   settings:[
     {id:'time',label:'Round length (seconds)',type:'number',def:60,min:30,max:300},
     {id:'speed',label:'Drop speed',type:'select',def:'normal',opts:['slow','normal','fast']},
@@ -1307,7 +1309,7 @@ const REDLIGHT={
         spr(g,'ped',180,176,.9);txt(g,'FINISH',180,192,13,'#fff');
         if(red||L.c==='yellow'){const rg=g.createRadialGradient(180,92,10,180,92,red?92:70);rg.addColorStop(0,red?'rgba(255,59,42,.55)':'rgba(255,211,74,.4)');rg.addColorStop(1,'rgba(255,59,42,0)');g.fillStyle=rg;g.fillRect(80,0,200,190)}
         const pf=red?'face_angry':L.c==='yellow'?'face_scared':'face_happy',shk=red?Math.sin(t*30)*1.6:0;
-        if(!drawFace(g,'survivorhost',pf,180+shk,98,104)){g.fillStyle='#e8b088';g.beginPath();g.arc(180,98,34,0,7);g.fill();g.fillStyle='#2a1808';g.beginPath();g.arc(168,92,4,0,7);g.arc(192,92,4,0,7);g.fill();g.fillRect(166,112,28,4)}
+        if(!drawFace(g,GUARD(api.seed),pf,180+shk,98,104)){g.fillStyle='#e8b088';g.beginPath();g.arc(180,98,34,0,7);g.fill();g.fillStyle='#2a1808';g.beginPath();g.arc(168,92,4,0,7);g.arc(192,92,4,0,7);g.fill();g.fillRect(166,112,28,4)}
         /* light pill */
         const lc={wait:'#9aa',green:'#3fd36a',yellow:'#ffd34a',red:'#ff4b3a'}[L.c];
         panel(g,W-118,62,106,38,19);glow(g,W-96,81,24,L.c==='red'?'255,70,50':L.c==='yellow'?'255,210,80':'70,230,120',.55);ball(g,W-96,81,10.6,L.c==='wait'?'#99a0a8':lc);

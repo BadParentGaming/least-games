@@ -293,8 +293,10 @@ SH['snack-attack'] = {
     const lift = (p) => (p.air > 0 ? Math.sin((1 - p.air / SN.HOP) * Math.PI) * 70 : 0);
     const stunned = () => ((api.cs().stun || {})[api.me] || 0) > api.t();
     const hop = (d) => { if (me.air > 0 || stunned() || me.hopCd > 0 || !api.live()) return; me.face = d; me.air = SN.HOP; me.hx0 = me.x; me.hx1 = clamp(me.x + d * SN.HD, SN.CW, W - SN.CW); me.hopCd = 0.15; tone(520, 0.08, 'triangle', 0.05, 1.6); };
-    api.ctrl(`<button class="big" id="saL" style="min-width:120px">◀ Hop</button><button class="big" id="saR" style="min-width:120px">Hop ▶</button><p class="note">Drag on the beach to slide. Hop over cups in your way.</p>`);
-    document.getElementById('saL').addEventListener('pointerdown', (e) => { e.preventDefault(); hop(-1); }); document.getElementById('saR').addEventListener('pointerdown', (e) => { e.preventDefault(); hop(1); });
+    /* hold an arrow to slide, HOP jumps the way you are going */
+    const sb = 'flex:1;min-height:84px;font-size:32px;touch-action:none;padding:4px'; api.ctrl(`<div style="display:flex;gap:8px;width:100%;user-select:none;-webkit-user-select:none"><button class="big" id="saL" aria-label="Left" style="${sb}">\u25C0</button><button class="big" id="saR" aria-label="Right" style="${sb}">\u25B6</button><button class="big" id="saH" style="${sb};flex:1.4;font-size:28px">HOP</button></div><p class="note">Hold an arrow to slide. HOP over baskets in your way.</p>`);
+    const hold = (id, f) => { const b = document.getElementById(id), on = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } f(true); }, off = () => f(false); b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => b.addEventListener(n, off)); b.addEventListener('contextmenu', (e) => e.preventDefault()); };
+    hold('saL', (v) => { keys.l = v; if (v) me.face = -1; }); hold('saR', (v) => { keys.r = v; if (v) me.face = 1; }); hold('saH', (v) => { if (v) hop(me.face); });
     api.on('pointerdown', (e) => { drag = true; me.tx = local(e)[0]; }); api.on('pointermove', (e) => { if (drag) me.tx = local(e)[0]; });
     const up = () => { drag = false; }; api.on('pointerup', up); api.on('pointercancel', up);
     api.key((k) => { if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.l = true; me.face = -1; } if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.r = true; me.face = 1; } if (k === 'ArrowUp' || k === ' ' || k === 'w' || k === 'W') hop(me.face); });
@@ -327,7 +329,7 @@ SH['snack-attack'] = {
           if (me.air > 0) { me.air -= dt; const k = clamp(1 - me.air / SN.HOP, 0, 1); me.x = me.hx0 + (me.hx1 - me.hx0) * k;
             if (me.air <= 0) { me.air = 0; me.x = me.hx1; me.tx = me.x; for (let it = 0; it < 6; it++) { const q = Object.values(others).find((p) => !p.lift && Math.abs(p.x - me.x) < SN.CW * 2); if (!q) break; let nx = q.x + (me.x >= q.x ? 1 : -1) * SN.CW * 2; if (nx < SN.CW || nx > W - SN.CW) nx = q.x - (me.x >= q.x ? 1 : -1) * SN.CW * 2; me.x = clamp(nx, SN.CW, W - SN.CW); } } }
           else { if (keys.l) me.tx = me.x - 60; if (keys.r) me.tx = me.x + 60; if (!keys.l && !keys.r && !drag) me.tx = me.x;
-            const sp = stunned() ? 0 : 520; let d = clamp(me.tx - me.x, -sp * dt, sp * dt); if (d) me.face = Math.sign(d);
+            const sp = stunned() ? 0 : drag ? 520 : 330; let d = clamp(me.tx - me.x, -sp * dt, sp * dt); if (d) me.face = Math.sign(d);
             for (const q of Object.values(others)) { if (q.lift) continue; const gap = q.x - me.x; if (d > 0 && gap > 0 && gap < SN.CW * 2 + d) d = Math.max(0, gap - SN.CW * 2); if (d < 0 && gap < 0 && -gap < SN.CW * 2 - d) d = Math.min(0, gap + SN.CW * 2); }
             me.x = clamp(me.x + d, SN.CW, W - SN.CW); }
           /* my catches: the host has the final say */

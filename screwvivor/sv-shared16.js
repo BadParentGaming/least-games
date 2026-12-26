@@ -9,7 +9,7 @@ import { drawGuy, follow } from './sv-shared6.js';
 import { snd, ambience } from './sv-sound.js';
 
 export const FL = [130, 265, 400], ROLL = 112, SPAN = 430, PTS = [1, 2, 3];
-const JV = 605, GRAV = 1230, UP = 74, HR = 27, MET = ['#e08a4a', '#dfe6f2', '#ffd52e'], NAME = ['BRONZE', 'SILVER', 'GOLD'], hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const JV = 605, GRAV = 1230, UP = 74, HR = 54, MET = ['#e08a4a', '#dfe6f2', '#ffd52e'], NAME = ['BRONZE', 'SILVER', 'GOLD'], hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const COL = ['#ff8a4a', '#5bc8ff', '#7dffae', '#ff9ad8', '#ffe14a', '#c9a0ff', '#ff6b5b', '#4ff0dc'];
 export const camAt = (t) => ROLL * Math.max(0, t);
 export const hoopY = (h, t) => h.y + (h.mv ? Math.sin(t * 1.9 + h.ph) * h.mv : 0), bearX = (b, t) => b.x + Math.sin(t / b.per * 6.2832 + b.ph) * b.a;
@@ -41,7 +41,8 @@ export function step(M, P, I, t, dt, ev) {
   if (!P.on && P.vy >= 0) for (const p of M.plats) { if (P.x < p.x - 9 || P.x > p.x + p.w + 9 || y0 > p.y + 6 || P.y < p.y || (P.thru > 0 && p.y <= P.low + 4)) continue; P.y = p.y; P.vy = 0; P.on = 1; P.p = p; P.floor = p.f; P.spr = 0; ev && ev('land'); break; }
   if (P.on) for (const q of M.tramps) if (q.y === P.y && Math.abs(q.x - P.x) < 24) { P.vy = -795; P.on = 0; P.p = null; P.spr = 1; P.coy = 0; ev && ev('spring', q); break; }
   if (P.inv <= 0 && P.stun <= 0) for (const b of M.bears) { if (Math.abs(b.x - P.x) > b.a + 40) continue; const d = P.x - bearX(b, t), u = b.y - P.y; if (Math.abs(d) < 25 && u < 74 && u > -8) { if (P.vy > 60 && u > 40) { P.vy = -470; P.on = 0; P.spr = 1; ev && ev('boing'); } else { P.stun = 0.65; P.inv = 1.7; P.vx = -170; P.vy = -230; P.on = 0; P.p = null; ev && ev('hit'); } break; } }
-  if (!P.on && P.stun <= 0) for (let i = 0; i < M.hoops.length; i++) { const h = M.hoops[i]; if ((x0 - h.x) * (P.x - h.x) > 0 || x0 === P.x) continue; if (Math.abs(P.y - 28 - hoopY(h, t)) < HR) ev && ev('hoop', i); }
+  if (!P.on && P.stun <= 0) for (let i = 0; i < M.hoops.length; i++) { const h = M.hoops[i]; /* any part of you inside the ring counts: your middle passes the hoop, or you rise and drop inside it */
+    if ((x0 - h.x) * (P.x - h.x) > 0 && Math.abs(P.x - h.x) > 12) continue; const hy = hoopY(h, t); if (Math.abs(P.y - 28 - hy) < HR) ev && ev('hoop', i); }
   if (P.y > 492) { P.dead = 1; P.p = null; ev && ev('fall'); }
 }
 
@@ -49,7 +50,7 @@ export function step(M, P, I, t, dt, ev) {
 const timeOf = (o) => clamp(Math.round(Number(o.time)) || 75, 30, 240), mapOf = (seed, o, n) => hoopMap(String(seed), timeOf(o), n || 4);
 const host = {
   init(c) { c.wait = {}; c.cs = { us: c.us, n: c.us.length, sc: {}, g: {}, h: {}, ev: [], done: false }; },
-  input(c, u, m) { const cs = c.cs, t = c.t(), i = Number(m.h); if (cs.done || t < 0 || !cs.us.includes(u) || !(i >= 0)) return; const M = mapOf(c.seed, c.o, cs.n), h = M.hoops[i]; if (!h || (cs.h || {})['h' + i]) return; const a = clamp(Number(m.t) || t, t - 1.5, t + 0.1), x = camAt(a); if (h.x < x - 40 || h.x > x + SPAN + 40) return; const w = c.wait = c.wait || {}; const q = w[i] || (w[i] = { at: t + 0.22, l: [] }); if (!q.l.some((e) => e.u === u)) q.l.push({ u, a }); },
+  input(c, u, m) { const cs = c.cs, t = c.t(), i = Number(m.h); if (cs.done || t < 0 || !cs.us.includes(u) || !(i >= 0)) return; const M = mapOf(c.seed, c.o, cs.n), h = M.hoops[i]; if (!h || (cs.h || {})['h' + i]) return; const a = clamp(Number(m.t) || t, t - 1.5, t + 0.1), x = camAt(a); if (h.x < x - 40 || h.x > x + SPAN + 40) return; const w = c.wait = c.wait || {}; const q = w[i] || (w[i] = { at: t + 0.12, l: [] }); if (!q.l.some((e) => e.u === u)) q.l.push({ u, a }); },
   tick(c) { const cs = c.cs, t = c.t(), w = c.wait || {}; if (cs.done) return; let ch = 0; const M = mapOf(c.seed, c.o, cs.n); Object.keys(w).forEach((i) => { const q = w[i]; if (t < q.at) return; delete w[i]; const b = q.l.sort((x, y) => x.a - y.a)[0], k = M.hoops[i].k; cs.h = put(cs.h, 'h' + i, b.u); cs.sc = put(cs.sc, b.u, ((cs.sc || {})[b.u] || 0) + PTS[k]); const g = ((cs.g || {})[b.u] || [0, 0, 0]).slice(); g[k]++; cs.g = put(cs.g, b.u, g); cs.ev = (cs.ev || []).concat({ i: Number(i), u: b.u, k }).slice(-8); ch = 1; }); if (t >= timeOf(c.o) - 0.3) { cs.done = true; ch = 1; } if (ch) c.pub(); },
   rank(c) { const cs = c.cs, sc = cs.sc || {}, g = (u) => (cs.g || {})[u] || [0, 0, 0], key = (u) => (sc[u] || 0) * 10000 + g(u)[2] * 100 + g(u)[1], m = Math.max(1, ...cs.us.map((u) => sc[u] || 0)); return cs.us.slice().sort((a, b) => key(b) - key(a)).map((u) => ({ u, key: key(u), lab: (sc[u] || 0) + ' pt' + (sc[u] === 1 ? '' : 's'), p: (sc[u] || 0) / m })); },
 };
@@ -76,6 +77,8 @@ function scene(g, M, cs, cam, vw, y0, vh, t, api, V, dt, guys) {
   guys(); left.forEach(({ h }) => ringH(g, h, hoopY(h, t), 1));
   /* somebody made it through: the hoop flies apart and their points float up */
   (cs.ev || []).forEach((e) => { const k = 'e' + e.i; if (V[k] == null) V[k] = performance.now(); const s = (performance.now() - V[k]) / 1000, h = M.hoops[e.i]; if (s > 1.3 || !h || h.x < a || h.x > b) return; const y = h.y, col = MET[h.k]; g.globalAlpha = Math.max(0, 1 - s / 1.3); for (let j = 0; j < 12; j++) { const q = j / 12 * 6.2832 + e.i, d = 18 + s * 95; g.fillStyle = j % 3 ? col : '#fff'; g.beginPath(); g.arc(h.x + Math.cos(q) * d * 0.8, y + Math.sin(q) * d, 4.2 * (1 - s / 1.4), 0, 7); g.fill(); } T(g, '+' + PTS[h.k], h.x, y - 14 - s * 34, 32, col, 'center', 8); T(g, api.name(e.u).slice(0, 12), h.x, y + 10 - s * 34, 15, '#fff', 'center', 5); g.globalAlpha = 1; });
+  /* the moment you go through one, before the referee has even answered */
+  (V.f || []).forEach((e) => { const s = (performance.now() - e.at) / 420; if (s > 1) return; g.globalAlpha = 1 - s; g.strokeStyle = '#fff'; g.lineWidth = 7 * (1 - s) + 1; g.beginPath(); g.ellipse(e.x, e.y, 24 + s * 34, 36 + s * 46, 0, 0, 7); g.stroke(); g.strokeStyle = MET[e.k]; g.lineWidth = 4 * (1 - s) + 1; g.beginPath(); g.ellipse(e.x, e.y, 20 + s * 22, 30 + s * 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; });
   g.restore();
 }
 const lane = (g, cs, api, M, t, x, y, w, big) => { const k = clamp(t / timeOf(api.opts), 0, 1), h = big ? 12 : 7, r = 1 - 15 / timeOf(api.opts); panel(g, x, y, w, h, h / 2); g.fillStyle = '#ffd52e'; g.globalAlpha = 0.45; g.fillRect(x + 3 + (w - 6) * r, y + 2.5, (w - 6) * (1 - r) - 2, h - 5); g.globalAlpha = 1; g.fillStyle = '#4ff0dc'; g.fillRect(x + 3, y + 2.5, (w - 6) * k, h - 5); };
@@ -88,7 +91,7 @@ const mount = (api) => {
   const kk = (k, v) => { k = k.length === 1 ? k.toLowerCase() : k; if (k === 'ArrowLeft' || k === 'a') Kb.l = v; else if (k === 'ArrowRight' || k === 'd') Kb.r = v; else if (k === ' ' || k === 'ArrowUp' || k === 'w') jump(v); else if ((k === 'ArrowDown' || k === 's') && v) Kb.dn = 1; }; api.key((k) => kk(k, 1)); api.keyUp((k) => kk(k, 0));
   return { frame(t, dt) {
     const g = api.g, cs = api.cs(), now = performance.now(); if (!cs.us) return; const M = mapOf(api.seed, api.opts, cs.n), T_ = timeOf(api.opts); if (!P) { P = newP(Math.max(0, cs.us.indexOf(me))); if (window.sx || window.__cgt) window.__hoop = { M, P, Kb }; } if (cs.done && !api.over()) api.finish();
-    const ev = (n, i) => { if (n === 'jump') SFX.tap(); else if (n === 'spring') { V['t' + i.x] = now; snd('bounce', 0.7); SFX.good(); } else if (n === 'boing') SFX.good(); else if (n === 'hit') { SFX.bad(); shake = 0.3; say(pp, 'BEAR!', '#ffb27a', '', 0.8); try { navigator.vibrate && navigator.vibrate(90); } catch (e) { } } else if (n === 'fall') { SFX.bad(); say(pp, 'BALL PIT!', '#c9a0ff', '', 0.9); } else if (n === 'hoop' && !(cs.h || {})['h' + i] && !V['m' + i]) { V['m' + i] = now; api.send({ h: i, t: Math.round(simT * 1000) / 1000 }); SFX.good(); } };
+    const ev = (n, i) => { if (n === 'jump') SFX.tap(); else if (n === 'spring') { V['t' + i.x] = now; snd('bounce', 0.7); SFX.good(); } else if (n === 'boing') SFX.good(); else if (n === 'hit') { SFX.bad(); shake = 0.3; say(pp, 'BEAR!', '#ffb27a', '', 0.8); try { navigator.vibrate && navigator.vibrate(90); } catch (e) { } } else if (n === 'fall') { SFX.bad(); say(pp, 'BALL PIT!', '#c9a0ff', '', 0.9); } else if (n === 'hoop' && !(cs.h || {})['h' + i] && !V['m' + i]) { V['m' + i] = now; const q = M.hoops[i]; V.f = (V.f || []).filter((e) => now - e.at < 600).concat({ x: q.x, y: hoopY(q, simT), k: q.k, at: now }); snd('swish', 0.7); api.send({ h: i, t: Math.round(simT * 1000) / 1000 }); SFX.good(); } };
     if (t >= 0 && api.live() && !cs.done) { if (simT == null) simT = t; if (t - simT > 0.3) simT = t - 0.3; while (t - simT >= 1 / 120) { simT += 1 / 120; step(M, P, { d: Kb.r - Kb.l, j: Kb.j, jp: Kb.jp, dn: Kb.dn }, simT, 1 / 120, ev); Kb.jp = 0; Kb.dn = 0; } }
     if (P.on && Math.abs(P.vx) > 20) walk += dt * (6 + P.vx * 0.03); api.pub({ x: Math.round(P.x), y: Math.round(P.y), f: P.dead ? 4 : P.stun > 0 ? 2 : P.on ? 0 : 1 });
     /* what the referee decided about hoops I went through */
