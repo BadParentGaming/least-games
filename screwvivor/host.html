@@ -112,6 +112,15 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
   </div>
 </div>
 </div>
+<script>
+/* one set of controls per show at a time: two of them would both try to run the same game */
+window.oneHost=function(name){return new Promise(function(ok){if(!navigator.locks||/[?&]demo\b/.test(location.search)&&!/[?&]lock\b/.test(location.search))return ok();
+  var hold=function(){return new Promise(function(){})},key='bpg-host-'+name;
+  navigator.locks.request(key,{ifAvailable:true},function(l){if(l){ok();return hold()}
+    var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:99;background:#120925;color:#fff;font:600 17px/1.4 Fredoka,system-ui,sans-serif;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:24px';
+    d.innerHTML='<div>These controls are already open in another dock or tab.<br>Only one can run the show at a time.</div>';var b=document.createElement('button');b.textContent='Use them here instead';b.style.cssText='font:600 17px Fredoka,system-ui,sans-serif;padding:12px 20px;border-radius:12px;border:2px solid #fff1b0;background:#ffd84d;color:#23103f;cursor:pointer';d.append(b);document.body.append(d);
+    b.onclick=function(){d.remove();ok();navigator.locks.request(key,{steal:true},hold).catch(function(){location.reload()})}}).catch(function(){location.reload()})})};
+</script>
 <script type="module">
 import * as S from './sv-core.js';
 import {SPR} from './sv-sprites.js';
@@ -122,7 +131,7 @@ import {createEngine,DEFAULTS,ADV,SCREWS,TRIBAL_QS,FINAL_QS} from './sv-engine.j
 import {createBots} from './sv-bots.js';
 import {createPlanner} from './sv-plan.js';
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
-await S.init('host');
+await window.oneHost('sv');await S.init('host');
 const island=createIsland({...SPR,...SPR2});
 const say=m=>{$('say').textContent=m||'';if(m)setTimeout(()=>{if($('say').textContent===m)$('say').textContent=''},6000)};
 let E=null,PL=null;
