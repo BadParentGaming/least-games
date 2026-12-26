@@ -92,9 +92,23 @@ body[data-ph=tribal] #over,body[data-ph=final] #over{background:linear-gradient(
 .sheet .card{background:linear-gradient(#4a2e1a,#24150b);border-top:3px solid #d9a653;box-shadow:0 -3px 0 #160c05}
 .pick canvas{filter:drop-shadow(0 3px 2px rgba(0,0,0,.45))}
 .joy{background:radial-gradient(circle,rgba(70,42,20,.5),rgba(28,16,8,.72));border:3px solid #d9a653;box-shadow:0 0 0 2px #160c05}.joy span{background:radial-gradient(circle at 36% 30%,#fff3c4,#ffb63e 45%,#b8640f);box-shadow:0 0 0 2px #160c05,0 4px 8px rgba(0,0,0,.4)}
+/* on a computer: everything bigger, the challenge as tall as the window with its buttons beside it. Phones never see this */
+body.pc{font-size:19px}body.pc .top{font-size:21px;padding:10px 20px}body.pc .banner{font-size:32px}body.pc .toast{font-size:22px;padding:14px 22px}
+body.pc .full .in,body.pc .join{max-width:1080px;padding:18px 28px 26px;margin:20px auto}body.pc .join img{width:420px}
+body.pc .full h2{font-size:40px}body.pc .full p,body.pc .join p{font-size:20px}body.pc .sheet{align-items:center!important}body.pc .sheet .card{max-width:860px;border-radius:18px;border:3px solid #d9a653}body.pc .sheet h2{font-size:32px}body.pc .m{font-size:20px}
+body.pc .field{font-size:21px}body.pc .field input,body.pc .row input[type=text]{font-size:23px;min-height:60px}body.pc .big{min-height:72px;font-size:27px}
+body.pc .grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px}body.pc .pick{min-height:152px;font-size:18px}body.pc .pick canvas{width:102px;height:102px}
+body.pc .vgrid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}body.pc .vgrid button{min-height:160px;font-size:20px}body.pc .vgrid canvas{width:96px;height:96px}
+body.pc .acts{right:26px;bottom:26px;gap:12px}body.pc .acts button{min-width:130px;min-height:76px;font-size:25px}body.pc .workbar{width:420px;font-size:19px}
+body.pc #overIn:has(>#chalStage){max-width:none;width:calc(100% - 24px);height:calc(100vh - 24px);margin:12px;padding:10px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:24px}
+body.pc #overIn>#chalStage{grid-column:2;grid-row:1/4;width:min(calc((100vh - 60px) * .643),calc(100vw - 640px))!important;margin:auto}
+body.pc #overIn:has(>#chalStage)>div:not([id]):not(.chalbar){grid-column:3;grid-row:1}body.pc #overIn>.chalbar{grid-column:3;grid-row:2;font-size:27px}
+body.pc #overIn>#chalCtrl{grid-column:3;grid-row:3;align-self:center;align-content:center;max-width:440px;margin:0;gap:12px}body.pc #chalCtrl .note{font-size:19px}body.pc #chalCtrl button.big{min-height:80px;font-size:26px}body.pc #chalCtrl button:not(.big){font-size:22px;min-height:58px}body.pc #chalCtrl button.tile{font-size:30px}body.pc #chalCtrl [id$=Pad]{max-width:400px!important}
+body.pc #chalMsg{font-size:110px}body.pc #chalMsg small{font-size:26px}
 </style>
 </head>
 <body>
+<script>{const m=matchMedia('(min-width:900px) and (min-height:440px) and (min-aspect-ratio:6/5) and (any-pointer:fine)'),f=()=>document.body.classList.toggle('pc',m.matches);f();m.addEventListener('change',f)}</script>
 <div id="joinScr" class="full on"><div class="join">
   <img src="sv-logo.webp" alt="Screwvivor: Outwit, Outplay, Out Screw">
   <div id="joinBody"><p>Connecting…</p></div>

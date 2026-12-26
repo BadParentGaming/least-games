@@ -32,9 +32,13 @@
   #towerMsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:30px;pointer-events:none;padding:20px;text-shadow:0 3px 8px #000}
   .list{display:flex;flex-direction:column;gap:8px}
   .row{display:flex;align-items:center;gap:10px}
+  /* on a computer everything is half again as big, and wider. Phones never see this. The mini games bring their own computer layout */
+  body.pc header .logoimg{height:58px!important}body.pc header .me{font-size:20px}
+  body.pc main:not(:has(#miniFrame)){max-width:780px;zoom:1.5}body.pc .pickgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}body.pc #towerWrap{min-height:50vh}
 </style>
 </head>
 <body>
+<script>{const m=matchMedia('(min-width:900px) and (min-height:440px) and (min-aspect-ratio:6/5) and (any-pointer:fine)'),f=()=>document.body.classList.toggle('pc',m.matches);f();m.addEventListener('change',f)}</script>
 <header><img class="logoimg" src="logo-wide.png" style="height:40px;border-radius:7px" alt="Least Games"><div class="me" id="me"></div></header>
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 

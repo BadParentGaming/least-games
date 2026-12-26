@@ -23,8 +23,10 @@ const SFX={tap:()=>tone(620,.05),drop:()=>tone(240,.12,'triangle',.07,.6),land:(
 
 /* ---------- canvas ---------- */
 let cv=null;
-const ctxFor=()=>{if(VC&&VC.root){if(!VC.show)return VC.nil;const g=VC.cv.getContext('2d');g.setTransform(VC.cv.width/W,0,0,VC.cv.height/H,0,0);return g}const r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const g=cv.getContext('2d');g.setTransform(w/W,0,0,h/H,0,0);return g};
-const local=e=>{if(e.lx!=null)return[e.lx,e.ly];const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};
+/* how wide the picture is: 360 on a phone. Some games have a widescreen layout for computers */
+let VW=W;
+const ctxFor=()=>{if(VC&&VC.root){if(!VC.show)return VC.nil;const g=VC.cv.getContext('2d');g.setTransform(VC.cv.width/W,0,0,VC.cv.height/H,0,0);return g}const r=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const g=cv.getContext('2d');g.setTransform(w/VW,0,0,h/H,0,0);return g};
+const local=e=>{if(e.lx!=null)return[e.lx,e.ly];const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*VW,(e.clientY-r.top)/r.height*H]};
 const rrect=(g,x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
 const sky=(g,top,bot)=>{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,top);gr.addColorStop(1,bot);g.fillStyle=gr;g.fillRect(0,0,W,H)};
 
@@ -1962,8 +1964,8 @@ export const running=()=>VC;
 export {$,pnow,rnd,later,unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ,drawAv,drawAvFor};
 
 /* run one challenge on this device. t0 is the start time in performance.now() terms. */
-export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,seed,t0,adv,head=0,fog=false,onReport,onEnd,mount,extra,avatar,tape,rp}){
-  const gm=gameById(gameId);if(!rp)window.__padGame=gameId;const o=Object.assign(defaults(gm),opts||{},{adv:!!adv});CUR.opts=o;CUR.av=avatar||null;
+export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,seed,t0,adv,head=0,fog=false,onReport,onEnd,mount,extra,avatar,tape,rp,wide}){
+  const gm=gameById(gameId);if(!rp)VW=wide||W;if(!rp)window.__padGame=gameId;const o=Object.assign(defaults(gm),opts||{},{adv:!!adv});CUR.opts=o;CUR.av=avatar||null;
   cv=canvas;const limit=limitOf(gm,o)+head;t0-=head*1000;
   /* the tape: every frame time and every touch, a few letters each */
   const rec=tape||rp==='rec',vc=tape||rp?{T:-2e4,r:mkRng((seed||1)^0x5bd1e9),q:[],root:rp?ctrlEl:null,cv:canvas,show:false,nil:rp?nilCtx(canvas):null}:null;if(vc)VC=vc;
@@ -1974,7 +1976,7 @@ export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,see
   const tNow=()=>vc?vc.T/1000:(performance.now()-t0)/1000;
   let repT=0;const send=force=>{const n=performance.now();if(!force&&n-repT<350)return;repT=n;onReport&&onReport(Object.assign({},you))};
   const endMsg=()=>{if(msgEl)msgEl.innerHTML=`${gm.endText?esc(gm.endText(you)):you.fail&&gm.survival?'Out!':you.fail?'Out!':you.done&&!gm.survival?'Done!':gm.survival?'Survived!':'Time!'}<small>Waiting for everyone else</small>`;send(true);onEnd&&onEnd(Object.assign({},you))};
-  const api={opts:o,seed,limit,g:null,
+  const api={opts:o,seed,limit,g:null,wide:wide||0,
     ctrl:h=>{ctrlEl.innerHTML=h},
     on:(ev,f)=>{(handlers[ev]=handlers[ev]||[]).push(f)},
     key:f=>{keyFn=f},keyUp:f=>{keyUpFn=f},
@@ -2005,7 +2007,7 @@ export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,see
     if(t<0){const c=Math.ceil(-t);if(c!==lastCount&&c<=5){lastCount=c;if(msgEl)msgEl.innerHTML=c;SFX.tick()}}
     else if(lastCount!==0&&!ended){lastCount=0;if(msgEl)msgEl.innerHTML=''}
     if(fog){const f=t>=0&&t<10;const want=f?'blur('+(t<7?5:5*(10-t)/3).toFixed(1)+'px) brightness(.55)':'';if(canvas.style.filter!==want)canvas.style.filter=want}
-    if(clockEl)clockEl.textContent=gm.noClock&&!mount?'':fmt(limit-Math.max(0,Math.min(limit,t)));
+    if(clockEl)clockEl.textContent=gm.noClock?'':fmt(limit-Math.max(0,Math.min(limit,t)));
     if(statEl){if(statusT>0){statusT-=dt;statEl.textContent=statusMsg}else if(t>=0){const rk=api.cs&&(api.cs().rank||[]).find(r=>r.u===api.me);const lb=rk?rk.lab:mount?gm.name:labelOf(gm,o,you);if(extra&&extra.ico){if(statEl._l!==lb){statEl._l=lb;statEl.innerHTML=extra.ico(lb)}}else statEl.textContent=lb}else statEl.textContent='Get ready'}
     if(!rp)requestAnimationFrame(loop)};
   if(rp)return{you,limit,gm,vc,poke,note,api,take(){const b=buf;buf='';return b},handles:ev=>!!handlers[ev],frame:loop,key:k=>keyFn&&keyFn(k),keyUp:k=>keyUpFn&&keyUpFn(k),get ended(){return ended}};
