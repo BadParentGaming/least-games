@@ -314,8 +314,13 @@ export function install(SH, U) {
     taken.forEach(([x, y]) => { [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { block.delete((y + dy) * BM.C + x + dx); }); });
     return { pill, block, spawn };
   }
-  const bmFlames = (lay, gone, x, y, bombsAt) => {
-    const cells = [[x, y]], hit = []; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { for (let k = 1; k <= 2; k++) { const cx = x + dx * k, cy = y + dy * k; if (cx < 0 || cy < 0 || cx >= BM.C || cy >= BM.R) break; const id = cy * BM.C + cx; if (lay.pill.has(id)) break; cells.push([cx, cy]); if (lay.block.has(id) && !gone.has(id)) { hit.push(id); break; } } });
+  /* the closing walls: every square from the edge inwards, in a spiral. The middle stays open. Each one lands at shut.at + WARN + its turn * shut.step */
+  const BMW = { WARN: 2600, KEEP: [3, 4, 5, 6] }, BMS = (() => { const o = []; let a = 0, b = 0, c = BM.C - 1, d = BM.R - 1; const add = (x, y) => { if (x % 2 === 1 && y % 2 === 1) return; if (x >= BMW.KEEP[0] && x <= BMW.KEEP[2] && y >= BMW.KEEP[1] && y <= BMW.KEEP[3]) return; o.push(y * BM.C + x); };
+    while (a <= c && b <= d) { for (let x = a; x <= c; x++) add(x, b); for (let y = b + 1; y <= d; y++) add(c, y); if (b < d) for (let x = c - 1; x >= a; x--) add(x, d); if (a < c) for (let y = d - 1; y > b; y--) add(a, y); a++; b++; c--; d--; } return o; })();
+  const bmFell = (cs, now) => cs.shut ? clamp(Math.floor((now - cs.shut.at - BMW.WARN) / cs.shut.step) + 1, 0, BMS.length) : 0;
+  const bmWalls = (cs, now) => { const n = bmFell(cs, now), w = new Set(); for (let i = 0; i < n; i++) w.add(BMS[i]); return w; };
+  const bmFlames = (lay, gone, x, y, wall, far = 2) => {
+    const cells = [[x, y]], hit = []; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { for (let k = 1; k <= far; k++) { const cx = x + dx * k, cy = y + dy * k; if (cx < 0 || cy < 0 || cx >= BM.C || cy >= BM.R) break; const id = cy * BM.C + cx; if (lay.pill.has(id) || (wall && wall.has(id))) break; cells.push([cx, cy]); if (lay.block.has(id) && !gone.has(id)) { hit.push(id); break; } } });
     return { cells, hit };
   };
   SH['bombs-away'] = {
@@ -324,16 +329,19 @@ export function install(SH, U) {
       input(c, u, m) {
         const cs = c.cs; if (cs.done || !cs.alive.includes(u) || c.t() < 0) return;
         if (m.bomb) { const x = clamp(Math.floor(Number(m.bomb[0])), 0, BM.C - 1), y = clamp(Math.floor(Number(m.bomb[1])), 0, BM.R - 1), id = y * BM.C + x;
-          if (c.lay.pill.has(id) || (c.lay.block.has(id) && !cs.gone.includes(id)) || cs.bombs.some((b) => b.u === u || (b.x === x && b.y === y))) return;
+          if (c.lay.pill.has(id) || (c.lay.block.has(id) && !cs.gone.includes(id)) || bmWalls(cs, c.now()).has(id) || cs.bombs.filter((b) => b.u === u).length >= (cs.shut ? 2 : 1) || cs.bombs.some((b) => b.x === x && b.y === y)) return;
           cs.bombs = cs.bombs.concat({ id: ++c.bid, x, y, u, at: c.now() }); c.pub(); }
-        else if (m.dead) { const e = cs.expl.find((q) => q.id === m.dead); if (!e) return; cs.alive = cs.alive.filter((x) => x !== u); cs.out = cs.out.concat(u); if (e.u !== u) cs.kills = Object.assign({}, cs.kills, { [e.u]: (cs.kills[e.u] || 0) + 1 }); if (cs.us.length > 1 && cs.alive.length <= 1) cs.done = true; c.pub(); }
+        else if (m.dead) { const e = m.dead === 'wall' ? (bmFell(cs, c.now() + 250) ? { u } : null) : cs.expl.find((q) => q.id === m.dead); if (!e) return; cs.alive = cs.alive.filter((x) => x !== u); cs.out = cs.out.concat(u); if (e.u !== u) cs.kills = Object.assign({}, cs.kills, { [e.u]: (cs.kills[e.u] || 0) + 1 }); if (cs.us.length > 1 && cs.alive.length <= 1) cs.done = true; c.pub(); }
       },
       tick(c) {
         const cs = c.cs; if (cs.done) return; const now = c.now(); let changed = false;
+        /* few players left (or half time): start closing the arena, quick enough to be shut well before the clock runs out */
+        if (!cs.shut && c.t() > 12 && (c.t() > c.limit * 0.5 || (cs.us.length > 2 && cs.alive.length <= 2) || (cs.us.length > 6 && cs.alive.length <= 3) || (cs.us.length === 2 && c.t() > 22))) { cs.shut = { at: now, step: Math.round(clamp((c.limit - c.t() - 14) / BMS.length, 0.16, 0.42) * 1000) }; changed = true; }
+        const wall = bmWalls(cs, now); if (wall.size) { const lv = c.lv ? c.lv() : {}, soft = bmWalls(cs, now - 700); cs.alive.slice().forEach((u) => { const q = lv[u]; if (q && q.gx != null && soft.has(q.gy * BM.C + q.gx) && cs.alive.length > 1) { cs.alive = cs.alive.filter((x) => x !== u); cs.out = cs.out.concat(u); changed = true; } }); if (cs.us.length > 1 && cs.alive.length <= 1) cs.done = true; const nb = cs.bombs.filter((b) => !wall.has(b.y * BM.C + b.x)); if (nb.length !== cs.bombs.length) { cs.bombs = nb; changed = true; } }
         let due = cs.bombs.filter((b) => now - b.at >= BM.FUSE);
         if (due.length) {
           let bombs = cs.bombs.slice(), gone = new Set(cs.gone), expl = cs.expl.slice(), q = due.slice();
-          while (q.length) { const b = q.shift(); if (!bombs.includes(b)) continue; bombs = bombs.filter((x) => x !== b); const f = bmFlames(c.lay, gone, b.x, b.y); f.hit.forEach((id) => gone.add(id)); expl.push({ id: ++c.bid, cells: f.cells, at: now, u: b.u });
+          while (q.length) { const b = q.shift(); if (!bombs.includes(b)) continue; bombs = bombs.filter((x) => x !== b); const f = bmFlames(c.lay, gone, b.x, b.y, wall, cs.shut ? 3 : 2); f.hit.forEach((id) => gone.add(id)); expl.push({ id: ++c.bid, cells: f.cells, at: now, u: b.u });
             bombs.forEach((o) => { if (f.cells.some(([x, y]) => x === o.x && y === o.y)) q.push(o); }); }
           cs.bombs = bombs; cs.gone = [...gone]; cs.expl = expl; changed = true;
         }
@@ -351,12 +359,12 @@ export function install(SH, U) {
       api.ctrl(`<div style="display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,50px);gap:6px;justify-content:center"><span></span><button id="bmU">▲</button><span></span><button id="bmL">◀</button><button id="bmD">▼</button><button id="bmR">▶</button></div><button class="big" id="bmB" style="width:100%;margin-top:6px">Drop bomb</button>`);
       [['bmU', [0, -1]], ['bmL', [-1, 0]], ['bmD', [0, 1]], ['bmR', [1, 0]]].forEach(([id, d]) => { const el = document.getElementById(id); const on = (e) => { e.preventDefault(); me.dir = d; }; const off = () => { if (me.dir === d) me.dir = null; }; el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointerleave', off); el.addEventListener('pointercancel', off); });
       const alive = () => (api.cs().alive || []).includes(api.me);
-      const bomb = () => { const cs = api.cs(); if (!api.live() || !alive() || (cs.bombs || []).some((b) => b.u === api.me)) return; api.send({ bomb: [me.x, me.y] }); SFX.drop(); };
+      const bomb = () => { const cs = api.cs(); if (!api.live() || !alive() || (cs.bombs || []).filter((b) => b.u === api.me).length >= (cs.shut ? 2 : 1)) return; api.send({ bomb: [me.x, me.y] }); SFX.drop(); };
       document.getElementById('bmB').addEventListener('pointerdown', (e) => { e.preventDefault(); bomb(); });
       const kmap = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
       api.key((k) => { if (kmap[k]) me.dir = kmap[k]; if (k === ' ' || k === 'Enter') bomb(); }); api.keyUp((k) => { if (kmap[k] && me.dir === kmap[k]) me.dir = null; });
       let sx0 = 0, sy0 = 0; api.on('pointerdown', (e) => { [sx0, sy0] = local(e); }); api.on('pointerup', (e) => { const [x, y] = local(e), dx = x - sx0, dy = y - sy0; if (Math.hypot(dx, dy) > 24) { me.dir = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]; me.step = 1; } });
-      const blocked = (cs, x, y) => { if (x < 0 || y < 0 || x >= BM.C || y >= BM.R) return true; const id = y * BM.C + x; return lay.pill.has(id) || (lay.block.has(id) && !(cs.gone || []).includes(id)); };
+      const blocked = (cs, x, y) => { if (x < 0 || y < 0 || x >= BM.C || y >= BM.R) return true; const id = y * BM.C + x; return lay.pill.has(id) || (lay.block.has(id) && !(cs.gone || []).includes(id)) || bmWalls(cs, api.now()).has(id); };
       const cx = (x) => x * BM.T + BM.T / 2, cy = (y) => BM.OY + y * BM.T + BM.T / 2;
       return {
         frame(t, dt) {
@@ -368,18 +376,24 @@ export function install(SH, U) {
             if (me.dir && me.cd <= 0) { const nx = me.x + me.dir[0], ny = me.y + me.dir[1]; if (me.dir[0]) me.face = me.dir[0]; if (!blocked(cs, nx, ny)) { me.x = nx; me.y = ny; me.cd = 0.13; } else me.cd = 0.05; if (me.step) { me.step = 0; me.dir = null; } }
             (cs.expl || []).forEach((e) => { if (now - e.at < BM.FLAME && now >= e.at - 200 && e.cells.some(([x, y]) => x === me.x && y === me.y) && me.sent !== e.id) { me.sent = e.id; api.send({ dead: e.id }); SFX.bad(); } });
           }
+          if (api.live() && isAlive && bmWalls(cs, now).has(me.y * BM.C + me.x) && me.sq !== cs.shut.at) { me.sq = cs.shut.at; api.send({ dead: 'wall' }); SFX.bad(); }
+          if (cs.shut && !me.sw) { me.sw = 1; me.swT = 2.6; SFX.bad(); } if (me.swT > 0) me.swT -= dt; if (cs.shut) { const nf = bmFell(cs, now); if (nf !== me.nf) { if (me.nf != null && nf < BMS.length) tone(90, 0.09, 'square', 0.05, 0.7); me.nf = nf; } }
           api.pub({ gx: me.x, gy: me.y });
           const lv = api.lv(); cs.us.forEach((u) => { if (u === api.me) return; const q = lv[u]; if (!q || q.gx == null) return; const o = others[u] || (others[u] = { x: cx(q.gx), y: cy(q.gy) }); if (Math.abs(cx(q.gx) - o.x) > 1.5) o.fx = cx(q.gx) - o.x; o.x += (cx(q.gx) - o.x) * Math.min(1, dt * 14); o.y += (cy(q.gy) - o.y) * Math.min(1, dt * 14); });
           (cs.expl || []).forEach((e) => { if (!seenE[e.id]) { seenE[e.id] = 1; SFX.bad && tone(120, 0.2, 'sawtooth', 0.08, 0.6); } });
           scene(g, 'court', 0, '#6aa242');
           for (let y = 0; y < BM.R; y++) for (let x = 0; x < BM.C; x++) { const id = y * BM.C + x, X = x * BM.T, Y = BM.OY + y * BM.T;
             if (lay.pill.has(id)) spr(g, 'pil', X + 20, Y + 19, 0.97); else if (lay.block.has(id) && !(cs.gone || []).includes(id)) spr(g, 'crate2', X + 20, Y + 20.5, 0.66); }
+          if (cs.shut) { const nf = bmFell(cs, now); for (let i = 0; i < nf; i++) { const X = (BMS[i] % BM.C) * BM.T, Y = BM.OY + Math.floor(BMS[i] / BM.C) * BM.T; g.fillStyle = '#4c4a58'; g.fillRect(X, Y, BM.T, BM.T); spr(g, 'pil', X + 20, Y + 19, 0.97); }
+            for (let i = nf; i < BMS.length; i++) { const land = cs.shut.at + BMW.WARN + i * cs.shut.step, left = (land - now) / 1000; if (left > 1.7) break; const X = (BMS[i] % BM.C) * BM.T, Y = BM.OY + Math.floor(BMS[i] / BM.C) * BM.T, a = 1 - left / 1.7; g.fillStyle = `rgba(255,50,40,${0.18 + 0.4 * a + 0.15 * Math.sin(now / 60)})`; g.fillRect(X + 1, Y + 1, BM.T - 2, BM.T - 2); g.strokeStyle = '#ff6b5b'; g.lineWidth = 2; g.strokeRect(X + 2, Y + 2, BM.T - 4, BM.T - 4); } }
           (cs.bombs || []).forEach((b) => { const left = (BM.FUSE - (now - b.at)) / 1000, pulse = 1 + Math.sin(now / (left < 0.8 ? 40 : 110)) * 0.1; if (left < 0.8) pglow(g, cx(b.x), cy(b.y), 30, '255,80,40', 0.6 + 0.3 * Math.sin(now / 40)); spr(g, 'cocobomb', cx(b.x) - 1, cy(b.y) + 4, 0.78 * pulse); pglow(g, cx(b.x) + 12, cy(b.y) - 16, 8 + 4 * Math.random(), '255,210,90', 0.9); });
           (cs.expl || []).forEach((e) => { const age = now - e.at; if (age > BM.FLAME || age < -200) return; const a = Math.max(0, Math.min(1, 1 - age / BM.FLAME)), k = Math.min(1, (age + 200) / 220); e.cells.forEach(([x, y], n) => { pglow(g, cx(x), cy(y), 34, '255,150,50', a * 0.8); g.globalAlpha = Math.min(1, a * 2.2); if (n === 0) spr(g, 'blast', cx(x), cy(y), 0.42 * k * (1.1 + 0.1 * Math.sin(now / 40)), { rot: now / 260 }); else { flame(g, cx(x), cy(y) + 17, 33 * k * (0.75 + 0.25 * a), 15, now / 1000 * 1.6, x * 3 + y); } g.globalAlpha = 1; }); });
+          if (cs.shut) for (let i = bmFell(cs, now); i < BMS.length; i++) { const left = (cs.shut.at + BMW.WARN + i * cs.shut.step - now) / 1000; if (left > 0.3) break; const X = (BMS[i] % BM.C) * BM.T, Y = BM.OY + Math.floor(BMS[i] / BM.C) * BM.T; spr(g, 'pil', X + 20, Y + 19 - left * 520, 1.05); }
           cs.us.forEach((u) => { if (u === api.me) return; const o = others[u]; if (!o || !(cs.alive || []).includes(u)) return; if (!avOther(api, g, u, o, o.y + 14, shortName(api.name(u)).slice(0, 7), 0.95, 38)) disc(g, o.x, o.y - 2, colOf(cs.us, u), shortName(api.name(u)).slice(0, 7), 0.95, false, 13); });
           if (isAlive) { const ok = drawAv(g, cx(me.x), cy(me.y) + 16, 38, { flip: me.face > 0 ? false : true, shadow: true }); if (!ok) disc(g, cx(me.x), cy(me.y) - 2, '#ff8a2a', 'You', 1, true, 13); else T(g, 'You', cx(me.x), cy(me.y) - 22, '700 10px "Fredoka",sans-serif', '#ffd77a'); }
           panel(g, 8, 8, W - 16, 48, 10); const nAl = (cs.alive || []).length;
-          T(g, t < 0 ? 'Get ready' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive ? '#7fe08a' : '#ff6b5b'); T(g, 'One bomb at a time. Blocks hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');
+          T(g, t < 0 ? 'Get ready' : isAlive ? `${nAl} alive · kills ${(cs.kills || {})[api.me] || 0}` : 'You are out: watching', W / 2, 24, '700 15px "Fredoka",sans-serif', isAlive ? '#7fe08a' : '#ff6b5b'); T(g, cs.shut ? 'Two bombs, bigger blasts. Get to the middle!' : 'One bomb at a time. Crates hide the way.', W / 2, 44, '600 12px "Fredoka",sans-serif', '#bcd4c6');
+          if (me.swT > 0 && !cs.done) { g.globalAlpha = Math.min(1, me.swT); T(g, 'THE WALLS ARE', W / 2, 262, '40px ' + L, '#ff6b5b'); T(g, 'CLOSING IN!', W / 2, 306, '40px ' + L, '#ffd77a'); g.globalAlpha = 1; }
           if (cs.done) T(g, nAl === 1 ? ((cs.alive[0] === api.me ? 'You' : api.name(cs.alive[0])) + ' won!') : 'Time!', W / 2, 300, '34px ' + L, '#ffd77a');
         }
       };
@@ -387,17 +401,18 @@ export function install(SH, U) {
     bot(b, sx, send, dt, now, put) {
       const cs = sx.cs; if (cs.done || !(cs.alive || []).includes(b.u) || sx.t() < 0) return; const s = b.sh;
       if (!s.lay) { s.lay = bmLayout(sx.seed, cs.us); const sp = s.lay.spawn[b.u] || [0, 0]; s.x = sp[0]; s.y = sp[1]; s.cd = 0.5 + Math.random(); }
-      const lay = s.lay, gone = new Set(cs.gone || []), blocked = (x, y) => x < 0 || y < 0 || x >= BM.C || y >= BM.R || lay.pill.has(y * BM.C + x) || (lay.block.has(y * BM.C + x) && !gone.has(y * BM.C + x));
+      const lay = s.lay, gone = new Set(cs.gone || []), wall = bmWalls(cs, now()), blocked = (x, y) => x < 0 || y < 0 || x >= BM.C || y >= BM.R || lay.pill.has(y * BM.C + x) || (lay.block.has(y * BM.C + x) && !gone.has(y * BM.C + x)) || wall.has(y * BM.C + x);
       (cs.expl || []).forEach((e) => { if (now() - e.at < BM.FLAME && e.cells.some(([x, y]) => x === s.x && y === s.y) && s.de !== e.id) { s.de = e.id; send({ dead: e.id }); } });
       s.cd -= dt; if (s.cd <= 0) {
         s.cd = 0.3 + Math.random() * 0.15;
-        const danger = new Set(); (cs.bombs || []).forEach((bb) => { bmFlames(lay, gone, bb.x, bb.y).cells.forEach(([x, y]) => danger.add(y * BM.C + x)); }); (cs.expl || []).forEach((e) => { if (now() - e.at < 900) e.cells.forEach(([x, y]) => danger.add(y * BM.C + x)); });
+        const danger = new Set(); (cs.bombs || []).forEach((bb) => { bmFlames(lay, gone, bb.x, bb.y, wall, cs.shut ? 3 : 2).cells.forEach(([x, y]) => danger.add(y * BM.C + x)); }); (cs.expl || []).forEach((e) => { if (now() - e.at < 900) e.cells.forEach(([x, y]) => danger.add(y * BM.C + x)); }); bmWalls(cs, now() + 1500).forEach((id) => danger.add(id));
         const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], here = s.y * BM.C + s.x;
         if (danger.has(here)) { /* run to the nearest safe cell */ const seen = new Map([[here, null]]), q = [[s.x, s.y]]; let goal = null; while (q.length && !goal) { const [x, y] = q.shift(); for (const [dx, dy] of dirs) { const nx = x + dx, ny = y + dy, id = ny * BM.C + nx; if (blocked(nx, ny) || seen.has(id)) continue; seen.set(id, [x, y]); if (!danger.has(id)) { goal = [nx, ny]; break; } q.push([nx, ny]); } } if (goal) { let cur = goal, prev = seen.get(goal[1] * BM.C + goal[0]); while (prev && !(prev[0] === s.x && prev[1] === s.y)) { cur = prev; prev = seen.get(cur[1] * BM.C + cur[0]); } s.x = cur[0]; s.y = cur[1]; } }
         else { const opts = dirs.filter(([dx, dy]) => !blocked(s.x + dx, s.y + dy) && !danger.has((s.y + dy) * BM.C + s.x + dx)); if (opts.length && Math.random() < 0.8) { const [dx, dy] = opts[Math.floor(Math.random() * opts.length)]; s.x += dx; s.y += dy; }
           const near = dirs.some(([dx, dy]) => { const id = (s.y + dy) * BM.C + s.x + dx; return lay.block.has(id) && !gone.has(id); }) || cs.us.some((u) => u !== b.u && (sx.liveOf && 0));
-          if ((near || Math.random() < 0.05) && !(cs.bombs || []).some((bb) => bb.u === b.u) && Math.random() < 0.5) send({ bomb: [s.x, s.y] }); }
+          if ((near || Math.random() < (cs.shut ? 0.3 : 0.05)) && !(cs.bombs || []).some((bb) => bb.u === b.u) && Math.random() < 0.5) send({ bomb: [s.x, s.y] }); }
       }
+      if (wall.has(s.y * BM.C + s.x) && !s.sq) { s.sq = 1; send({ dead: 'wall' }); }
       if (!s.pt || now() - s.pt > 150) { s.pt = now(); put({ gx: s.x, gy: s.y }); }
     }
   };

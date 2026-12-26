@@ -1652,15 +1652,18 @@ const BEARS={
   noTime:true,
   score:s=>s.pts||0,
   label:(p,s)=>(s.pts||0)+' pts',
-  makeBot:(n,r)=>({n,rate:.28+r()*.42,bite:.02+r()*.07}),
-  bot:(b,t)=>{const k=Math.floor(t*b.rate),bi=Math.floor(t*b.bite),po=Math.floor(k/6);return{pts:Math.max(0,k*10+po*30-bi*20),k,p:Math.min(.99,k/45)}},
+  makeBot:(n,r)=>({n,rate:.42+r()*.6,bite:.04+r()*.12}),
+  bot:(b,t)=>{const k=Math.floor(t*b.rate),bi=Math.floor(t*b.bite),po=Math.floor(k/6);return{pts:Math.max(0,k*10+po*30-bi*20),k,p:Math.min(.99,k/75)}},
   mount(api){
     const o=api.opts,r=mkRng(api.seed),LIM=api.limit||60;
-    const base=({calm:1.5,busy:1.0,swarm:.68})[o.rate]??1.0,pPol=({none:0,some:.2,lots:.4})[o.polar]??.2,slow=o.adv?1.3:1;
-    const plan=[];{let tt=1.2;while(tt<LIM){const polar=r()<pPol,k=Math.min(1,tt/LIM);plan.push({at:tt,lane:30+r()*300,polar,dur:(polar?5.2:3.6-1.3*k)*slow,hp:polar?3:1,ph:r()*6});tt+=base*(1-.45*k)*(.7+r()*.6)}}
+    /* calm is the old busy, busy is the old swarm, and swarm now comes faster, in packs */
+    const wild=o.rate==='swarm',base=({calm:1.0,busy:.68,swarm:.52})[o.rate]??.68,pPol=(({none:0,some:.2,lots:.4})[o.polar]??.2)*(wild?1.25:1),slow=(o.adv?1.3:1)*(wild?.88:1);
+    const plan=[];{let tt=1.2;while(tt<LIM){const polar=r()<pPol,k=Math.min(1,tt/LIM);plan.push({at:tt,lane:30+r()*300,polar,dur:(polar?5.2:3.6-1.3*k)*slow,hp:polar?3:1,ph:r()*6});
+      if(wild&&tt>7&&r()<.13){/* a pack charges side by side */const L0=40+r()*90;for(let q=0;q<2+(k>.5);q++)plan.push({at:tt+.12+q*.1,lane:L0+q*85,polar:false,dur:(3.3-1.2*k)*slow,hp:1,ph:r()*6});tt+=.5}
+      tt+=base*(1-.45*k)*(.7+r()*.6)}}
     const dead=new Array(plan.length).fill(false),flash=new Array(plan.length).fill(0),hpL=plan.map(b=>b.hp);
     const st={pts:0,k:0,bites:0,shake:0,red:0,aim:-1.2,tags:[],fx:[],shots:[]};
-    const report=()=>api.report({pts:st.pts,k:st.k,p:Math.min(.99,st.k/45)});report();
+    const report=()=>api.report({pts:st.pts,k:st.k,p:Math.min(.99,st.k/75)});report();
     const CX=W/2,PY=H-14;
     const posOf=(b,t)=>{const p=(t-b.at)/b.dur,q=Math.max(0,p),s=(b.polar?1.2:1)*(.3+.95*q),y=150+380*Math.pow(q,1.3),x=CX+(b.lane-CX)*(.4+.6*q);return{p,s,x,y,h:(b.polar?118:100)*(.3+.95*q)*(b.polar?1.2:1)/1.0}};
     const alive=t=>{const a=[];for(let i=0;i<plan.length;i++){const b=plan[i];if(b.at>t)break;if(dead[i])continue;const q=posOf(b,t);if(q.p>=0&&q.p<1)a.push({i,q})}return a};
@@ -1671,7 +1674,7 @@ const BEARS={
       if(best){damage(best.i,best.q.x,best.q.y)}else tone(300,.04,'square',.03)};
     const front=()=>{const a=alive(api.t());if(!a.length)return null;a.sort((u,v)=>v.q.y-u.q.y);return a[0]};
     api.on('pointerdown',e=>{const [x,y]=local(e);shoot(x,y)});
-    api.key(k=>{if(k===' '||k==='Enter'){const f=front();if(f)shoot(f.q.x,f.q.y-f.q.h*.5);else shoot(CX,H*.5)}});
+    let kT=0;/* space picks the closest bear by itself, so it reloads for a moment */api.key(k=>{if((k===' '||k==='Enter')&&performance.now()-kT>260){kT=performance.now();const f=front();if(f)shoot(f.q.x,f.q.y-f.q.h*.5);else shoot(CX,H*.5)}});
     // airport backdrop, painted once
     const bg=document.createElement('canvas');bg.width=W*2;bg.height=H*2;{const c=bg.getContext('2d');c.scale(2,2);
       const wl=c.createLinearGradient(0,0,0,150);wl.addColorStop(0,'#dfe6ee');wl.addColorStop(1,'#b3bfcc');c.fillStyle=wl;c.fillRect(0,0,W,150);
@@ -1773,7 +1776,7 @@ const sharedMeta=(id,name,rules,settings,limitFor)=>({id,name,rules,settings,noT
 const QDRAW=sharedMeta('quick-draw','Quick Draw','A knockout tournament of one-on-one duels. The bracket shows who you face. A signal comes after a random wait: tap the moment it says FIRE, and the faster tap wins the duel and moves on. Tap too early and you lose the duel. One loss and you are out. The semifinals and the final are played one duel at a time, and the last player left wins. If the numbers are uneven, a few players get a free pass in the first round.',[],()=>170);
 const DBLINK=sharedMeta('dont-blink','Don\u2019t Blink','The screen starts red. Wait for it to turn green, then tap as fast as you can. Yellow and blue flashes are fakes: tapping on those counts as jumping the gun. First tap wins 3 points, second 2, third 1. Jump the gun and you lose a point. Most points after all the rounds wins.',[{id:'n',label:'Number of rounds',type:'number',def:8,min:3,max:20}],o=>(clamp(Number(o.n)||8,3,20))*15+20);
 const ISLANDP=sharedMeta('island-push','Get Off My Island','Everyone starts on the same small island, and it keeps shrinking. Drag to move and press Push to shove whoever is closest in front of you. Get between them and the middle, then send them into the water. Fall in and you are out. The last player standing wins. If time runs out, whoever pushed the most people in is on top.',[{id:'time',label:'Time limit (seconds)',type:'number',def:80,min:30,max:240}]);
-const BOMBS=sharedMeta('bombs-away','Bombs Away','Everyone is in the same arena of crates and pillars. Drop a bomb (one at a time): after two seconds it blasts two squares in each direction and blows up crates and chains into other bombs. Stand in a blast and you are out. Last player standing wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:120,min:40,max:300}]);
+const BOMBS=sharedMeta('bombs-away','Bombs Away','Everyone is in the same arena of crates and pillars. Drop a bomb (one at a time): after two seconds it blasts two squares in each direction and blows up crates and chains into other bombs. Stand in a blast and you are out. When only a few are left, or at half time, stone walls drop in from the edges and close the arena. Get squashed and you are out. From then on you can have two bombs out and they blast farther. Last player standing wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:120,min:40,max:300}]);
 const FISHY=sharedMeta('fishy-business','Fishy Business','Everyone fishes the same pond. Tap a fish to hook it, then keep tapping to reel it in before it gets away. Minnows are 1 point, perch 2, bass 4 and the golden fish 10, but the bigger ones take more taps. Reel in a boot and you lose 3. Once you hook a fish nobody else can take it. Most points wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
 const SNAKEG=sharedMeta('snake-grass','Carrot Patch Showdown','Everyone is a carrot growing in the same garden bed. Swipe or use the arrows to steer. Eat baby carrots to grow longer, and golden carrots grow you even more. Hit a wall, any other carrot, or yourself and you are out, and your body turns into baby carrots for everyone else. Last carrot standing wins. If time runs out, the longest carrot wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:100,min:30,max:300},{id:'walls',label:'Walls',type:'select',def:'deadly',opts:['deadly','wrap']}]);
 const CONVC=sharedMeta('conveyor-chaos','Conveyor Chaos','You are running on a conveyor belt that keeps changing direction. Use the arrows to run (it carries you along, so run against it). JUMP over the crates and hold DUCK to get under the drones. Grab coins for 1 point and golden coins for 3. Hitting a crate or a drone costs you 2. Fall off either end and you lose 3 and respawn. Most points when time runs out wins.',[{id:'time',label:'Time limit (seconds)',type:'number',def:75,min:30,max:240}]);
@@ -1911,7 +1914,7 @@ export {unlock,SFX,W,H,clamp,fmt,tone,mkRng,rrect,sky,local,esc,FACEQ,drawAv,dra
 
 /* run one challenge on this device. t0 is the start time in performance.now() terms. */
 export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,seed,t0,adv,head=0,fog=false,onReport,onEnd,mount,extra,avatar}){
-  const gm=gameById(gameId);const o=Object.assign(defaults(gm),opts||{},{adv:!!adv});CUR.opts=o;CUR.av=avatar||null;
+  const gm=gameById(gameId);window.__padGame=gameId;const o=Object.assign(defaults(gm),opts||{},{adv:!!adv});CUR.opts=o;CUR.av=avatar||null;
   cv=canvas;const limit=limitOf(gm,o)+head;t0-=head*1000;
   let handlers={},keyFn=null,keyUpFn=null,ended=false,stopped=false,lastCount=null,statusMsg='',statusT=0;
   const you={p:0,done:false,fail:false,at:null};
@@ -1951,5 +1954,5 @@ export function runChallenge({canvas,ctrlEl,msgEl,statEl,clockEl,gameId,opts,see
     if(statEl){if(statusT>0){statusT-=dt;statEl.textContent=statusMsg}else if(t>=0){const rk=api.cs&&(api.cs().rank||[]).find(r=>r.u===api.me);const lb=rk?rk.lab:mount?gm.name:labelOf(gm,o,you);if(extra&&extra.ico){if(statEl._l!==lb){statEl._l=lb;statEl.innerHTML=extra.ico(lb)}}else statEl.textContent=lb}else statEl.textContent='Get ready'}
     requestAnimationFrame(loop)};
   requestAnimationFrame(loop);
-  return{you,limit,gm,stop(){stopped=true;ended=true;canvas.style.filter='';peH.forEach(([ev,f])=>canvas.removeEventListener(ev,f));canvas.removeEventListener('contextmenu',cm);removeEventListener('keydown',kd);removeEventListener('keyup',ku);ctrlEl.innerHTML=''},endNow(){api.finish()}};
+  return{you,limit,gm,stop(){if(window.__padGame===gameId)window.__padGame=null;stopped=true;ended=true;canvas.style.filter='';peH.forEach(([ev,f])=>canvas.removeEventListener(ev,f));canvas.removeEventListener('contextmenu',cm);removeEventListener('keydown',kd);removeEventListener('keyup',ku);ctrlEl.innerHTML=''},endNow(){api.finish()}};
 }

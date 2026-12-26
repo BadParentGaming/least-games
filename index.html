@@ -6,6 +6,7 @@
 <title>Least Games</title>
 <link rel="stylesheet" href="lg-style.css?v=6">
 <script src="config.js?v=6"></script>
+<script src="pad.js" defer></script>
 <style>
   body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overscroll-behavior:none}
   header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0008;border-bottom:1px solid var(--line)}
@@ -38,8 +39,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=23';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=23';
+import * as L from './lg-core.js?v=24';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=24';
 import * as S from './lg-sfx.js?v=18';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
