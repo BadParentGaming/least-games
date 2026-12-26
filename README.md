@@ -202,4 +202,4 @@ Notes:
 
 ## Mini games
 
-The round plan has a **Mini games** section with 41 community mini games. They load, start, rank and cut exactly like the skill games. The games themselves come from the community games site, so there is one copy to look after. Players who are out play their own separate copy of each one at the same time, against the other ghosts, for jury points. Nothing they do can touch the real game. The head-to-head ones need at least two ghosts.
+The round plan has a **Mini games** section with 40 community mini games. They load, start, rank and cut exactly like the skill games. The games themselves come from the community games site, so there is one copy to look after. Players who are out play their own separate copy of each one at the same time, against the other ghosts, for jury points. Nothing they do can touch the real game. The head-to-head ones need at least two ghosts.

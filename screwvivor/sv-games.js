@@ -1882,6 +1882,8 @@ const CLOCKO={
       const lb=!api.live()?(st.ph==='done'?'DONE':'GET READY'):st.ph==='show'?'…':st.i>=n?'DONE':R.m==='hold'?(st.ph==='hold'?'LET GO AT ZERO':'PRESS AND HOLD'):st.ph==='count'?'STOP':'START';if(B.textContent!==lb)B.textContent=lb}}
   }
 };
+/* games that ask about the people playing: nobody knows each other yet in the first two */
+export const EARLY=2,tooEarly=(id,played)=>id==='face-off'&&played<EARLY;
 export const GAMES=[LETTER,FIRE,SIM,DIG,OUNCE,POLE,MAZE,SNACK,DRUMS,BRANCH,PLINKO,FACE,COOKIES,CHOP,REDLIGHT,DALGONA,MEMORY,GLASS,WHACK,STEADY,BEARS,TOWERS,CLOCKO,QDRAW,DBLINK,ISLANDP,BOMBS,FISHY,SNAKEG,CONVC,TOWERT,JUNKD,ESCAPE,JUMPC,FALLA,CLAIMF,SPEEDW,PUSHIT,DERBY,HOOPS,FGOAL,TRACKM,HOOPJ,RPSG,STREETS,SIDES,PBALL,PIXELP,LASERD];
 /* these four put everyone on one shared board; they need a live multiplayer version, coming next */
 export const SHARED=new Set(['snack-attack','plinko','face-off','cookies','quick-draw','dont-blink','island-push','bombs-away','fishy-business','snake-grass','conveyor-chaos','tower-trouble','defend-junk','great-escape','jump-conclusions','falling-apart','claim-fame','screwball-speedway','push-it','home-run-derby','free-throws','field-goal','track-meet','jump-hoops','rps-tourney','busy-streets','pick-side','parent-ball','pixel-painter','laser-dodge']);

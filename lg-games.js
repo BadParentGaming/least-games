@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=21';
+import { rng } from './lg-core.js?v=22';
 // Community heads load separately; until they arrive (or if the file is missing) Whack-a-Parent falls back to emoji faces.
 let HEADS = [], FERB = '', CHICKIE = '';
 import('./lg-heads.js?v=18').then((m) => { HEADS = m.HEADS || []; FERB = m.FERB || ''; CHICKIE = m.CHICKIE || ''; }).catch(() => {});

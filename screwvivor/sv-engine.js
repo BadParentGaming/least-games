@@ -138,7 +138,8 @@ export function createEngine(ui) {
   let sx = null, sxPubT = null, sxRankT = 0, sxLate = null;
   /* The host's season plan. A game is planned for each number of players left (p12, p11 ... p3), not for a day number:
      if somebody buys back in, that number comes up a second time, and the spare "bonus" game is played instead, so the rest of the plan keeps its order. */
-  const usable = (g) => { const gm = g && G.gameById(g.id); return !!gm && !(gm.max && alive().length > gm.max) && !(gm.check && gm.check(Object.assign(G.defaults(gm), g.opts || {}))); };
+  const doneN = () => (eng.settings.arcade ? eng.played || 0 : (eng.chalLog || []).length);
+  const usable = (g) => { const gm = g && G.gameById(g.id); return !!gm && !G.tooEarly(gm.id, doneN()) && !(gm.max && alive().length > gm.max) && !(gm.check && gm.check(Object.assign(G.defaults(gm), g.opts || {}))); };
   function planned(n = alive().length) {
     if (eng.settings.arcade) return null; const L = eng.chalLog || [], P = eng.plan || {};
     if (!L.some((x) => x.n === n)) return { slot: 'p' + n, g: P['p' + n] || null };
@@ -146,11 +147,11 @@ export function createEngine(ui) {
   }
   function pickGame() {
     const sl = planned(), took = (g, src) => { if (!eng.settings.arcade) (eng.chalLog = eng.chalLog || []).push({ n: alive().length, slot: sl ? sl.slot : '', id: g.id, day: eng.round, src }); return g; };
-    if (eng.nextGame && G.gameById(eng.nextGame.id)) { const g = eng.nextGame; eng.nextGame = null; return took(g, 'pick'); }
+    if (eng.nextGame && G.gameById(eng.nextGame.id) && !G.tooEarly(eng.nextGame.id, doneN())) { const g = eng.nextGame; eng.nextGame = null; return took(g, 'pick'); }
     if (sl && sl.g && usable(sl.g)) return took(sl.g, 'plan');
     if (sl && sl.g) log('planskip', { game: sl.g.id });
     const allow = String(eng.settings.games || '').split(',').map((x) => x.trim()).filter(Boolean);
-    const np = alive().length, fits = soloGames().filter((g) => !g.max || np <= g.max); let pool = fits.filter((g) => !allow.length || allow.includes(g.id));
+    const np = alive().length, fits = soloGames().filter((g) => (!g.max || np <= g.max) && !G.tooEarly(g.id, doneN())); let pool = fits.filter((g) => !allow.length || allow.includes(g.id));
     /* a random game is one that has not been played yet and is not coming up later in the plan */
     if (!eng.settings.arcade) { const no = new Set((eng.chalLog || []).map((x) => x.id)); Object.keys(eng.plan || {}).forEach((k) => { if (eng.plan[k] && eng.plan[k].id) no.add(eng.plan[k].id); }); const f = pool.filter((g) => !no.has(g.id)); if (f.length) pool = f; }
     const gm = pool[Math.floor(Math.random() * pool.length)] || fits[0];
@@ -534,7 +535,7 @@ export function createEngine(ui) {
     setSetting(k, v) { eng.settings[k] = v; publish(); },
     setView(v) { eng.view = v; publish(); },
     setNextGame(g) { eng.nextGame = g; save(); ui.refresh(); },
-    planned, setPlan(p) { eng.plan = p; save(); ui.refresh(); },
+    doneN, planned, setPlan(p) { eng.plan = p; save(); ui.refresh(); },
     give(u, type) { const inv = eng.inv[u] || (eng.inv[u] = { idol: 0, steal: 0, extra: 0 }); inv[type] = (inv[type] || 0) + 1; privSet(u, 'inv', inv); log('given', { u, type }); publish(); },
     askQ(to, q) { const tr = eng.tribal; if (!tr || tr.stage !== 'talk' || !q) return; (tr.qa = tr.qa || []).push({ q: String(q).slice(0, 160), to, a: null, t: now() }); publish(); },
     hideAnswer(i) { const x = eng.tribal && (eng.tribal.qa || [])[i]; if (x) { x.hid = true; publish(); } },

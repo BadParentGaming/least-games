@@ -181,7 +181,7 @@ async function start(){
     gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value}})};
   $('gSel').onchange=buildG;buildG();
   $('gUse').onclick=()=>{const id=$('gSel').value;if(!id){E.setNextGame(null);say('The next game will be random.');return}
-    const gm=G.gameById(id);const np=Object.values(E.players||{}).filter(p=>p&&(p.status||'alive')==='alive').length,err=gm.max&&np>gm.max?gm.name+' works with up to '+gm.max+' players, and you have '+np+'.':gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}
+    const gm=G.gameById(id);const np=Object.values(E.players||{}).filter(p=>p&&(p.status||'alive')==='alive').length,err=G.tooEarly(gm.id,E.doneN())?gm.name+' asks about the people playing, so it cannot be one of the first two games.':gm.max&&np>gm.max?gm.name+' works with up to '+gm.max+' players, and you have '+np+'.':gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}
     E.setNextGame({id:gm.id,opts:Object.assign({},gOpts)});say(gm.name+' is next.')};
   setInterval(renderClock,250);
   render();

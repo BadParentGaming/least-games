@@ -69,8 +69,8 @@ window.oneHost=function(name){return new Promise(function(ok){if(!navigator.lock
     b.onclick=function(){d.remove();ok();navigator.locks.request(key,{steal:true},hold).catch(function(){location.reload()})}}).catch(function(){location.reload()})})};
 </script>
 <script type="module">
-import * as L from './lg-core.js?v=21';
-import { SKILL, HEARTS } from './lg-games.js?v=21';
+import * as L from './lg-core.js?v=22';
+import { SKILL, HEARTS } from './lg-games.js?v=22';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -104,7 +104,7 @@ function renderLogin(err) {
 function start() {
   L.on('players', (v) => { players = L.clean(v); render(); botTick(); });
   L.on('state', (v) => { state = v || {}; watchGame(); render(); botTick(); });
-  L.on('plan', (v) => { plan = v || { step: 0 }; if (!Array.isArray(plan.items)) plan.items = plan.items ? Object.values(plan.items) : []; render(); });
+  L.on('plan', (v) => { plan = v || { step: 0 }; if (!Array.isArray(plan.items)) plan.items = plan.items ? Object.values(plan.items) : []; /* a game that has since been taken out */ plan.items = plan.items.filter((x, i) => { const ok = x && GAMES[x.type]; if (!ok && i < (plan.step || 0)) plan.step--; return ok; }); render(); });
   L.on('scores', (v) => { scores = v || {}; });
   L.on('lastSkill', (v) => { lastSkill = v; });
   L.on('hostonly', (v) => { hostonly = v || {}; render(); });
