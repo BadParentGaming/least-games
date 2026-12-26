@@ -294,12 +294,15 @@ const SIM={
 };
 
 /* =========================================================== DIG-UP PUZZLE */
+/* old stream thumbnails, cut square: name in the host's list, picture */
+const DIGPIC=[['Seal rescue','img/pz_seal.webp'],['The crew','img/pz_crew.webp'],['Purple tracksuits','img/pz_purple.webp'],['Werewolves','img/pz_wolves.webp'],['Snowball fight','img/pz_snowball.webp'],['Party animals','img/pz_ship.webp'],['Big dinner','img/pz_dinner.webp'],['With stupid','img/pz_stupid.webp'],['Rocket Ferb','img/pz_rocket.webp'],['Halloween','img/pz_halloween.webp'],['Game night','img/pz_gamenight.webp'],['Breakdance','img/pz_dance.webp'],['Golf date','img/pz_golf.webp'],['Cronus','img/pz_cronus.webp'],['Werewolf cards','img/pz_cards.webp'],['Party game night','img/pz_party.webp'],['Camo squad','img/pz_squad.webp'],['Boss Chickie','img/pz_boss.webp'],['Sick Duke','img/pz_sick.webp'],['Bedtime puppet','img/pz_bedtime.webp'],['Mystery solved','img/pz_mystery.webp'],['Cease and desist','img/pz_lawyer.webp'],['Carrot podcast','img/pz_podcast.webp'],['Robot war','img/pz_robots.webp'],['Flower power','img/pz_flowers.webp'],['Horse race','img/pz_horse.webp'],['Ferb arrested','img/pz_arrest.webp'],['Gas station sushi','img/pz_sushi.webp'],['Monument stop','img/pz_monument.webp'],['Route 1','img/pz_route1.webp'],['Inner Harbor crabs','img/pz_crabs.webp'],['Space rebels','img/pz_space.webp'],['Hiding in a bush','img/pz_bush.webp'],['Robot chase','img/pz_arc.webp'],['At the movies','img/pz_movie.webp'],['Sock duty','img/pz_socks.webp'],['Poker with a T. rex','img/pz_poker.webp'],['Were-rex','img/pz_chase.webp'],['Road trip','img/pz_roadtrip.webp'],['T. rex at the window','img/pz_window.webp'],['Crochet unicorn','img/pz_crochet.webp'],['Boat landing','img/pz_boat.webp'],['Giant burger','img/pz_burger.webp'],['Twister','img/pz_twister.webp'],['Peacock Chickie','img/pz_peacock.webp'],['Camper lady','img/pz_camper.webp'],['Step-mom','img/pz_stepmom.webp']];
 const DIG={
   id:'dig-puzzle',name:'Dig-up Puzzle',
   rules:'Your puzzle pieces are buried in the sand. Rub the sand away to uncover them: once a piece is mostly showing it jumps out. When you have them all, drag each piece onto the board. Tap a piece to turn it. A piece only locks in when it is in the right spot and the right way up.',
   settings:[
     {id:'time',label:'Time limit (seconds)',type:'number',def:180,min:30,max:900},
     {id:'grid',label:'Puzzle size',type:'select',def:'3x3',opts:['3x3','4x4']},
+    {id:'pic',label:'Picture',type:'select',def:'Random',opts:['Random',...DIGPIC.map(p=>p[0])]},
     {id:'depth',label:'Sand depth',type:'select',def:'normal',opts:['shallow','normal','deep']},
     {id:'hard',label:'Hard mode: no faint picture on the board to follow',type:'check',def:false},
     {id:'adv',label:'Advantage: 2 pieces already on the board',type:'check',def:false}],
@@ -308,7 +311,7 @@ const DIG={
   mount(api){
     const o=api.opts,N=o.grid==='4x4'?4:3,r=mkRng(api.seed),S=270,PS=S/N,total=N*N;
     const ERASE=({shallow:.34,normal:.2,deep:.12})[o.depth]||.2;
-    /* puzzle picture: a tribal sunset emblem, clearly one way up */
+    /* the drawn sunset only shows if the thumbnail cannot load */
     const img=document.createElement('canvas');img.width=S*3;img.height=S*3;
     {const g=img.getContext('2d');g.scale(3,3);const gr=g.createLinearGradient(0,0,0,S);gr.addColorStop(0,'#3b1f5a');gr.addColorStop(.45,'#ff7a3a');gr.addColorStop(.62,'#ffd06a');g.fillStyle=gr;g.fillRect(0,0,S,S);
       g.fillStyle='#ffe9a8';g.beginPath();g.arc(190,160,46,0,7);g.fill();
@@ -319,8 +322,10 @@ const DIG={
       g.fillStyle='#6b4a2b';g.fillRect(218,150,8,80);g.fillStyle='#ff8a1f';g.beginPath();g.moveTo(222,118);g.quadraticCurveTo(238,140,222,152);g.quadraticCurveTo(206,140,222,118);g.fill();g.fillStyle='#ffd34a';g.beginPath();g.arc(222,142,6,0,7);g.fill();
       g.fillStyle='#fff';g.font='54px "Lilita One",sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=6;g.strokeStyle='#3b1f5a';g.strokeText('BPG',135,44);g.fillText('BPG',135,44);
       g.strokeStyle='#3b2410';g.lineWidth=6;g.strokeRect(3,3,S-6,S-6)}
-    const pieces=[];for(let i=0;i<total;i++){const c=document.createElement('canvas');c.width=PS*3;c.height=PS*3;const g=c.getContext('2d');g.scale(3,3);rrect(g,.6,.6,PS-1.2,PS-1.2,5);g.save();g.clip();g.drawImage(img,(i%N)*PS*3,Math.floor(i/N)*PS*3,PS*3,PS*3,0,0,PS,PS);g.fillStyle=lin(g,0,0,0,PS*.16,'rgba(255,255,255,.4)','rgba(255,255,255,0)');g.fillRect(0,0,PS,PS*.16);g.fillStyle=lin(g,0,PS*.86,0,PS,'rgba(0,0,0,0)','rgba(0,0,0,.35)');g.fillRect(0,PS*.86,PS,PS*.14);g.restore();rrect(g,1,1,PS-2,PS-2,5);g.strokeStyle='#22180f';g.lineWidth=2;g.stroke();
+    const pieces=[];const cut=(c,i)=>{const g=c.getContext('2d');g.setTransform(3,0,0,3,0,0);g.clearRect(0,0,PS,PS);rrect(g,.6,.6,PS-1.2,PS-1.2,5);g.save();g.clip();g.drawImage(img,(i%N)*PS*3,Math.floor(i/N)*PS*3,PS*3,PS*3,0,0,PS,PS);g.fillStyle=lin(g,0,0,0,PS*.16,'rgba(255,255,255,.4)','rgba(255,255,255,0)');g.fillRect(0,0,PS,PS*.16);g.fillStyle=lin(g,0,PS*.86,0,PS,'rgba(0,0,0,0)','rgba(0,0,0,.35)');g.fillRect(0,PS*.86,PS,PS*.14);g.restore();rrect(g,1,1,PS-2,PS-2,5);g.strokeStyle='#22180f';g.lineWidth=2;g.stroke()};
+    for(let i=0;i<total;i++){const c=document.createElement('canvas');c.width=PS*3;c.height=PS*3;cut(c,i);
       pieces.push({i,c,rot:Math.floor(r()*4),x:0,y:0,bx:0,by:0,found:false,locked:false,anim:0})}
+    {const ph=new Image();ph.onload=()=>{const g=img.getContext('2d');g.setTransform(1,0,0,1,0,0);g.drawImage(ph,0,0,S*3,S*3);pieces.forEach(p=>cut(p.c,p.i))};ph.src=(DIGPIC.find(p=>p[0]===o.pic)||DIGPIC[Math.floor(mkRng(api.seed+77)()*DIGPIC.length)])[1]}
     const BX=(W-S)/2,BY=46;
     const advIdx=o.adv?[0,total-1]:[];
     advIdx.forEach(i=>{const p=pieces[i];p.found=p.locked=true;p.rot=0;p.x=BX+(i%N)*PS;p.y=BY+Math.floor(i/N)*PS});
@@ -366,7 +371,7 @@ const DIG={
         }else{
           scene(g,'sandtop',0,'#ecd08a');pframe(g,BX,BY,S,S,12,'#3b2714');
           g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1;for(let i=1;i<N;i++){g.beginPath();g.moveTo(BX+i*PS,BY);g.lineTo(BX+i*PS,BY+S);g.moveTo(BX,BY+i*PS);g.lineTo(BX+S,BY+i*PS);g.stroke()}
-          if(!o.hard){g.globalAlpha=.1;g.drawImage(img,BX,BY,S,S);g.globalAlpha=1}
+          if(!o.hard){g.globalAlpha=.16;g.drawImage(img,BX,BY,S,S);g.globalAlpha=1}
           pieces.forEach(p=>{if(!p.found)return;const big=p.locked||(st.drag&&st.drag.p===p&&st.drag.big),sz=big?PS:PS*.72;
             g.save();g.translate(p.x+sz/2,p.y+sz/2);g.rotate(p.rot*Math.PI/2);if(!p.locked){g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=8;g.shadowOffsetY=3}g.drawImage(p.c,-sz/2,-sz/2,sz,sz);g.restore()});
           txt(g,'Drag onto the board · tap to turn',W/2,20,16,'#fff3d2');

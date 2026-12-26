@@ -69,8 +69,8 @@ window.oneHost=function(name){return new Promise(function(ok){if(!navigator.lock
     b.onclick=function(){d.remove();ok();navigator.locks.request(key,{steal:true},hold).catch(function(){location.reload()})}}).catch(function(){location.reload()})})};
 </script>
 <script type="module">
-import * as L from './lg-core.js?v=22';
-import { SKILL, HEARTS } from './lg-games.js?v=22';
+import * as L from './lg-core.js?v=23';
+import { SKILL, HEARTS } from './lg-games.js?v=23';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
