@@ -84,8 +84,6 @@ import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
-/* Sam: He has to be penalized! */
-addEventListener('penalized',()=>{try{const a=new Audio('snd/penal.mp3');a.play().catch(()=>{})}catch(e){}});
 const {esc,fmt}=S;const $=id=>document.getElementById(id);
 await S.init('stream');
 const isl=createIsland({...SPR,...SPR2});
@@ -169,7 +167,7 @@ const frame=now=>{const dt=Math.min(.1,(now-last)/1000);last=now;tm+=dt;
   const ph=st.phase||'lobby',tr=st.tribal||{};
   if(st.arcade)$('ph').textContent=({lobby:'Arcade · join in!',prechallenge:'Next game',challenge:'Mini game',results:'Results'}[ph]||'Arcade')+(st.played||ph==='challenge'||ph==='prechallenge'?' · Game '+((st.played||0)+(ph==='results'?0:1)):'');else
   $('ph').textContent=(PH[ph]||'')+(st.round&&ph!=='over'?' · Day '+st.round:'')+((ph==='camp'||ph==='lobby')&&zoneName&&!(ph==='camp'&&zoneName==='Camp')?' · '+zoneName:'');
-  const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clk').textContent=left!=null&&left>0&&(!(ph==='tribal'||ph==='final')||(tr.stage==='talk'))?fmt(left):'';
+  const left=st.endsAt?(st.endsAt-S.now())/1000:null;$('clk').textContent=left!=null&&left>0&&!(ph==='challenge'&&(G.gameById((st.challenge||{}).id)||{}).noClock)&&(!(ph==='tribal'||ph==='final')||(tr.stage==='talk'))?fmt(left):'';
   const atTribal=ph==='tribal'||ph==='final';
   /* map or tribal backdrop */
   const wOn=watching(ph);$('gcv').style.display=wOn?'block':'none';if(!wOn)wat=null;

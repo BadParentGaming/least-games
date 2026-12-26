@@ -69,8 +69,8 @@ window.oneHost=function(name){return new Promise(function(ok){if(!navigator.lock
     b.onclick=function(){d.remove();ok();navigator.locks.request(key,{steal:true},hold).catch(function(){location.reload()})}}).catch(function(){location.reload()})})};
 </script>
 <script type="module">
-import * as L from './lg-core.js?v=18';
-import { SKILL, HEARTS } from './lg-games.js?v=19';
+import * as L from './lg-core.js?v=20';
+import { SKILL, HEARTS } from './lg-games.js?v=20';
 const { GAMES, esc, avatar, nameOf, fmtClock, RIGGED, RIGGED_OPP } = L;
 
 let players = {}, state = {}, plan = null, live = {}, inputs = {}, scores = {}, lastSkill = null, hostonly = {}, juryInputs = {};
@@ -220,24 +220,34 @@ function rankList(order, cutTo, extra = () => '') {
   return h;
 }
 
+/* the referee for a community mini game sits in a hidden frame while that game is loaded */
+let refEl = null;
+function refFrame() {
+  const g = state.game, want = !!(g && g.mini && ['intro', 'playing'].includes(g.status));
+  if (want && !refEl) { refEl = document.createElement('iframe'); refEl.src = L.miniPage('ref.html'); refEl.title = 'Mini game referee'; refEl.style.cssText = 'position:absolute;width:2px;height:2px;opacity:0;border:0;pointer-events:none'; document.body.append(refEl); }
+  else if (!want && refEl && !refEl.dataset.bye) { const f = refEl; f.dataset.bye = 1; refEl = null; setTimeout(() => { f.remove(); if (!(state.game && state.game.mini && state.game.status === 'playing')) ['state', 'cs', 'live', 'pos'].forEach((k) => L.remove('live/mini_' + k)); }, 4000); }
+}
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.miniDone && state.game && e.data.miniDone === state.game.key) towerFinish(); });
+const scoreOf = (g, r) => (g.mini ? esc((live[r.uid] || {}).lab || '') : fmtScore(g.type, r.s));
 function towerCtl(g) {
   const nm = esc(GAMES[g.type].name), sk = 'secs_' + g.type;
   if (g.type === 'tower' && ui[sk] == null) ui[sk] = ui.towerSecs;
   if (ui[sk] == null) ui[sk] = GAMES[g.type].secs || 120;
   if (g.status === 'intro') return `<p class="dim">Rules are showing. Start when everyone's ready.</p>
-    <div class="row">Length <input class="sm" type="number" min="20" max="900" data-ui="${sk}" value="${ui[sk]}"> sec</div>
+    ${g.mini && !GAMES[g.type].secs ? '<p class="dim">This one has no clock. It ends when the game is over.</p>' : `<div class="row">Length <input class="sm" type="number" min="20" max="900" data-ui="${sk}" value="${ui[sk]}"> sec</div>`}
+    ${g.mini && GAMES[g.type].max && aliveUids().length > GAMES[g.type].max ? `<p style="color:var(--red)">This game works with up to ${GAMES[g.type].max} players.</p>` : ''}
     ${g.type === 'bridge' ? `<div class="row">Mode <select data-ui="brMode">${[['normal', 'Normal'], ['memory', 'From memory (the glass goes blank after a fall)']].map(([v, l]) => `<option value="${v}" ${v === (ui.brMode || 'normal') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
     ${g.type === 'dalgona' ? `<div class="row">Difficulty <select data-ui="dgDiff">${['easy', 'normal', 'hard'].map((d) => `<option value="${d}" ${d === (ui.dgDiff || 'normal') ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></div>` : ''}
     ${cutAdjust(g)}<div class="btns"><button class="btn go" data-act="towerStart">Start ${nm}</button></div>`;
   const order = L.rankTower(aliveUids(), live);
   if (g.status === 'playing') {
     const playing = aliveUids().filter((u) => live[u]).length;
-    return `<p class="dim">${playing}/${aliveUids().length} players in. Live ranking:</p>${rankList(order, g.cutTo, (r) => `<b>${fmtScore(g.type, r.s)}</b>${r.dead ? ' 💥' : ''}`)}
+    return `<p class="dim">${playing}/${aliveUids().length} players in. Live ranking:</p>${rankList(order, g.cutTo, (r) => `<b>${scoreOf(g, r)}</b>${r.dead ? ' 💥' : ''}`)}
       ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerEnd">End now</button></div>`;
   }
   if (g.status === 'results') {
     const ord = (g.ranking || []).map((u) => ({ uid: u, s: (live[u] || {}).s ?? (live[u] || {}).h ?? 0 }));
-    return `<p class="dim">Final ranking is on the overlay. Adjust the cut if you need to, then confirm.</p>${rankList(ord, g.cutTo, (r) => `<b>${fmtScore(g.type, r.s)}</b>`)}
+    return `<p class="dim">Final ranking is on the overlay. Adjust the cut if you need to, then confirm.</p>${rankList(ord, g.cutTo, (r) => `<b>${scoreOf(g, r)}</b>`)}
       ${cutAdjust(g)}<div class="btns"><button class="btn red" data-act="towerConfirm">Eliminate ${ord.length - g.cutTo} player${ord.length - g.cutTo === 1 ? '' : 's'}</button></div>`;
   }
   return '';
@@ -935,10 +945,10 @@ function payoutsCard() {
 // Games that always send exactly half the players home
 const HALF_GAMES = ['marbles', 'poison'];
 // How the dock groups each game (Marbles counts as a skill game here)
-const dockKind = (k) => (k === 'marbles' || k === 'hearts' ? 'skill' : (GAMES[k] || {}).kind);
+const dockKind = (k) => (k === 'marbles' || k === 'hearts' ? 'skill' : (GAMES[k] || {}).mini ? 'mini' : (GAMES[k] || {}).kind);
 const gameClass = (k) => (HALF_GAMES.includes(k) ? 'half' : dockKind(k) === 'social' ? 'social' : '');
 // Dropdown sections: skill games, social games, then the finale
-const GAME_GROUPS = [['Skill games', 'skill'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind && !GAMES[k].retired)]);
+const GAME_GROUPS = [['Skill games', 'skill'], ['Mini games', 'mini'], ['Social games', 'social'], ['Finale', 'finale']].map(([label, kind]) => [label, Object.keys(GAMES).filter((k) => dockKind(k) === kind && !GAMES[k].retired)]);
 // How many players this plan line sends home (null if not planned yet)
 const outCount = (it) => (it.from != null && it.cutTo != null && it.type !== 'buyout' && it.type !== 'finale' ? Math.max(0, it.from - it.cutTo) : null);
 function planCard() {
@@ -1034,7 +1044,12 @@ async function act(a, el) {
     case 'cut-': G({ cutTo: Math.max(1, g.cutTo - 1) }); break;
     case 'cut+': G({ cutTo: Math.min(g.from, g.cutTo + 1) }); break;
     case 'towerStart': {
-      const t = L.now();
+      const t = L.now(), M = GAMES[g.type];
+      if (M.mini) {
+        const secs = M.secs ? Math.max(20, Number(ui['secs_' + g.type]) || M.secs) : 0, at = t + 8000, o = { ...M.opts };
+        if (secs) o.time = secs; if (M.words) o.word = M.words[Math.floor(Math.random() * M.words.length)];
+        G({ status: 'playing', mini: M.mini, mopts: o, seed: Math.floor(Math.random() * 1e9), startedAt: at, endsAt: secs ? at + secs * 1000 : null }); break;
+      }
       G({ status: 'playing', seed: Math.floor(Math.random() * 1e9), startedAt: t + 4000, endsAt: t + 4000 + (ui['secs_' + g.type] || GAMES[g.type].secs || 120) * 1000, ...(g.type === 'dalgona' ? { diff: ui.dgDiff || 'normal' } : {}), ...(g.type === 'bridge' ? { diff: ui.brMode || 'normal' } : {}) });
       break;
     }
@@ -1275,6 +1290,7 @@ async function loadGame() {
   cutTo = Math.max(1, cutTo);
   const key = 'g' + (step + 1) + '_' + Date.now().toString(36);
   const game = { key, type: it.type, step, from: n, cutTo, status: 'intro' };
+  if (GAMES[it.type].mini) game.mini = GAMES[it.type].mini;
   if (it.type === 'sacrifice') game.groups = makeGroups();
   if (it.type === 'circle') { game.round = 0; game.gives = {}; }
   if (it.type === 'train') { game.seats = Math.max(1, n - cutTo); game.captain = bestAlive()[0]; }
@@ -1410,7 +1426,8 @@ function tick() {
   const g = state.game;
   document.querySelectorAll('[data-ends]').forEach((el) => { const e = Number(el.dataset.ends); el.textContent = e ? fmtClock(e - L.now()) : ''; });
   if (!g) return;
-  if (L.isSkill(g.type) && g.status === 'playing' && L.now() > g.endsAt + 1500) towerFinish();
+  refFrame();
+  if (L.isSkill(g.type) && g.status === 'playing' && g.endsAt && L.now() > g.endsAt + (g.mini ? 5000 : 1500)) towerFinish();
   if (g.type === 'allegiance' && g.status === 'picking' && g.deadline && L.now() > g.deadline + 500) allegianceSave(null);
   if (g.type === 'train' && g.status === 'picking' && g.endsAt && L.now() > g.endsAt + 500) trainTimeout();
   if (g.type === 'marbles' && g.status === 'playing' && L.now() > g.endsAt + 500) marblesTimeout();

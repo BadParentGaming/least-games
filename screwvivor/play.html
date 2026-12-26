@@ -133,8 +133,6 @@ import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks,STEP} from './sv-world.js';
 import * as G from './sv-games.js';
 import {SH} from './sv-shared.js';
-/* Sam: He has to be penalized! */
-addEventListener('penalized',()=>{try{const a=new Audio('snd/penal.mp3');a.play().catch(()=>{})}catch(e){}});
 const {esc,fmt}=S;
 const $=id=>document.getElementById(id);
 
@@ -463,7 +461,7 @@ const frame=now=>{
       if(per>0){const tot=Object.values(priv.work||{}).reduce((a,b)=>a+b,0),part=tot%per;put('wtxt',frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:full?lab+'  You are at the credit limit':lab+'  next credit '+fmt(part)+' / '+fmt(per));wide('wfill',(full?100:part/per*100)+'%')}
       else{put('wtxt',frz?`Screwed! Your job is frozen for ${fmt((priv.cscrew.until-S.now())/1000)}`:lab+'  '+fmt(Math.min(v,need))+' / '+fmt(need)+(v>=need?'  Earned!':''));wide('wfill',Math.min(100,v/need*100)+'%')}}else disp('workbar','none');
     put('phase',(PH[st.phase]||'')+(st.round?' · Day '+st.round:''));
-    const left=st.endsAt?(st.endsAt-S.now())/1000:null;put('clock',left!=null&&left>0?fmt(left):'');
+    const left=st.endsAt?(st.endsAt-S.now())/1000:null;put('clock',left!=null&&left>0&&!(st.phase==='challenge'&&(G.gameById((st.challenge||{}).id)||{}).noClock)?fmt(left):'');
     put('cred',((st.credits||{})[ME]||0)+'/'+(st.cap||5)+' cr');
     if(sheetMode==='chat'&&chatWith){const nk=nearby().includes(chatWith)+':'+!!working(chatWith)+':'+!!myP.work+':'+(priv.cscrew&&priv.cscrew.type==='mute'&&priv.cscrew.until>S.now());if(nk!==frame.nk){frame.nk=nk;renderChat()}}
   }

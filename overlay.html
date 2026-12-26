@@ -40,6 +40,9 @@
   .tw .h{font:400 30px 'Luckiest Guy',Impact;color:var(--gold)}
   .tw .rk{position:absolute;top:6px;left:8px;font:400 34px 'Luckiest Guy',Impact;text-shadow:0 2px 4px #000}
   .tw .boom{position:absolute;top:6px;right:8px;font-size:30px}
+  #mres{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+  .mt{font:400 58px 'Luckiest Guy',Impact;color:var(--gold);text-shadow:0 4px 0 #05506a}.mg{column-gap:30px}
+  .mr{display:flex;align-items:center;gap:14px;background:#000a;border:2px solid #2fd6ff55;border-radius:12px;margin-bottom:6px;padding:0 16px;break-inside:avoid;font:700 23px Inter}.mr b{width:38px;color:var(--gold);font:400 28px 'Luckiest Guy',Impact}.mr .nm{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mr i{font-style:normal;color:var(--gold)}.mr.cut{border-color:var(--red);background:#2a0008cc}.mr.line{margin-top:16px;box-shadow:0 -11px 0 -7px var(--red)}
   /* red light track */
   #track{position:absolute;inset:0;display:flex;gap:20px}
   .doll{width:220px;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:background .15s;flex:none}
@@ -179,12 +182,12 @@
 <div id="splash"></div>
 
 <script type="module">
-import * as L from './lg-core.js?v=18';
+import * as L from './lg-core.js?v=20';
 import SFX_BOX from './sfx-box.js?v=7';
 import * as S from './lg-sfx.js?v=18';
 const boxSound = new Audio(SFX_BOX); boxSound.preload = 'auto';
 let drumPlayed = '';
-import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=18';
+import { SKILL, lightSchedule, lightAt, HEARTS } from './lg-games.js?v=20';
 let CHICKIE_BIG = ''; import('./lg-heads.js?v=18').then((m) => { CHICKIE_BIG = m.CHICKIE_BIG || ''; }).catch(() => {});
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 const params = new URLSearchParams(location.search);
@@ -266,6 +269,7 @@ function render() {
   const wn = allUids().length, wsz = wn <= 8 ? 66 : wn <= 16 ? 52 : wn <= 24 ? 44 : 38;
   const wall = $('wall'); wall.style.setProperty('--ww', (wsz + 34) + 'px'); wall.style.setProperty('--wf', (wsz > 50 ? 14 : 12) + 'px'); wall.style.setProperty('--wx', Math.round(wsz * 0.85) + 'px');
   wall.innerHTML = allUids().map((u) => `<div class="w ${players[u].status}">${avatar(players[u], wsz, u)}<div class="n">${esc(nameOf(players[u]))}</div></div>`).join('');
+  miniFrame(g);
   const sig = JSON.stringify([state.phase, g && g.key, g && g.type, g && g.status, g && g.round]);
   if (sig !== stageSig) { stageSig = sig; buildStage(); }
   else updateStage();
@@ -283,7 +287,7 @@ function buildStage() {
   const info = GAMES[g.type] || {};
   if (g.status === 'intro' && !['sacrifice', 'finale', 'buyout', 'marbles', 'lifeboat', 'poison'].includes(g.type)) {
     st.innerHTML = `<div class="center"><div class="huge">${esc(info.name)}</div>
-      <div class="rules">${esc(info.rules)}</div>
+      ${info.mini ? `<div class="rules" style="display:flex;gap:30px;align-items:center;text-align:left;font-size:${info.rules.length > 420 ? 25 : 30}px;line-height:1.35"><img src="../community-games/img/th_${info.mini}.webp" alt="" style="width:560px;border-radius:16px;border:4px solid var(--cyan);flex:none" onerror="this.remove()"><div>${esc(info.rules)}</div></div>` : `<div class="rules">${esc(info.rules)}</div>`}
       <div class="sub" style="margin-top:26px">${g.from} players · <span style="color:var(--gold)">${g.cutTo} survive</span></div></div>`;
     return;
   }
@@ -291,6 +295,7 @@ function buildStage() {
     st.innerHTML = `<div class="center"><div class="huge">${esc(info.name)}</div><div class="sub">is over. ${aliveUids().length} players remain.</div></div>`;
     return;
   }
+  if (g.mini) { st.innerHTML = g.status === 'results' ? `<div id="mres"></div>` : ''; return drawSkill(true); }
   if (g.type === 'redlight') { st.innerHTML = `<div id="track"></div>`; return drawSkill(true); }
   if (L.isSkill(g.type)) { st.innerHTML = `<div id="towers"></div>`; return drawSkill(true); }
   if (g.type === 'allegiance') { st.innerHTML = `<div id="ally"></div>`; return updateStage(); }
@@ -335,7 +340,19 @@ function updateStage() {
 
 /* ---------------- towers ---------------- */
 let towerSig = '';
-function drawSkill(rebuild) { const g = state.game; if (!g) return; if (g.type === 'redlight') return drawTrack(rebuild); return drawTowers(rebuild); }
+/* a community mini game fills the screen while it is played, then its order comes back here for the cut */
+let mf = null;
+function miniFrame(g) {
+  const want = g && GAMES[g.type] && GAMES[g.type].mini && ['intro', 'playing'].includes(g.status);
+  if (want && !mf) { mf = document.createElement('iframe'); mf.src = L.miniPage('stream.html') + (camsOn ? '' : '&cams=0'); mf.allow = 'autoplay'; mf.style.cssText = 'position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;z-index:15;background:transparent;opacity:0;transition:opacity .5s'; $('stage').parentElement.append(mf); }
+  if (!want && mf) { const f = mf; mf = null; f.style.opacity = 0; setTimeout(() => f.remove(), 700); }
+  if (mf) mf.style.opacity = g.status === 'playing' ? 1 : 0;
+}
+function drawMini(g) {
+  const b = $('mres'); if (!b) return; const R = g.ranking || [], two = R.length > 10;
+  b.innerHTML = `<div class="mt">${esc(GAMES[g.type].name)}</div><div class="mg" style="columns:${two ? 2 : 1};width:${two ? 1560 : 900}px">${R.map((u, i) => `<div class="mr ${i >= g.cutTo ? 'cut' : ''} ${i === g.cutTo ? 'line' : ''}" style="height:${two ? Math.min(52, 560 / Math.ceil(R.length / 2)) : Math.min(58, 580 / R.length)}px"><b>${i + 1}</b>${avatar(players[u], 36, u)}<span class="nm">${esc(nameOf(players[u]))}</span><i>${esc((live[u] || {}).lab || '')}</i></div>`).join('')}</div>`;
+}
+function drawSkill(rebuild) { const g = state.game; if (!g) return; if (GAMES[g.type] && GAMES[g.type].mini) return drawMini(g); if (g.type === 'redlight') return drawTrack(rebuild); return drawTowers(rebuild); }
 function fmtScore(type, s) { s = s || 0; if (type === 'redlight' || type === 'dalgona') return Math.floor(s) + '%'; if (type === 'memory') return 'Lv ' + s; if (type === 'bridge') return 'Step ' + s; if (type === 'steady') return s + ' m'; return s; }
 function drawTowers(rebuild) {
   const g = state.game; const box = $('towers');

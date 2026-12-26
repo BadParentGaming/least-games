@@ -197,3 +197,9 @@ Notes:
 
 - Players' tower heights come from their own phones. A determined cheater with browser dev tools could fake a score. That's fine for a community show, but worth knowing.
 - If a player clears their browser or switches devices, they come back as a new player. Kick the old entry in the host panel.
+
+---
+
+## Mini games
+
+The round plan has a **Mini games** section with 41 community mini games. They load, start, rank and cut exactly like the skill games. The games themselves come from the community games site, so there is one copy to look after. Players who are out watch these on the stream and still make their jury pick.
