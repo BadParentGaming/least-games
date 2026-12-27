@@ -30,7 +30,7 @@ export function createPlanner({ E, say }) {
   const plan = () => E.eng.plan || {}, put = (p) => E.setPlan(p);
   const count = () => Object.values(E.players || {}).filter((p) => p && (p.status || 'alive') === 'alive').length;
   const planN = () => Math.max(3, Math.min(32, Number(plan().n) || Math.max(count(), 0) || 12));
-  const fresh = (gm) => { const o = G.defaults(gm); delete o.adv; return { id: gm.id, opts: o, sell: { own: true, head: false, late: true, fog: true } }; };
+  const fresh = (gm) => { const o = Object.assign(G.defaults(gm), E.saved ? E.saved(gm.id) : {}); delete o.adv; return { id: gm.id, opts: o, sell: { own: true, head: false, late: true, fog: true } }; };
   const secs = (x) => { const gm = x && G.gameById(x.id); if (!gm) return 0; try { return G.limitOf(gm, Object.assign(G.defaults(gm), x.opts || {})); } catch (e) { return 120; } };
 
   /* what already happened, then what is still to come */

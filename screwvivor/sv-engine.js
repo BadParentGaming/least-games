@@ -148,6 +148,7 @@ export function createEngine(ui) {
     if (!L.some((x) => x.n === n)) return { slot: 'p' + n, g: P['p' + n] || null };
     return eng.buyback && !L.some((x) => x.slot === 'bonus') ? { slot: 'bonus', g: P.bonus || null } : null;
   }
+  let savedOpts = null; // what the host page remembers about each game's settings
   function pickGame() {
     const sl = planned(), took = (g, src) => { if (!eng.settings.arcade) (eng.chalLog = eng.chalLog || []).push({ n: alive().length, slot: sl ? sl.slot : '', id: g.id, day: eng.round, src }); return g; };
     if (eng.nextGame && G.gameById(eng.nextGame.id) && !G.tooEarly(eng.nextGame.id, doneN())) { const g = eng.nextGame; eng.nextGame = null; return took(g, 'pick'); }
@@ -158,7 +159,7 @@ export function createEngine(ui) {
     /* a random game is one that has not been played yet and is not coming up later in the plan */
     if (!eng.settings.arcade) { const no = new Set((eng.chalLog || []).map((x) => x.id)); Object.keys(eng.plan || {}).forEach((k) => { if (eng.plan[k] && eng.plan[k].id) no.add(eng.plan[k].id); }); const f = pool.filter((g) => !no.has(g.id)); if (f.length) pool = f; }
     const gm = pool[Math.floor(Math.random() * pool.length)] || fits[0];
-    return took({ id: gm.id, opts: G.defaults(gm) }, 'random');
+    return took({ id: gm.id, opts: Object.assign(G.defaults(gm), savedOpts ? savedOpts(gm.id) : {}) }, 'random');
   }
   function startPreChallenge() {
     const g = pickGame(), gm = G.gameById(g.id), o = Object.assign(G.defaults(gm), g.opts || {}); delete o.adv;
@@ -539,6 +540,7 @@ export function createEngine(ui) {
   }
 
   return {
+    set saved(f) { savedOpts = f; }, get saved() { return savedOpts; },
     boot, next, startGame, drawRocks, agree, readNext,
     input(u, m) { onInput(u, 'bot', m); }, get sx() { return sx; },
     get eng() { return eng; }, get players() { return players; }, get pos() { return pos; }, get live() { return live; }, get dm() { return dm; },
@@ -559,7 +561,7 @@ export function createEngine(ui) {
     kick(u) { S.remove('players/' + u); S.remove('pos/' + u); },
     resetBoard() { eng.board = {}; eng.lastPts = null; eng.played = 0; publish(); },
     toLobby,
-    reset: async () => { const plan = eng.plan; eng = fresh(); if (plan) eng.plan = plan; save(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
+    reset: async () => { const plan = eng.plan, set = eng.settings; eng = fresh(); eng.settings = Object.assign(eng.settings, set); if (plan) eng.plan = plan; save(); proc.clear(); eng.claimSince = now(); await Promise.all(['players', 'pos', 'live', 'inputs', 'private', 'dm', 'joinkeys'].map((p) => S.remove(p))); publish(); },
     markClaimsFromNow() { eng.claimSince = now(); }
   };
 }

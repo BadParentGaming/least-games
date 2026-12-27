@@ -88,6 +88,7 @@ body.blind .secret::after{content:"Hidden while the game runs itself";display:bl
       <section class="box" id="chBox"><h2>Challenge</h2>
         <div class="row"><select class="inp" id="gSel" style="flex:1"></select></div>
         <div class="form" id="gForm"></div>
+        <button class="s" id="gReset" hidden style="margin-top:8px">Back to the normal settings</button>
         <div class="row" id="sellRow"><label class="note"><input type="checkbox" id="sellOwn" checked> Sell this game's advantage</label><label class="note"><input type="checkbox" id="sellHead"> Sell a 3-second head start</label><label class="note"><input type="checkbox" id="sellLate" checked> Screw: late start</label><label class="note"><input type="checkbox" id="sellFog" checked> Screw: fogged screen</label></div>
         <div class="row"><button id="gUse">Use for the next challenge</button><span class="note" id="gNext"></span><button class="s" id="gBack" hidden>Undo</button><button class="s" id="gPlan">Plan the season</button></div>
         <p class="note">Pick a game here to change only the next challenge. It wins over the season plan.</p>
@@ -174,18 +175,25 @@ async function start(){
   $('dlLog').onclick=downloadLog;
   /* challenge picker */
   G.GAMES.forEach(g=>{const o=document.createElement('option');o.value=g.id;o.textContent=g.name+(G.SHARED.has(g.id)?' (everyone on one board)':'');$('gSel').append(o)});
+  /* every change you make to a game's settings is kept, and is there the next time you pick that game. (A secret word is not: it would be the same word twice.) */
+  const MEM=await S.get('hostonly/gameOpts')||{},keepable=s=>s.id!=='word'&&s.id!=='adv'&&s.id!=='bots';
+  const recall=id=>{const gm=G.gameById(id),m=MEM[id]||{},o={};if(gm)gm.settings.filter(keepable).forEach(s=>{const v=m[s.id];if(v!==undefined&&v!==null&&(s.type!=='select'||s.opts.includes(v)))o[s.id]=v});return o};
+  const remember=(id,s,v)=>{if(!keepable(s))return;(MEM[id]=MEM[id]||{})[s.id]=v;S.set('hostonly/gameOpts/'+id+'/'+s.id,v);E.saved=recall;backB(id)},backB=id=>{const b=$('gReset');if(b)b.hidden=!Object.keys(recall(id)).length};E.saved=recall;
+  {const b=$('botN'),k='bpg-bots'+location.pathname;try{b.value=localStorage.getItem(k)||b.value}catch(e){}b.addEventListener('change',()=>{try{localStorage.setItem(k,b.value)}catch(e){}})}
   let gOpts={};
   const HIDE_SET=(gm,s)=>s.id==='adv'||s.id==='bots'||(gm.id==='plinko'&&s.id==='mode');
-  const buildG=()=>{const gm=G.gameById($('gSel').value);gOpts=G.defaults(gm);delete gOpts.adv;
+  const buildG=()=>{const gm=G.gameById($('gSel').value);gOpts=Object.assign(G.defaults(gm),recall(gm.id));delete gOpts.adv;backB(gm.id);
     $('gForm').innerHTML=gm.settings.filter(s=>!HIDE_SET(gm,s)).map(s=>{const id='go-'+s.id,v=gOpts[s.id];
       if(s.type==='check')return `<label for="${id}">${esc(s.label)}</label><input type="checkbox" id="${id}" ${v?'checked':''} style="width:22px;height:22px">`;
       if(s.type==='select')return `<label for="${id}">${esc(s.label)}</label><select id="${id}">${s.opts.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
       if(s.type==='area')return `<label for="${id}">${esc(s.label)}</label><textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`;
       return `<label for="${id}">${esc(s.label)}</label><input id="${id}" type="${s.type==='number'?'number':'text'}" value="${esc(v)}">`}).join('')+
       (gm.settings.some(s=>s.id==='adv')?`<label>Advantage players can buy</label><span class="note">${esc(gm.settings.find(s=>s.id==='adv').label.replace(/^Advantage:\s*/,''))}</span>`:'');
-    gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value}})};
+    gm.settings.filter(s=>!HIDE_SET(gm,s)).forEach(s=>{const el=$('go-'+s.id);el.onchange=el.oninput=()=>{gOpts[s.id]=s.type==='check'?el.checked:s.type==='number'?Number(el.value):s.id==='word'?el.value.toUpperCase().trim():el.value;remember(gm.id,s,gOpts[s.id])}})};
   const updSell=()=>{const gm=G.gameById($('gSel').value);const hasOwn=gm.settings.some(s=>s.id==='adv');$('sellOwn').disabled=!hasOwn;const ha=G.headAllowed(gm,gOpts);$('sellHead').disabled=!ha;if(!ha)$('sellHead').checked=false;$('sellLate').disabled=!ha};
-  $('gSel').onchange=()=>{buildG();updSell()};buildG();updSell();$('gForm').addEventListener('change',updSell);
+  $('gReset').onclick=()=>{const id=$('gSel').value;delete MEM[id];S.remove('hostonly/gameOpts/'+id);buildG();updSell();say('Back to the normal settings.')};
+  {const l=await S.get('hostonly/lastPick'),c=await S.get('hostonly/sell');if(l&&G.gameById(l))$('gSel').value=l;['sellOwn','sellHead','sellLate','sellFog'].forEach(k=>{if(c&&c[k]!=null)$(k).checked=!!c[k];$(k).addEventListener('change',()=>S.set('hostonly/sell/'+k,$(k).checked?1:0))})}
+  $('gSel').onchange=()=>{S.set('hostonly/lastPick',$('gSel').value);buildG();updSell()};buildG();updSell();$('gForm').addEventListener('change',updSell);
   $('gPlan').onclick=()=>PL.open();$('gBack').onclick=()=>E.setNextGame(null);
   $('gUse').onclick=()=>{const gm=G.gameById($('gSel').value);const np=Object.values(E.players||{}).filter(p=>p&&(p.status||'alive')==='alive').length,err=G.tooEarly(gm.id,E.doneN())?gm.name+' asks about the people playing, so it cannot be one of the first two games.':gm.max&&np>gm.max?gm.name+' works with up to '+gm.max+' players, and you have '+np+'.':gm.check?gm.check(Object.assign({},gOpts)):'';if(err){say(err);return}E.setNextGame({id:gm.id,opts:Object.assign({},gOpts),sell:{own:$('sellOwn').checked,head:$('sellHead').checked&&!$('sellHead').disabled,late:$('sellLate').checked&&!$('sellLate').disabled,fog:$('sellFog').checked}});say(gm.name+' is next.')};
   /* settings */
