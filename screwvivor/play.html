@@ -100,10 +100,11 @@ body.pc .field{font-size:21px}body.pc .field input,body.pc .row input[type=text]
 body.pc .grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px}body.pc .pick{min-height:152px;font-size:18px}body.pc .pick canvas{width:102px;height:102px}
 body.pc .vgrid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}body.pc .vgrid button{min-height:160px;font-size:20px}body.pc .vgrid canvas{width:96px;height:96px}
 body.pc .acts{right:26px;bottom:26px;gap:12px}body.pc .acts button{min-width:130px;min-height:76px;font-size:25px}body.pc .workbar{width:420px;font-size:19px}
-body.pc #overIn:has(>#chalStage){max-width:none;width:calc(100% - 24px);height:calc(100vh - 24px);margin:12px;padding:10px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);column-gap:24px}
-body.pc #overIn>#chalStage{grid-column:2;grid-row:1/4;width:min(calc((100vh - 60px) * .643),calc(100vw - 640px))!important;margin:auto}
-body.pc #overIn:has(>#chalStage)>div:not([id]):not(.chalbar){grid-column:3;grid-row:1}body.pc #overIn>.chalbar{grid-column:3;grid-row:2;font-size:27px}
-body.pc #overIn>#chalCtrl{grid-column:3;grid-row:3;align-self:center;align-content:center;max-width:440px;margin:0;gap:12px}body.pc #chalCtrl .note{font-size:19px}body.pc #chalCtrl button.big{min-height:80px;font-size:26px}body.pc #chalCtrl button:not(.big){font-size:22px;min-height:58px}body.pc #chalCtrl button.tile{font-size:30px}body.pc #chalCtrl [id$=Pad]{max-width:400px!important}
+body.pc #over:has(#chalStage){overflow:hidden}body.pc #overIn:has(>#chalStage){--cw:clamp(250px,23vw,430px);max-width:none;width:100%;margin:0;padding:0;border:0}
+body.pc #overIn>#chalStage{position:fixed;inset:0;width:100vw!important;height:100vh;aspect-ratio:auto;margin:0;border:0;border-radius:0;box-shadow:none}
+body.pc #overIn>.chalbar,body.pc #overIn>#chalCtrl{position:fixed;z-index:3;right:14px;width:var(--cw);background:#0f0820c4;border:2px solid #8b6bd0aa;border-radius:18px;box-shadow:0 6px 22px #0007}body.pc #overIn>.chalbar{top:14px;padding:6px 14px;font-size:26px;align-items:center;gap:12px}
+body.pc #overIn:has(>#chalStage)>div:not([id]):not(.chalbar){position:fixed;z-index:4;left:14px;top:14px;max-width:min(360px,26vw)}
+body.pc #overIn>#chalCtrl{bottom:14px;margin:0;padding:14px;gap:12px;max-height:calc(100vh - 110px);overflow:auto}body.pc #overIn>#chalCtrl:empty{display:none}body.pc #chalCtrl .note{font-size:17px;line-height:1.3;color:#e4dafc}body.pc #chalCtrl button.big{min-height:80px;font-size:26px}body.pc #chalCtrl button:not(.big){font-size:22px;min-height:58px}body.pc #chalCtrl button.tile{font-size:30px}body.pc #chalCtrl [id$=Pad]{max-width:400px!important}
 body.pc #chalMsg{font-size:110px}body.pc #chalMsg small{font-size:26px}
 </style>
 </head>
@@ -424,7 +425,7 @@ const renderChal=()=>{
     pub:x=>{const n=performance.now(),k=JSON.stringify(x);if(k===pubLast||n-pubT<100)return;pubT=n;pubLast=k;S.set('live/'+ME,Object.assign({seed:c.seed},x))}}:null;
   /* the tape of this phone's game, so the stream can show it being played */
   const tapeHead=shared?0:((c.head||{})[ME]?3:0)-(scr==='late'?3:0);let tn=0;const tid=Math.random().toString(36).slice(2,8);const tape=!shared||shared.own?b=>{const k='c'+String(tn).padStart(4,'0');(tn++?S.set('pos/'+ME+'/tp/c/'+k,b):S.set('pos/'+ME+'/tp',{seed:c.seed,id:tid,adv:bought?1:0,head:tapeHead,c:{[k]:b}})).catch(()=>{})}:null;
-  chal=G.runChallenge({tape,canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:tapeHead,fog:scr==='fog',mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
+  chal=G.runChallenge({tape,canvas:$('chalCv'),ctrlEl:$('chalCtrl'),msgEl:$('chalMsg'),statEl:$('chalStat'),clockEl:$('chalClk'),gameId:c.id,opts:c.opts,seed:c.seed,t0,adv:!!bought,head:tapeHead,fog:scr==='fog',full:document.body.classList.contains('pc'),mount:shared?shared.mount:null,extra,avatar:(()=>{const c=isl.CH[(players[ME]||{}).ch];return c?{k:c.k,img:c.img,w:c.w,h:c.h,glide:c.glide,bounce:c.bounce}:null})(),
     onReport:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed})),onEnd:s=>S.set('live/'+ME,Object.assign({},s,{seed:c.seed,ended:1}))});
 };
 addEventListener('pointerdown',G.unlock,{once:true});

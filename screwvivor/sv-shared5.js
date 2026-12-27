@@ -267,7 +267,7 @@ export function install(SH, U) {
           /* me */
           if (P.fall <= 0) { const blink = P.inv > 0 && Math.floor(pnow() / 80) % 2; if (!blink) { const pose = P.stun > 0 ? 'stunned' : P.h > 4 ? 'jump' : P.duck ? 'crouch' : P.moving ? null : 'neutral'; if (!drawAv(g, P.x, CB.Y - P.h, P.duck ? 54 : 70, { pose, walk: pose ? null : P.walk, flip: P.face > 0, shadow: true })) { g.fillStyle = '#ff8a2a'; g.beginPath(); g.arc(P.x, CB.Y - P.h - 30, 18, 0, 7); g.fill(); } } }
           drawPops(g, dt); g.restore();
-          if (S.flash > 0) { S.flash -= dt; g.fillStyle = `rgba(255,40,30,${S.flash * 0.5})`; g.fillRect(0, 0, W, H); }
+          if (S.flash > 0) { S.flash -= dt; g.fillStyle = `rgba(255,40,30,${S.flash * 0.5})`; g.fillRect(-(globalThis.__EX||0), 0, 360 + 2 * (globalThis.__EX||0), 560); }
           strip(g, api, Object.assign({}, cs.pts, { [api.me]: S.sc }));
           /* belt direction sign */
           const dirL = v > 0 ? 'BELT  \u25B6  \u25B6  \u25B6' : 'BELT  \u25C0  \u25C0  \u25C0', warn = flipIn < 1.6 && t >= 0;

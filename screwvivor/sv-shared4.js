@@ -173,7 +173,7 @@ export function install(SH, U) {
           /* sky and scenery that scrolls with height */
           const hh = S.cam / 600, sg = g.createLinearGradient(0, 0, 0, H), top = Math.min(1, hh * 0.6);
           scene(g, 'beach', Math.min(0, -300 + S.cam * 0.34), '#7ec8e8');
-          { const up = Math.max(0, Math.min(1, (S.cam - 420) / 900)); if (up > 0) { sg.addColorStop(0, `rgba(12,14,60,${up * 0.95})`); sg.addColorStop(1, `rgba(60,40,120,${up * 0.6})`); g.fillStyle = sg; g.fillRect(0, 0, W, H); const r2 = mkRng(7); for (let i = 0; i < 40; i++) { const sx = r2() * W, sy = (r2() * 900 + S.cam * 0.2 + i * 31) % 560, sr = r2() * 1.5 + 0.4; g.fillStyle = `rgba(255,250,225,${up * (0.6 + 0.4 * Math.sin(t * 2 + i))})`; g.beginPath(); g.arc(sx, sy, sr, 0, 7); g.fill(); } } }
+          { const up = Math.max(0, Math.min(1, (S.cam - 420) / 900)); if (up > 0) { sg.addColorStop(0, `rgba(12,14,60,${up * 0.95})`); sg.addColorStop(1, `rgba(60,40,120,${up * 0.6})`); g.fillStyle = sg; g.fillRect(-(globalThis.__EX||0), 0, 360 + 2 * (globalThis.__EX||0), 560); const r2 = mkRng(7); for (let i = 0; i < 40; i++) { const sx = r2() * W, sy = (r2() * 900 + S.cam * 0.2 + i * 31) % 560, sr = r2() * 1.5 + 0.4; g.fillStyle = `rgba(255,250,225,${up * (0.6 + 0.4 * Math.sin(t * 2 + i))})`; g.beginPath(); g.arc(sx, sy, sr, 0, 7); g.fill(); } } }
           /* ground */
           const gy = TW.BASE + S.cam; if (gy < H + 10) { g.fillStyle = 'rgba(90,56,20,.32)'; g.beginPath(); g.ellipse(188, gy + 26, 118, 12, 0, 0, 7); g.fill(); pblock(g, 180 - 100, gy, 200, 24, '', 'stone', 5); }
           /* tower, swaying a little more the higher it is */
@@ -435,7 +435,7 @@ export function install(SH, U) {
           dead.forEach((d) => { d.l -= dt; const u = Math.max(0, 0.6 - d.l), a = Math.max(0, d.l / 0.6); g.save(); g.translate(d.x + d.dir * 70 * u, d.y - 100 * u + 150 * u * u); g.rotate(u * 11 * d.dir); g.scale(0.62, 0.62); g.globalAlpha = Math.min(1, a * 1.4); critter(g, d.e, 0, 0, t, 0, true); g.restore(); for (let i = 0; i < 3; i++) { const aa = t * 8 + i * 2.09; star5(g, d.x + Math.cos(aa) * 14, d.y - 22 + Math.sin(aa) * 5, 3.8, '#ffe14a'); } }); for (let i = dead.length - 1; i >= 0; i--) if (dead[i].l <= 0) dead.splice(i, 1);
           mal.forEach((m) => { m.l -= dt; const p = Math.min(1, (0.22 - m.l) / 0.16), a0 = -0.9 + 1.5 * p * p; g.save(); g.translate(m.x + 26, m.y - 42); g.rotate(a0); g.globalAlpha = Math.max(0, Math.min(1, m.l * 10 + 1)); g.strokeStyle = O; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 44); g.stroke(); g.strokeStyle = '#b07a3e'; g.lineWidth = 4; g.stroke(); box(g, -13, 38, 26, 16, 4, '#8b919b'); g.restore(); if (p >= 1) { const r = Math.min(16, 5 + (0.22 - m.l) * 50); star5(g, m.x, m.y - 4, r, `rgba(255,240,140,${Math.max(0, (m.l + 0.12) / 0.12 * 0.85)})`); } }); for (let i = mal.length - 1; i >= 0; i--) if (mal[i].l <= -0.12) mal.splice(i, 1);
           drawPops(g, dt); g.restore();
-          if (S.flash > 0) { S.flash -= dt; g.fillStyle = `rgba(255,40,30,${S.flash * 0.55})`; g.fillRect(0, 0, W, H); }
+          if (S.flash > 0) { S.flash -= dt; g.fillStyle = `rgba(255,40,30,${S.flash * 0.55})`; g.fillRect(-(globalThis.__EX||0), 0, 360 + 2 * (globalThis.__EX||0), 560); }
           /* HUD */
           strip(g, api, cs.pts || {});
           panel(g, 10, 48, W - 20, 44, 10); const f = S.tre / 100;

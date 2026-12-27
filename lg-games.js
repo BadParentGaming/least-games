@@ -1,6 +1,6 @@
 // LEAST GAMES v2 skill games: phone engines, overlay renderers and test-bot simulators.
 // Every game reports a score `s` (higher is better); ties go to whoever reached it first (`t`).
-import { rng } from './lg-core.js?v=26';
+import { rng } from './lg-core.js?v=27';
 // Community heads load separately; until they arrive (or if the file is missing) Whack-a-Parent falls back to emoji faces.
 let HEADS = [], FERB = '', CHICKIE = '';
 import('./lg-heads.js?v=18').then((m) => { HEADS = m.HEADS || []; FERB = m.FERB || ''; CHICKIE = m.CHICKIE || ''; }).catch(() => {});
@@ -504,7 +504,7 @@ export function bridgeLayout(seed) { const r = rng(seed + 4242); return Array.fr
 const countdownHtml = (g, n) => `<span class="title" style="font-size:64px">${Math.ceil((g.startedAt - n) / 1000)}</span>`;
 function drawBridgeRows(c, w, h, from, rows, pos, know, broke, side, mode) {
   // rows bottom-to-top; mode 'phone' shows what this player has learned, 'tv' shows progress only
-  const pw = Math.min(w * 0.34, 150), gap = Math.min(w * 0.08, 40), rh = h / (rows + 1);
+  const big = mode === 'phone' && document.body.classList.contains('pc'), pw = Math.min(w * 0.34, big ? h * 0.5 : 150), gap = Math.min(w * 0.08, big ? h * 0.12 : 40), rh = h / (rows + 1);
   const lx = w / 2 - gap / 2 - pw, rx = w / 2 + gap / 2;
   c.fillStyle = '#05070d'; c.fillRect(0, 0, w, h);
   c.fillStyle = '#0c3550'; c.fillRect(w / 2 - gap / 2 - pw - 8, 0, 4, h); c.fillRect(w / 2 + gap / 2 + pw + 4, 0, 4, h);
@@ -528,7 +528,7 @@ function drawBridgeRows(c, w, h, from, rows, pos, know, broke, side, mode) {
   if (k >= 0 && k < rows) {
     const y = h - (k + 1.5) * rh + rh * 0.36;
     const x = pos === 0 || mode === 'tv' ? w / 2 : (side ? rx : lx) + pw / 2;
-    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x, y, Math.min(rh * 0.28, 18), 0, 7); c.fill();
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(x, y, Math.min(rh * 0.28, big ? 40 : 18), 0, 7); c.fill();
     c.strokeStyle = '#000'; c.lineWidth = 3; c.stroke();
   }
 }
@@ -712,14 +712,16 @@ export function tunnel(seed) {
 }
 const ST = { r: 7, v0: 80, acc: 4 };
 const stDist = (el) => (el <= 0 ? 0 : ST.v0 * el + (ST.acc / 2) * el * el);
+// on a computer the river sits in the middle of a jungle that fills the whole window. How big one river unit is, and where the river starts
+const wideRiver = (w, h) => { const on = document.body.classList.contains('pc') && w > h * 1.1, s = on ? h / 400 : w / 300; return [s, on ? (w - 300 * s) / 2 : 0]; };
 function drawTunnel(c, w, h, T, d, x, dead, label) {
   // A canoe paddling up a jungle river. The river is the safe path; the banks are the walls.
-  const s = w / 300, dotY = h * 0.74, top = d + dotY / s, bot = d - (h - dotY) / s, stp = 6;
+  const [s, X0] = wideRiver(w, h), n0 = Math.ceil(X0 / s / 50), dotY = h * 0.74, top = d + dotY / s, bot = d - (h - dotY) / s, stp = 6;
   const sy = (y) => dotY - (y - d) * s;
-  c.fillStyle = '#2f6a2a'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#2f6a2a'; c.fillRect(0, 0, w, h); c.save(); c.translate(X0, 0);
   // bank texture: grass tufts that scroll with the river
   c.fillStyle = '#3d8234';
-  for (let y = Math.floor(bot / 18) * 18; y <= top + 18; y += 18) for (let k = 0; k < 6; k++) { const hx = (hash(String(Math.round(y)) + k) % 300); c.fillRect(hx * s, sy(y) + (k % 3) * 5 * s, 6 * s, 2 * s); }
+  for (let y = Math.floor(bot / 18) * 18; y <= top + 18; y += 18) for (let k = -n0; k < 6 + n0; k++) { const hx = k < 0 || k > 5 ? k * 50 + hash(String(Math.round(y)) + k) % 50 : (hash(String(Math.round(y)) + k) % 300); c.fillRect(hx * s, sy(y) + (k % 3) * 5 * s, 6 * s, 2 * s); }
   // river
   c.fillStyle = '#1f6f8c'; c.beginPath();
   for (let y = bot; y <= top + stp; y += stp) c.lineTo((T.cx(Math.max(0, y)) - T.hw(Math.max(0, y))) * s, sy(y));
@@ -738,10 +740,12 @@ function drawTunnel(c, w, h, T, d, x, dead, label) {
   c.stroke();
   for (let y = Math.floor(bot / 40) * 40; y <= top + 40; y += 40) {
     const yy = Math.max(0, y), cx = T.cx(yy), hw = T.hw(yy), hv = hash('t' + y);
-    [[-1, 0], [1, 1]].forEach(([side, k]) => { const tx = cx + side * (hw + 14 + ((hv >> (k * 5)) % 40)); if (tx < -20 || tx > 320) return;
+    [[-1, 0], [1, 1]].forEach(([side, k]) => { const tx = cx + side * (hw + 14 + ((hv >> (k * 5)) % 40)); if (!X0 && (tx < -20 || tx > 320)) return;
       c.fillStyle = '#1f4f1c'; c.beginPath(); c.arc(tx * s, sy(y) + 3 * s, 15 * s, 0, 7); c.fill();
       c.fillStyle = '#3f9a3c'; c.beginPath(); c.arc(tx * s, sy(y), 13 * s, 0, 7); c.fill();
       c.fillStyle = '#6cc04a'; c.beginPath(); c.arc((tx - 4) * s, sy(y) - 4 * s, 5 * s, 0, 7); c.fill(); });
+    for (let k = 1; X0 && k < n0 * 2; k++) { const q = hash('j' + y + '.' + k * 7), sd = k % 2 ? 1 : -1, tx = 150 + sd * (165 + (k >> 1) * 48 + q % 40), ty = sy(y + (q >> 6) % 34), r = 10 + (q >> 3) % 8; if (q % 3 === 0 || Math.abs(tx - cx) < hw + 24) continue;
+      c.fillStyle = '#1f4f1c'; c.beginPath(); c.arc(tx * s, ty + 3 * s, (r + 2) * s, 0, 7); c.fill(); c.fillStyle = '#3f9a3c'; c.beginPath(); c.arc(tx * s, ty, r * s, 0, 7); c.fill(); c.fillStyle = '#6cc04a'; c.beginPath(); c.arc((tx - r * 0.3) * s, ty - r * 0.3 * s, r * 0.38 * s, 0, 7); c.fill(); }
     if (hv % 3 === 0) { const rx = cx + (hv % 2 ? -1 : 1) * (hw + 4); c.fillStyle = '#7d847c'; c.beginPath(); c.arc(rx * s, sy(y + 20), 5 * s, 0, 7); c.fill(); }
   }
   // the canoe, pointing along the river
@@ -757,7 +761,8 @@ function drawTunnel(c, w, h, T, d, x, dead, label) {
   if (!dead) { c.beginPath(); c.moveTo(-Wd * 1.4 * Math.cos(pa), -Wd * 1.4 * Math.sin(pa)); c.lineTo(Wd * 1.4 * Math.cos(pa), Wd * 1.4 * Math.sin(pa)); c.stroke(); }
   c.restore();
   if (dead) { c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2; for (let k = 1; k <= 3; k++) { c.beginPath(); c.arc(x * s, dotY, k * 7 * s, 0, 7); c.stroke(); } }
-  if (label) { c.fillStyle = '#fff'; c.font = '800 16px Inter,Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText(label, 8, 8); c.shadowBlur = 0; }
+  c.restore();
+  if (label) { c.fillStyle = '#fff'; c.font = '800 ' + (X0 ? 30 : 16) + 'px Inter,Arial'; c.textAlign = 'left'; c.textBaseline = 'top'; c.shadowColor = '#000'; c.shadowBlur = 4; c.fillText(label, 8, 8); c.shadowBlur = 0; }
 }
 const steady = {
   name: 'Steady Hand', secs: 90,
@@ -775,7 +780,7 @@ const steady = {
     cv.addEventListener('pointerdown', (e) => { lastX = e.clientX; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', (e) => {
       if (lastX === null) return; e.preventDefault();
-      const k = 300 / cv.getBoundingClientRect().width; x = Math.max(0, Math.min(300, x + (e.clientX - lastX) * k)); lastX = e.clientX;
+      const q = cv.getBoundingClientRect(), k = 1 / wideRiver(q.width, q.height)[0]; x = Math.max(0, Math.min(300, x + (e.clientX - lastX) * k)); lastX = e.clientX;
     });
     const upP = () => { lastX = null; };
     cv.addEventListener('pointerup', upP); cv.addEventListener('pointercancel', upP);

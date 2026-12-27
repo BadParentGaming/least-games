@@ -5,8 +5,12 @@ const IM={};
 const img=n=>{let i=IM[n];if(!i){i=IM[n]=new Image();i.decoding='async';i.src='img/sc_'+n+'.webp'}return i.complete&&i.naturalWidth?i:null};
 export const preload=(...n)=>n.forEach(img);
 /* full-width backdrop. y shifts it down; tall ones are 360 wide like the rest */
-export const scene=(g,n,y=0,c='#2f7d8a')=>{const i=img(n);if(!i){g.fillStyle=c;g.fillRect(0,0,360,560);return false}g.drawImage(i,0,y,360,360*i.naturalHeight/i.naturalWidth);return true};
-export const tileScene=(g,n,y,c)=>{const i=img(n);if(!i){g.fillStyle=c||'#1c85ae';g.fillRect(0,0,360,560);return}y=((y%560)+560)%560;g.drawImage(i,0,y-560,360,560.6);g.drawImage(i,0,y,360,560.6)};
+/* on a computer the picture is wider than the game: EX() is how far it goes past each side. The wide paintings are 1240 across with the phone's 360 exactly in the middle */
+export const EX=()=>globalThis.__EX||0;const WM={};
+const wideImg=n=>{let i=WM[n];if(i===undefined){i=WM[n]=new Image();i.decoding='async';i.onerror=()=>{WM[n]=null};i.src='img/scw_'+n+'.webp'}return i&&i.complete&&i.naturalWidth?i:null};
+const spread=(g,n,i,y,h,k,c)=>{/* no wide painting yet: mirrored copies, so the seams meet */const w=wideImg(n);if(w){g.drawImage(w,-440,y,1240,h);return}for(let s=1;s*360-360<k;s++)for(const d of[-1,1]){g.save();g.translate(d<0?-360*(s-1):360*s,y);if(s%2){g.scale(-1,1);g.drawImage(i,d<0?0:-360,0,360.6,h)}else g.drawImage(i,d<0?-360:0,0,360.6,h);g.restore()}};
+export const scene=(g,n,y=0,c='#2f7d8a')=>{const x=EX();if(x){const i=img(n);g.fillStyle=c;g.fillRect(-x,0,360+2*x,560);if(!i)return false;const h=360*i.naturalHeight/i.naturalWidth,w=wideImg(n);if(!w)g.drawImage(i,0,y,360,h);spread(g,n,i,y,h,x);return true}const i=img(n);if(!i){g.fillStyle=c;g.fillRect(0,0,360,560);return false}g.drawImage(i,0,y,360,360*i.naturalHeight/i.naturalWidth);return true};
+export const tileScene=(g,n,y,c)=>{const i=img(n);if(!i){g.fillStyle=c||'#1c85ae';g.fillRect(0,0,360,560);return}y=((y%560)+560)%560;const x=EX();if(x){spread(g,n,i,y-560,560.6,x);spread(g,n,i,y,560.6,x);if(wideImg(n))return}g.drawImage(i,0,y-560,360,560.6);g.drawImage(i,0,y,360,560.6)};
 export const has=()=>!!img('props');
 export const spr=(g,k,x,y,s=1,o)=>{const i=img('props'),a=A[k];if(!i||!a)return false;const q=s/a[6];if(o){g.save();g.translate(x,y);if(o.a!=null)g.globalAlpha*=o.a;if(o.rot)g.rotate(o.rot);if(o.flip)g.scale(-1,1);if(o.sx||o.sy)g.scale(o.sx||1,o.sy||1);g.drawImage(i,a[0],a[1],a[2],a[3],-a[4]*s,-a[5]*s,a[2]*q,a[3]*q);g.restore()}else g.drawImage(i,a[0],a[1],a[2],a[3],x-a[4]*s,y-a[5]*s,a[2]*q,a[3]*q);return true};
 const OL='#22180f';

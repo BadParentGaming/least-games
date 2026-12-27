@@ -226,19 +226,19 @@ export function race(U, course) {
           if (P.fin && finSent && !(cs.fin || {})[api.me] && t - (finSent > 1 ? finSent : P.fin) > 2) { finSent = t; api.send({ fin: Math.round(P.fin * 100) / 100 }); }
           if (P.on >= 0 && Math.abs(P.vx) > 30) walk += dt * 9.5;
           api.pub({ x: Math.round(P.x), y: Math.round(P.y), f: P.fin ? 3 : P.dead ? 4 : P.stun > 0 ? 2 : P.on < 0 ? 1 : 0, b: Math.round(P.best) });
-          const Z = 1.13, VW = W / Z, want = clamp(P.x - 106 + P.face * 12 + P.vx * 0.1, 0, L_.right - VW); cam += (want - cam) * (1 - Math.exp(-7 * dt)); if (Math.abs(want - cam) > 700) cam = want;
+          const RW = api.vw || W, big = RW > W + 60, Z = 1.13, VW = RW / Z, want = clamp(P.x - (big ? VW * 0.36 : 106) + P.face * 12 + P.vx * 0.1, 0, L_.right - VW); cam += (want - cam) * (1 - Math.exp(-7 * dt)); if (Math.abs(want - cam) > 700) cam = want;
           const vt = t < 0 ? t : simT || 0, lv2 = api.lv(), px = {};
           g.save(); if (shake > 0) { shake -= dt; g.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7); }
           g.save(); g.translate(0, H * (1 - Z)); g.scale(Z, Z); world(g, L_, cam, VW, vt, P, () => {
             (cs.us || []).forEach((u) => { if (u === api.me) return; const q = lv2[u]; if (!q || q.x == null) return; const o = oth[u] || (oth[u] = { face: 1 }); follow(o, q, dt, now); px[u] = q.b || q.x; if (q.f === 4 || o.x < cam - 40 || o.x > cam + VW + 40) return; drawGuy(g, api.av && api.av(u), { x: o.x, y: o.y, face: o.face, run: o.run, walk: o.walk, air: q.f === 1, stun: q.f === 2, fin: q.f === 3 }, 50, shortName(api.name(u)), colOf(cs.us, u), false, 0.62); });
             if (P.dead <= 0) { const bl = P.inv > 0 && P.stun <= 0 && Math.floor(now / 90) % 2; drawGuy(g, api.av && api.av(api.me), { x: P.x, y: P.y, face: P.face, run: P.on >= 0 && Math.abs(P.vx) > 30, walk, air: P.on < 0, stun: P.stun > 0, fin: P.fin }, 54, 'You', '#ff8a2a', true, bl ? 0.45 : 1); }
           }); g.restore(); g.restore();
-          px[api.me] = P.best; if (cs.us) bar(g, L_, cs, api.me, px, 12, 22, W - 24, api);
+          px[api.me] = P.best; if (cs.us) bar(g, L_, cs, api.me, px, big ? RW * 0.16 : 12, 22, big ? RW * 0.52 : W - 24, api, big);
           const rk = (cs.rank || []).findIndex((r) => r.u === api.me); if (rk >= 0 && t > 0) T(g, ['1st', '2nd', '3rd'][rk] || (rk + 1) + 'th', 14, 60, '30px ' + L, rk === 0 ? '#ffd34a' : '#fff', 'left', 5);
-          if (cs.endAt && !P.fin && t < cs.endAt) T(g, 'Race ends in ' + Math.ceil(cs.endAt - t), W / 2, 92, '22px ' + L, '#ffb0a0', 'center', 5);
-          if (msgT > 0) { msgT -= dt; T(g, msg, W / 2, 170, '34px ' + L, '#ff8a6a', 'center', 7); }
-          if (P.fin) { const pl = Object.values(cs.fin || {}).filter((v) => v < P.fin).length; T(g, pl === 0 ? 'YOU WIN!' : 'Finished ' + (['', '2nd', '3rd'][pl] || pl + 1 + 'th') + '!', W / 2, 150, '44px ' + L, '#7dffae', 'center', 8); T(g, fmtT(P.fin), W / 2, 190, '24px ' + L, '#fff', 'center', 5); }
-          if (t < 0) { T(g, String(Math.ceil(-t)), W / 2, 180, '96px ' + L, '#ffd77a', 'center', 12); T(g, L_.theme === 'jungle' ? 'Run for it!' : 'Look before you leap!', W / 2, 250, '26px ' + L, '#fff', 'center', 6); }
+          if (cs.endAt && !P.fin && t < cs.endAt) T(g, 'Race ends in ' + Math.ceil(cs.endAt - t), RW / 2, 92, '22px ' + L, '#ffb0a0', 'center', 5);
+          if (msgT > 0) { msgT -= dt; T(g, msg, RW / 2, 170, '34px ' + L, '#ff8a6a', 'center', 7); }
+          if (P.fin) { const pl = Object.values(cs.fin || {}).filter((v) => v < P.fin).length; T(g, pl === 0 ? 'YOU WIN!' : 'Finished ' + (['', '2nd', '3rd'][pl] || pl + 1 + 'th') + '!', RW / 2, 150, '44px ' + L, '#7dffae', 'center', 8); T(g, fmtT(P.fin), RW / 2, 190, '24px ' + L, '#fff', 'center', 5); }
+          if (t < 0) { T(g, String(Math.ceil(-t)), RW / 2, 180, '96px ' + L, '#ffd77a', 'center', 12); T(g, L_.theme === 'jungle' ? 'Run for it!' : 'Look before you leap!', RW / 2, 250, '26px ' + L, '#fff', 'center', 6); }
         }
       };
     },

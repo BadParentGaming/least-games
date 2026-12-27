@@ -34,7 +34,24 @@
   .row{display:flex;align-items:center;gap:10px}
   /* on a computer everything is half again as big, and wider. Phones never see this. The mini games bring their own computer layout */
   body.pc header .logoimg{height:58px!important}body.pc header .me{font-size:20px}
-  body.pc main:not(:has(#miniFrame)){max-width:780px;zoom:1.5}body.pc .pickgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}body.pc #towerWrap{min-height:50vh}
+  /* playing on a computer: the game fills the window, and the title, clock and jury sit in a column on the right */
+  body.pc:has(#skillRoot,#towerWrap){height:100vh;overflow:hidden}
+  body.pc main:has(#skillRoot,#towerWrap){max-width:none;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,23vw,420px);grid-auto-rows:auto;align-content:start;gap:12px 18px}
+  body.pc main:has(#skillRoot,#towerWrap)>*{grid-column:2}body.pc main:has(#skillRoot,#towerWrap)>#juryHost:empty{display:none}
+  body.pc main>#skillRoot,body.pc main>#towerWrap{grid-column:1;grid-row:1/30;height:calc(100vh - 100px);min-height:0}
+  body.pc main:has(#skillRoot,#towerWrap) .bar{flex-wrap:wrap}body.pc main:has(#skillRoot,#towerWrap) .bar .title{font-size:36px!important}body.pc main:has(#skillRoot,#towerWrap) .timer{font-size:34px}
+  body.pc #towerHud{font-size:32px;padding:18px 26px}body.pc #towerWrap{background:linear-gradient(#0d2a5c,#3a4fa0 55%,#e88a6a)}
+  body.pc #skillRoot>div{flex:1;min-height:0;justify-content:center}
+  body.pc .br canvas,body.pc .st canvas{height:auto;flex:1;min-height:0}body.pc .br-btns{justify-content:center}body.pc .br-btn{max-width:420px;font-size:38px}
+  body.pc .sn{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-items:center;gap:20px;background:#1c1008;border-radius:16px;padding:0 20px 0 0}body.pc .sn canvas,body.pc .dg canvas{width:auto;height:calc(100vh - 100px);aspect-ratio:1;margin:0 auto}body.pc .sn-pad button{width:96px;height:80px;font-size:32px}
+  body.pc .dg{background:radial-gradient(circle,#7a4a22,#2a1608);border-radius:16px}body.pc .dg canvas{height:calc(100vh - 160px)}body.pc .dg-hud{padding:8px 24px;font-size:28px}
+  body.pc .mt-hud,body.pc .wk-hud,body.pc .br-hud,body.pc .co-hud{font-size:28px;padding:0 8px}
+  body.pc .mt-grid{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}body.pc .mt-t{aspect-ratio:auto}
+  body.pc .wk{background:linear-gradient(#4d9a3a,#2f6a28);border-radius:16px;padding:10px 20px 16px}body.pc .wk-grid{width:min(100%,calc((100vh - 190px) * 1.35));margin:0 auto;flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}body.pc .wk-h{aspect-ratio:auto}body.pc .wk-f img{width:auto;height:min(24vh,230px)}body.pc .wk-bomb{font-size:min(20vh,190px)}
+  body.pc .rl-light{flex:3;height:auto}body.pc .rl-word{font-size:clamp(60px,9vw,150px)}body.pc .rl-track{height:44px}body.pc .rl-stats{font-size:30px}body.pc .rl-btn{flex:1.4;font-size:64px}
+  body.pc .co-card{flex:2;display:flex;flex-direction:column;justify-content:center}body.pc .co-mode{font-size:30px}body.pc .co-clock{font-size:clamp(110px,17vw,260px)}body.pc .co-sub{font-size:26px}body.pc .co-btn{flex:1.2;font-size:64px}
+  body.pc main:has(#hcv){zoom:1!important;max-width:none!important}body.pc main:has(#hcv) .card>div:has(>#hcv){height:calc(100vh - 340px)!important;min-height:320px}body.pc main:has(#hcv) .card{font-size:20px}
+  body.pc main:not(:has(#miniFrame,#skillRoot,#towerWrap)){max-width:780px;zoom:1.5}body.pc .pickgrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 </style>
 </head>
 <body>
@@ -43,8 +60,8 @@
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
-import * as L from './lg-core.js?v=26';
-import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=26';
+import * as L from './lg-core.js?v=27';
+import { SKILL, PHONE_CSS, HEARTS } from './lg-games.js?v=27';
 import * as S from './lg-sfx.js?v=18';
 const { GAMES, TOWER, esc, avatar, nameOf, fmtClock, RIGGED } = L;
 document.head.insertAdjacentHTML('beforeend', '<style>' + PHONE_CSS + '</style>');
@@ -292,7 +309,12 @@ function loop(t) {
   if (cv.width !== cw * dpr) { cv.width = cw * dpr; cv.height = ch * dpr; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
-  const s = cw / TOWER.W, bh = TOWER.blockH * s;
+  const big = document.body.classList.contains('pc') && cw > ch, s = big ? ch / (TOWER.blockH * 13) : cw / TOWER.W, bh = TOWER.blockH * s;
+  if (big) { /* a city at dusk on both sides, sinking as the tower grows */
+    const up = Math.max(0, tw.blocks.length + 4 - Math.floor(ch / bh)) * bh * 0.25;
+    [['#2b2a6b', 0.5, 90, 7], ['#1a1748', 0.34, 70, 3]].forEach(([c, k, bw, q]) => { for (let x = -20, i = 0; x < cw; i++) { const w = bw + (i * 37 * q % 50), h = ch * (k * 0.5 + (i * 61 * q % 100) / 100 * k * 0.5), y = ch - h + up; ctx.fillStyle = c; ctx.fillRect(x, y, w, h); ctx.fillStyle = 'rgba(255,214,120,.5)'; for (let a = 10; a < w - 14; a += 20) for (let b = 14; b < h - 10; b += 26) if ((a * 7 + b * 13 + i * 5) % 11 < 4) ctx.fillRect(x + a, y + b, 8, 11); x += w + 6; } });
+  }
+  ctx.save(); if (big) ctx.translate((cw - TOWER.W * s) / 2, 0);
   const nowS = L.now();
   if (playable()) {
     const c = tw.cur; c.x += c.dir * TOWER.speed(level()) * dt;
@@ -313,6 +335,7 @@ function loop(t) {
     ctx.fillRect(tw.cur.x * s, yOf(lv), tw.cur.w * s, bh - 2);
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
   const hH = document.getElementById('hH');
   if (hH) hH.textContent = 'Height ' + (lv - 1);
   const m = document.getElementById('towerMsg');
