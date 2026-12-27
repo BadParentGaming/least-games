@@ -94,7 +94,9 @@ watchState(v=>{st=v||{};});let csNow={};S.on('cs',v=>{csNow=S.dec(v||{})}); S.on
 const nameOf=u=>players[u]?.name||'?';
 /* music and stings. Add ?mute to the address to keep a second copy of this page silent. */
 const SND={};if(!new URLSearchParams(location.search).has('mute'))['intro','start','tribal','snuff'].forEach(n=>{const a=new Audio('snd-'+n+'.mp3');a.preload='auto';SND[n]=a});
-const fades={};const play=n=>{const a=SND[n];if(!a)return;clearInterval(fades[n]);if(n!=='snuff')Object.keys(SND).forEach(k=>{if(k!==n)hush(k)});a.volume=1;a.currentTime=0;a.play().catch(()=>{})};
+/* the dock can switch music and sounds off, each on its own */
+const PRF={m:1,s:1};addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.bpgSound){Object.assign(PRF,e.data.bpgSound);if(!PRF.m)['intro','start','tribal'].forEach(k=>SND[k]&&hush(k))}});if(window.parent!==window)parent.postMessage({bpgAskSound:1},location.origin);
+const fades={};const play=n=>{const a=SND[n];if(!a||!(n==='snuff'?PRF.s:PRF.m))return;clearInterval(fades[n]);if(n!=='snuff')Object.keys(SND).forEach(k=>{if(k!==n)hush(k)});a.volume=1;a.currentTime=0;a.play().catch(()=>{})};
 const hush=n=>{const a=SND[n];if(!a||a.paused)return;clearInterval(fades[n]);fades[n]=setInterval(()=>{a.volume=Math.max(0,a.volume-.06);if(a.volume<=0){a.pause();clearInterval(fades[n])}},50)};
 let sndWas=null;const sounds=()=>{if(!st.phase)return;const tr=st.tribal||{},now={ph:st.phase,m:(st.view||{}).snd||0,out:tr.stage==='result'&&tr.out&&!tr.winner?tr.out+':'+st.round:'',win:tr.stage==='result'&&tr.winner||''};
   if(sndWas){const w=sndWas;if(now.m!==w.m){if(now.m>0)play('intro');else{hush('intro');hush('start')}}

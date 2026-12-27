@@ -18,7 +18,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 /* ---------- sound ---------- */
 let AC=null;
 const unlock=()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){AC=null}};
-const tone=(f,d=.08,type='square',vol=.05,slide=1,delay=0)=>{if(!AC||VC&&VC.root)return;try{const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide!==1)o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}catch(e){}};
+const tone=(f,d=.08,type='square',vol=.05,slide=1,delay=0)=>{if(!AC||globalThis.__sfxOff||VC&&VC.root)return;try{const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide!==1)o.frequency.exponentialRampToValueAtTime(Math.max(30,f*slide),t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}catch(e){}};
 const SFX={tap:()=>tone(620,.05),drop:()=>tone(240,.12,'triangle',.07,.6),land:()=>tone(150,.1,'triangle',.08),good:()=>tone(880,.1,'triangle',.06,1.3),bad:()=>tone(160,.3,'sawtooth',.05,.45),win:()=>[523,659,784,1046].forEach((f,i)=>tone(f,.16,'triangle',.06,1,i*.11)),tick:()=>tone(980,.04,'square',.03)};
 
 /* ---------- canvas ---------- */

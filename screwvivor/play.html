@@ -144,6 +144,7 @@ body.pc #chalMsg{font-size:110px}body.pc #chalMsg small{font-size:26px}
 <script type="module">
 import * as S from './sv-core.js';
 import {watchState} from './sv-home.js';
+import {soundButtons} from './sv-sound.js';
 import {SPR} from './sv-sprites.js';
 import {SPR2} from './sv-cast.js';
 import {createIsland,createTracks,STEP} from './sv-world.js';
@@ -413,8 +414,8 @@ const renderChal=()=>{
   if(chalKey===key)return;chalKey=key;
   if(!playing){if(me.status==='jury'&&c.predict){jurorWatch(c,gm);return}overIn.innerHTML=`<h2>${esc(gm.name)}</h2><p>The challenge is on. Watch the stream!</p>`;return}
   const scr=priv.screwed&&priv.screwed.seed===c.seed?priv.screwed.type:null;
-  overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Fredoka',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span id="chalClk"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
-  G.unlock();
+  overIn.innerHTML=`${scr?`<div style="background:#7a1010;border:2px solid #ff6b5b;border-radius:10px;padding:6px 10px;margin-bottom:6px;font:700 16px 'Fredoka',sans-serif;text-align:center">You've been screwed! ${scr==='late'?'You start 3 seconds late.':'Your screen is fogged for 10 seconds.'}</div>`:''}<div class="chalbar"><span id="chalStat">${esc(gm.name)}</span><span style="flex:1"></span><span id="chalClk"></span><span id="sndB" style="display:inline-flex"></span></div><div id="chalStage"><canvas id="chalCv"></canvas><div id="chalMsg"></div></div><div id="chalCtrl"></div>`;
+  soundButtons($('sndB'),false);G.unlock();
   if(chal)chal.stop();
   const t0=performance.now()+(c.startAt-S.now());
   const shared=SH[c.id];let pubT=0,pubLast='',pvRaw=null,pvVal={};

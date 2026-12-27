@@ -203,7 +203,9 @@ let players = {}, state = {}, live = {}, liveKey = null, unsubLive = null;
 await L.init('overlay');
 /* ---------------- sounds on stream ---------------- */
 const sfxOn = params.get('sfx') !== '0';
-S.setVolume(Number(params.get('vol') ?? 1), Number(params.get('music') ?? 0.55));
+const VS = Number(params.get('vol') ?? 1), VM = Number(params.get('music') ?? 0.55); S.setVolume(VS, VM);
+/* the dock can switch music and sounds off, each on its own */
+addEventListener('message', (e) => { const p = e.origin === location.origin && e.data && e.data.bpgSound; if (!p) return; S.setVolume(p.s ? VS : 0, p.m ? VM : 0); boxSound.muted = !p.s; }); if (window.parent !== window) window.parent.postMessage({ bpgAskSound: 1 }, location.origin);
 if (sfxOn) S.preload(['1.ogg', '2.mp3', '3.mp3', '4.mp3', '5.mp3', '6.mp3', '7.mp3', '8.mp3', '9.mp3', '10.mp3', '11.mp3', '13.mp3', '14.mp3', '15.mp3', '17.mp3', '18.mp3']);
 const SOCIAL_TALK = ['voting', 'nominated', 'campaign', 'final', 'talk', 'grabbing', 'giving', 'guessing', 'discuss', 'bidding', 'picking', 'open', 'chosen'];
 let sp = { key: null, status: null, turn: null, shown: 0, shotTurn: null, left: false };

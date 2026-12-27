@@ -39,7 +39,7 @@
 </head>
 <body>
 <script>{const m=matchMedia('(min-width:900px) and (min-height:440px) and (min-aspect-ratio:6/5) and (any-pointer:fine)'),f=()=>document.body.classList.toggle('pc',m.matches);f();m.addEventListener('change',f)}</script>
-<header><img class="logoimg" src="logo-wide.png" style="height:40px;border-radius:7px" alt="Least Games"><div class="me" id="me"></div></header>
+<header><img class="logoimg" src="logo-wide.png" style="height:40px;border-radius:7px" alt="Least Games"><div class="me" id="me"></div><button id="sndT" type="button" style="min-height:36px;padding:2px 10px;font-size:13px;margin-left:8px"></button></header>
 <main id="main"><div class="center dim" style="margin-top:30vh">Loading…</div></main>
 
 <script type="module">
@@ -60,6 +60,8 @@ uid = L.LG.uid;
 L.on('players', (v) => { players = L.clean(v); watchJury(); render(); });
 /* ---------------- sounds on this phone ---------------- */
 S.unlockOnTap();
+/* one switch for this device, shared with the other BPG games */
+{ const b = document.getElementById('sndT'), rd = () => { try { return Object.assign({ m: 1, s: 1 }, JSON.parse(localStorage.getItem('bpg-sound') || '{}')); } catch (e) { return { m: 1, s: 1 }; } }, show = () => { const p = rd(); S.setVolume(p.s ? 1 : 0, p.m ? 0.55 : 0); b.textContent = p.s ? 'Sounds on' : 'Sounds off'; b.setAttribute('aria-pressed', !!p.s); }; b.onclick = () => { const p = rd(); p.s = p.s ? 0 : 1; try { localStorage.setItem('bpg-sound', JSON.stringify(p)); } catch (e) {} show(); }; addEventListener('storage', show); show(); }
 S.preload(['8.mp3', '9.mp3', '10.mp3', '11.mp3', '12.mp3', '14.mp3', '16.mp3', '19.mp3', '20.mp3', '21.mp3']);
 let ps = { shotTurn: null, myTurn: null, vaultTurn: null, secret: null, bribes: -1 };
 function phoneSfx() {
