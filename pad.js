@@ -1,5 +1,5 @@
 /* Controllers (Xbox, PlayStation and most others) for every game page on a computer.
-   Stick or D-pad = the arrow keys, or a pointer in games that are played by tapping. The right stick always moves the pointer.
+   Stick or D-pad = the arrow keys, or a pointer in games that are played by tapping. The right stick always moves the pointer, and the right trigger clicks it.
    It only turns controller input into the same keys and taps the games already understand, so no game needs to know about it. */
 (function(){
   if(!navigator.getGamepads)return;
@@ -16,11 +16,11 @@
     'airport-bears':{m:'c',h:'Stick: aim, A: shoot'},'whack-a-parent':{m:'c',h:'Stick: aim, A: bonk'},'letter-stack':{m:'c',b:S,h:'Stick and A: pick a letter, B: drop it'},'cornered':{m:'c',x:'r',y:'f',b:'Enter',h:'Stick and A: place a piece, X: turn, Y: flip'},'bad-parent-party':{m:'c',h:'Stick: point, A: press'}
   };
   var CUR={m:'c',h:'Stick: point, A: press'};
-  var AX={ArrowLeft:0,ArrowRight:0,ArrowUp:0,ArrowDown:0},held={},prev=[],cur=null,cx=innerWidth/2,cy=innerHeight*.45,shown=0,downEl=null,last=0,ps=false,game=null,on=false,tip=null,tipT=0,repAt={};
+  var AX={ArrowLeft:0,ArrowRight:0,ArrowUp:0,ArrowDown:0},held={},prev=[],cur=null,cx=innerWidth/2,cy=innerHeight*.45,shown=0,downEl=null,last=0,ps=false,game=null,on=false,tip=null,tipT=0,repAt={},aTap=false;
   var CODE={' ':'Space',Enter:'Enter',ArrowLeft:'ArrowLeft',ArrowRight:'ArrowRight',ArrowUp:'ArrowUp',ArrowDown:'ArrowDown'};
   function key(t,k){var e=new KeyboardEvent(t,{key:k,code:CODE[k]||(/^[a-z]$/.test(k)?'Key'+k.toUpperCase():/^\d$/.test(k)?'Digit'+k:k),bubbles:true,cancelable:true});var f=document.activeElement;if(f&&f.tagName==='BUTTON')f.blur();document.body.dispatchEvent(e)}
   function press(id,k,v){if(!k)return;var h=held[k]||(held[k]={});if(v){var was=Object.keys(h).length;h[id]=1;if(!was){key('keydown',k);repAt[k]=performance.now()+260}}else if(h[id]){delete h[id];if(!Object.keys(h).length)key('keyup',k)}}
-  function free(){Object.keys(held).forEach(function(k){if(Object.keys(held[k]).length)key('keyup',k)});held={};if(downEl)tap('pointerup')}
+  function free(){Object.keys(held).forEach(function(k){if(Object.keys(held[k]).length)key('keyup',k)});held={};aTap=false;if(downEl)tap('pointerup')}
   function el(){return document.elementFromPoint(cx,cy)||document.body}
   function tap(t){var e=t==='pointerup'||t==='pointermove'&&downEl?downEl:el();if(t==='pointerdown')downEl=e;var o={bubbles:true,cancelable:true,composed:true,clientX:cx,clientY:cy,pointerId:77,pointerType:'mouse',isPrimary:true,button:t==='pointermove'?-1:0,buttons:t==='pointerup'?0:downEl?1:0};
     if(!e||!e.isConnected){downEl=null;return}e.dispatchEvent(new PointerEvent(t,o));
@@ -41,7 +41,7 @@
     if(!on){on=true;ps=/054c|sony|dualsense|dualshock|playstation/i.test(p.id);say('Controller connected. Stick: point, A: press')}
     var g=window.__padGame||null;if(g!==game){free();game=g;prev=[];if(g)say((MAP[g]||CUR).h);if(g&&((MAP[g]||CUR).m||(MAP[g]?'k':'c'))==='c'){var cv=document.getElementById('chalCv'),r=cv&&cv.getBoundingClientRect();if(r){cx=r.left+r.width/2;cy=r.top+r.height/2}}}
     var M=g?MAP[g]||CUR:idle(),mode=M.m||(MAP[g]?'k':'c'),B=function(n){var b=p.buttons[n];return !!b&&(b.pressed||b.value>.45)},s=dz(p.axes[0]||0,p.axes[1]||0),r2=dz(p.axes[2]||0,p.axes[3]||0);
-    var dx=(B(15)?1:0)-(B(14)?1:0),dy=(B(13)?1:0)-(B(12)?1:0),x=s[0]||(M.dl?0:dx),y=s[1]||dy,px=r2[0],py=r2[1];
+    var dx=(B(15)?1:0)-(B(14)?1:0),dy=(B(13)?1:0)-(B(12)?1:0),x=s[0]||(M.dl?0:dx),y=s[1]||dy,px=r2[0],py=r2[1];if(g&&mode==='k'&&Math.hypot(px,py)<.25)px=py=0;
     if(mode==='c'){px=px||x;py=py||y}
     else{var ax=x,ay=y,t=.34;if(M.four){if(Math.abs(ax)>=Math.abs(ay))ay=0;else ax=0}press('s','ArrowLeft',ax<-t);press('s','ArrowRight',ax>t);press('s','ArrowUp',!M.noUp&&ay<-t);press('s','ArrowDown',ay>t);
       if(M.rep)['ArrowLeft','ArrowRight'].forEach(function(k){if(held[k]&&Object.keys(held[k]).length&&now>repAt[k]){repAt[k]=now+45;key('keydown',k)}})}
@@ -49,7 +49,8 @@
       if(!g){var ed=cy>innerHeight-30&&py>0?1:cy<30&&py<0?-1:0;if(ed)scrollBy(0,ed*700*dt*f)}}
     var vis=mode==='c'||now-shown<4000;draw(vis);
     var N=[[0,'a'],[1,'b'],[2,'x'],[3,'y'],[4,'l'],[5,'r'],[14,'dl'],[15,'dr']];
-    N.forEach(function(q){var v=B(q[0]);if(v===!!prev[q[0]])return;prev[q[0]]=v;var k=M[q[1]];if(q[1]==='a'&&(mode==='c'||vis&&!downEl&&v&&now-shown<4000||downEl&&!v)){tap(v?'pointerdown':'pointerup');return}if(q[1]==='a'&&!k)k=g?S:null;if(k)press(q[0],k,v)});
+    N.forEach(function(q){var v=B(q[0]);if(v===!!prev[q[0]])return;prev[q[0]]=v;var k=M[q[1]];/* in a game where A does something, A always does it: a bumped or drifting right stick must never turn it into a click (the right trigger clicks) */
+      var act=g&&mode==='k'&&M.a;if(q[1]==='a'&&(v?mode==='c'||!act&&vis&&!downEl&&now-shown<4000:aTap)){aTap=v;tap(v?'pointerdown':'pointerup');return}if(q[1]==='a'&&!k)k=g?S:null;if(k)press(q[0],k,v)});
     var rt=B(7);if(rt!==!!prev[7]){prev[7]=rt;if(mode==='c'||vis)tap(rt?'pointerdown':'pointerup');else if(M.a)press(7,M.a,rt)}}
   requestAnimationFrame(loop);
 })();
