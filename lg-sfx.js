@@ -4,7 +4,7 @@
 const BASE = new URL('./sfx/', import.meta.url);
 let ctx = null, unlocked = false;
 const bufs = {}, loading = {}, failedAt = {};
-const vol = { sfx: 1, music: 0.55 };
+const vol = { sfx: 1, music: 0.37 };
 let music = { name: null, src: null, gain: null }, duckOn = false;
 
 function ac() {
