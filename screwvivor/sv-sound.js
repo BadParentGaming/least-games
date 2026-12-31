@@ -1,5 +1,5 @@
 // Sports sounds: the crowd, the ball, the pins, the bat. All made from scratch for the community games.
-const NAMES = ['aww', 'beep', 'bounce', 'buzzer', 'cheer', 'clatter', 'crack', 'doink', 'gun', 'gutter', 'kick', 'mitt', 'organ', 'penal', 'pins', 'pinsfew', 'rim', 'roar', 'roll', 'sand', 'step', 'swish', 'tick', 'whistle', 'whoosh'];
+const NAMES = ['aww', 'beep', 'bounce', 'buzzer', 'cheer', 'clatter', 'crack', 'doink', 'gun', 'gutter', 'kick', 'mitt', 'organ', 'penal', 'pins', 'pinsfew', 'rim', 'roar', 'roll', 'sand', 'step', 'swish', 'tick', 'whistle', 'whoosh', 'shot', 'toll', 'net'];
 const STREAM = /stream/.test(location.pathname || ''), q = new URLSearchParams(location.search), OFF = q.get('sound') === '0' || !(globalThis.AudioContext || globalThis.webkitAudioContext); let VOL = STREAM ? clampV(q.get('vol')) : 0.8;
 function clampV(v) { const n = Number(v); return v != null && v !== '' && n >= 0 && n <= 100 ? n / 100 : 0.55; }
 /* two separate switches, m: music, s: sounds. Players keep their own choice on their own device. The stream gets its choice from the dock */

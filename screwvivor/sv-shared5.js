@@ -3,6 +3,7 @@
 import { cover, scene, tileScene, spr, panel, bar as pbar, txt, ball, block as pblock, rope, flame, puffs, glow as pglow, cached, mprop, frame as pframe } from './sv-paint.js';
 import { W, H, clamp, SFX, mkRng, rrect, sky, local, drawAv, drawAvFor, $, pnow, rnd, running } from './sv-games.js';
 import { ALL_ITEMS, item } from './sv-items.js';
+import { snd } from './sv-sound.js';
 
 /* the tournament tree is shared with Rock Paper Scissors */
 export const TREE = {};
@@ -52,6 +53,8 @@ export function install(SH, U) {
     T(g, ch ? fit(o.name(ch), bw - 6, Math.round(Math.min(bb * 0.17, 20 * o.z))) : 'Champion', cx + bw / 2, my + bb * 0.36, Math.round(Math.min(bb * 0.17, 20 * o.z)) + 'px ' + L, ch ? '#7dffae' : '#ffd24a');
   };
   Object.assign(TREE, { first: qFirst, next: qNext, title: qTitle, draw: bracket });
+  /* a bell tolls when a duel is about to start, and every shot is heard when it lands. me: a player's own shot already played on their own tap */
+  const duelNoise = (V, cs, now, me) => { const D = cs.rd + '.' + cs.cur, n = {}; cs.m.forEach((q, i) => { if (q.bye) return; if (q.ra) n[D + i + 'a'] = q.a; if (q.rb) n[D + i + 'b'] = q.b; }); const w = V.n; V.n = n; const b = cs.phase === 'wait' ? D : ''; if (w) { if (b && b !== V.b) snd('toll', 0.75, { same: 1, gap: 1 }); let k = 0; Object.keys(n).forEach((x) => { if (!w[x] && n[x] !== me) { snd('shot', k ? 0.75 : 1, { rate: 0.94 + Math.random() * 0.14, wait: k * 0.07, gap: 0 }); k++; } }); if (cs.phase === 'reveal' && V.p !== 'reveal' && cs.m.length <= 2) snd('cheer', cs.m.length < 2 ? 0.8 : 0.5, { wait: 0.6 }); } V.b = b; V.p = cs.phase; void now; };
   SH['quick-draw'] = {
     host: {
       init(c) {
@@ -97,7 +100,7 @@ export function install(SH, U) {
       }
     },
     mount(api) {
-      const st = { rd: -1, sent: false, early: false, goSeen: 0, lph: '', myRt: 0, shotAt: -9 };
+      const NZ = {}, st = { rd: -1, sent: false, early: false, goSeen: 0, lph: '', myRt: 0, shotAt: -9 };
       api.ctrl(`<button class="big" id="qdBtn" style="min-height:96px;width:100%">FIRE</button><p class="note">One-on-one duels in a knockout bracket. Wait for the signal, then tap first. Tap early and you lose the duel.</p>`);
       const phaseNow = (cs) => (cs.phase === 'wait' && api.now() >= (cs.goAt || cs.endsAt) ? 'go' : cs.phase);
       const mine = (cs) => (cs.m || []).findIndex((x) => !x.bye && (x.a === api.me || x.b === api.me));
@@ -105,7 +108,7 @@ export function install(SH, U) {
       const tap = () => {
         const cs = api.cs(); if (!api.live() || !cs.m || cs.done || st.sent) return; const mm = myMatch(cs); if (!mm || mm.w) return; const ph = phaseNow(cs);
         if (ph === 'wait') { st.sent = true; st.early = true; api.send({ r: cs.rd, early: 1 }); SFX.bad && SFX.bad(); penal(); }
-        else if (ph === 'go') { st.sent = true; st.myRt = Math.round(pnow() - st.goSeen); st.shotAt = pnow(); api.send({ r: cs.rd, rt: st.myRt }); SFX.tap && SFX.tap(); }
+        else if (ph === 'go') { st.sent = true; st.myRt = Math.round(pnow() - st.goSeen); st.shotAt = pnow(); api.send({ r: cs.rd, rt: st.myRt }); snd('shot', 1); }
       };
       $('qdBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
       api.on('pointerdown', tap); api.key((k) => { if (k === ' ' || k === 'Enter') tap(); });
@@ -114,7 +117,7 @@ export function install(SH, U) {
         frame(t, dt) {
           const g = api.g, cs = api.cs(); if (!cs.m) { sky(g, '#222', '#111'); return; }
           if (cs.rd !== st.rd) { st.rd = cs.rd; st.sent = false; st.early = false; st.goSeen = 0; st.myRt = 0; st.lph = ''; st.shotAt = -9; }
-          const ph = cs.done ? 'reveal' : phaseNow(cs); if (ph !== st.lph) { st.lph = ph; if (ph === 'go') { st.goSeen = pnow(); if (myMatch(cs)) SFX.good && SFX.good(); } }
+          duelNoise(NZ, cs, api.now(), api.me); const ph = cs.done ? 'reveal' : phaseNow(cs); if (ph !== st.lph) { st.lph = ph; if (ph === 'go') { st.goSeen = pnow(); if (myMatch(cs)) SFX.good && SFX.good(); } }
           const mm = myMatch(cs); if (cs.done && !api.over()) api.finish();
           const btn = $('qdBtn'); if (btn) btn.style.opacity = mm && !mm.w && !st.sent && !cs.done ? 1 : 0.35;
           scene(g, 'west', 0, '#f0705a');
@@ -144,9 +147,9 @@ export function install(SH, U) {
       };
     },
     /* the stream: the whole bracket between rounds, every duel at once in the early rounds, then one big duel at a time */
-    watch() { let seenP = null;
+    watch() { let seenP = null; const NZ = {};
       return (g, vw, vh, api, t) => {
-        const cs = api.cs(); if (!cs.us || !cs.m) return; cover(g, 'west', vw, vh, '#f0705a'); { const k = cs.m.map((q, i) => (q.w && !q.bye && (q.ea || q.eb) ? cs.rd + '.' + i : '')).filter(Boolean); if (seenP && k.some((x) => !seenP.includes(x))) penal(); seenP = k; }
+        const cs = api.cs(); if (!cs.us || !cs.m) return; duelNoise(NZ, cs, api.now()); cover(g, 'west', vw, vh, '#f0705a'); { const k = cs.m.map((q, i) => (q.w && !q.bye && (q.ea || q.eb) ? cs.rd + '.' + i : '')).filter(Boolean); if (seenP && k.some((x) => !seenP.includes(x))) penal(); seenP = k; }
         const X = vw * 0.02, Y = vh * 0.135, AW = vw * 0.745, AH = vh * 0.615, fz = (z) => Math.round(z) + 'px ' + L, ph = cs.phase === 'wait' && api.now() >= cs.goAt ? 'go' : cs.phase;
         const pose = (q, u) => (q.w ? (q.w === u ? 'cheer' : 'knocked') : (q.a === u ? q.ea : q.eb) ? 'stunned' : ph === 'go' ? 'blaster' : 'crouch');
         const how = (q, u) => { const e = q.a === u ? q.ea : q.eb, r = q.a === u ? q.ra : q.rb; return e ? 'Too early!' : r ? r + ' ms' : q.w ? 'No shot' : ''; };
