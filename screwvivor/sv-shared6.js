@@ -55,7 +55,7 @@ export function step(L_, P, I, t, dt, ev) {
 const lvCache = {};
 /* easy, medium or hard. g: how wide the gaps are, w: how long the ground is, s: how slow things move, ct: how long a crumbling tile holds, cp: a flag every so many sections */
 const DIFF = { easy: { g: 0.86, w: 1.12, s: 1.28, ct: 0.75, cp: 1 }, medium: { g: 1, w: 1, s: 1, ct: 0.5, cp: 1 }, hard: { g: 1.13, w: 0.8, s: 0.7, ct: 0.3, cp: 2 } };
-const tune = (O, D, hard) => { O.ct = D.ct; O.plats.forEach((p) => { if (p.per) p.per *= D.s; if (p.on != null && p.k === 'van') p.on *= D.s; }); O.haz.forEach((h) => { if (h.k === 'barrel') { h.v /= D.s; h.gap *= D.s; if (hard) h.gap *= 1.12; } else if (h.per) { h.per *= D.s; if (h.on) h.on *= D.s; } }); return O; };
+const tune = (O, D, hard) => { O.ct = D.ct; O.plats.forEach((p) => { if (p.per) p.per *= D.s; if (p.on != null && p.k === 'van') { p.on *= D.s; p.ph *= D.s; } }); O.haz.forEach((h) => { if (h.k === 'barrel') { h.v /= D.s; h.gap *= D.s; if (hard) h.gap *= 1.12; } else if (h.per) { h.per *= D.s; if (h.on) h.on *= D.s; } }); return O; };
 export function escapeCourse(seed, N, df) {
   const D = DIFF[df] || DIFF.medium, hard = df === 'hard', key = 'e' + seed + ':' + N + ':' + df; if (lvCache[key]) return lvCache[key];
   const r = mkRng(hash(seed + ':esc')), R = (a, b) => a + r() * (b - a), O = { plats: [], haz: [], cps: [], cpy: [], deco: [], theme: 'jungle' }; let x = 0, y = 400;
@@ -81,7 +81,7 @@ export function escapeCourse(seed, N, df) {
   /* hard leaves out the gentle parts, easy leaves out the nasty ones */
   const names = Object.keys(C).filter((n) => !(hard ? ['spikes', 'stairs', 'gaps'] : df === 'easy' ? ['logbridge', 'relay', 'firesteps'] : []).includes(n)); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = '';
   gnd(120); O.y0 = y; O.cps.push(50); O.cpy.push(y);
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'gaps' : 'pillars'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i && i % D.cp === 0) cp(); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'gaps' : 'pillars'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); if (i && i % D.cp === 0) cp(); (O.nm = O.nm || []).push(last); C[last](); if (['lifts', 'mover', 'bridge'].includes(last)) { } }
   cp(); gnd(330); O.end = x - 120; O.len = O.end; O.finY = y; O.right = x; O.deco = O.deco.filter((d) => d.x < O.end - 90 && !O.haz.some((h) => h.k !== 'log' && d.x > h.x0 - 24 && d.x < h.x1 + 24 && h.k !== 'barrel'));
   return (lvCache[key] = tune(O, D, hard));
 }
@@ -94,22 +94,39 @@ export function jumpCourse(seed, N, df) {
     hops() { for (let i = 0; i < 4; i++) { x += R(72, 100) * D.g; ny(); add('stone', R(46, 64) * D.w); } x += 82; ny(); },
     crack() { for (let i = 0; i < 5; i++) { x += R(58, 80) * D.g; ny(28); add('crum', 48); } x += 74; ny(); },
     move() { x += 70; const a = R(48, 62); x += a; add('mov', 66, { mv: 1, ax: a, ay: 0, per: R(3, 3.8), ph: R(0, 6) }); x += a + 66; add('mov', 62, { mv: 1, ax: 0, ay: R(36, 50), per: R(2.6, 3.2), ph: R(0, 6) }); x += 72; ny(18); },
-    blink() { for (let i = 0; i < 4; i++) { x += R(64, 80) * D.g; ny(26); add('van', 58, { per: 3, on: 2, ph: (i % 2) * 1.5 + R(0, 0.2) }); } x += 72; },
+    blink() { for (let i = 0; i < 4; i++) { x += R(64, 80) * D.g; ny(26); add('van', 58, { per: 3, on: 2, ph: (i % 2) * 1.5 + 0.1 }); } x += 72; },
     fork() { for (let i = 0; i < 2; i++) { x += 74; const y0 = y, up = r() < 0.5, x0 = x; y = y0 - 42; add(up ? 'stone' : 'trap', 60); x = x0; y = y0 + 44; add(up ? 'trap' : 'stone', 60); y = y0; x += 70; add('stone', 46); } x += 80; },
-    trio() { x += 72; const y0 = clamp(y, 330, 385), good = Math.floor(r() * 3); [0, 1, 2].forEach((i) => { y = y0 + [-34, 14, -20][i]; add(i === good ? 'stone' : 'trap', 40); x += i < 2 ? 26 : 0; }); y = y0; x += good === 0 ? 14 : 66; if (good === 0) { x -= 66; O.plats.splice(O.plats.length - 1, 1); } add('stone', 48); x += 78; },
+    /* three stones, one above the other, and only one is real. All three can be reached from where you stand */
+    trio() { const y0 = y, good = Math.floor(r() * 3), x0 = x + 70; [-50, 0, 52].forEach((d, i) => { x = x0; y = y0 + d; add(i === good ? 'stone' : 'trap', 48); }); y = y0; x = x0 + 48 + 66; add('stone', 52); x += 76; },
     mix() { x += 72; ny(20); add('crum', 48); x += 72; ny(20); add('van', 58, { per: 3, on: 2.05, ph: R(0, 3) }); x += 74; add('mov', 62, { mv: 1, ax: 0, ay: 42, per: 2.9, ph: R(0, 6) }); x += 74; ny(16); },
     climb() { for (let i = 0; i < 4; i++) { x += R(54, 72); y = Math.max(262, y - R(16, 26)); add(i === 2 ? 'crum' : 'stone', 50); } x += 80; y = clamp(y + 70, 320, 390); },
     ferry() { for (let i = 0; i < 2; i++) { const a = R(42, 56); x += 60 + a; add('mov', 64, { mv: 1, ax: a, ay: 0, per: R(3, 3.6), ph: R(0, 6) }); x += a + 58; add('stone', 40); } x += 72; ny(18); },
     tiny() { for (let i = 0; i < 5; i++) { x += R(52, 68) * D.g; ny(24); add('stone', 34 * (hard ? 0.88 : D.w)); } x += 70; ny(18); },
-    flash() { for (let i = 0; i < 4; i++) { x += R(60, 74); ny(22); if (i % 2) add('crum', 48); else add('van', 60, { per: 3.2, on: 2.2, ph: R(0, 3) }); } x += 72; ny(16); }
+    /* the blinking stones follow each other: go when the first one lights up, and the next is lit by the time you get there */
+    flash() { const p0 = R(0, 3); for (let i = 0; i < 4; i++) { x += R(60, 72); ny(22); if (i % 2) add('crum', 50); else add('van', 62, { per: 3.3, on: 2.5, ph: p0 - i * 0.45 }); } x += 70; ny(16); }
   };
   const names = Object.keys(C).filter((n) => !(hard ? ['hops'] : df === 'easy' ? ['tiny', 'mix'] : []).includes(n)); { for (let q = names.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [names[q], names[w]] = [names[w], names[q]]; } } let bag = [], last = ''; O.y0 = y; base();
-  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'hops' : 'crack'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); C[last](); if (i < N - 1) base(); }
+  for (let i = 0; i < N; i++) { if (!bag.length) { bag = names.slice(); for (let q = bag.length - 1; q > 0; q--) { const w = Math.floor(r() * (q + 1)); [bag[q], bag[w]] = [bag[w], bag[q]]; } if (i === 0) { const first = r() < 0.5 && !hard ? 'hops' : 'crack'; bag = bag.filter((n) => n !== first); bag.push(first); } if (bag[bag.length - 1] === last) bag.unshift(bag.pop()); } last = bag.pop(); (O.nm = O.nm || []).push(last); C[last](); if (i < N - 1) base(); }
   if (D.cp > 1) { const keep = O.cps.map((_, i) => i % D.cp === 0); O.cps = O.cps.filter((_, i) => keep[i]); O.cpy = O.cpy.filter((_, i) => keep[i]); }
   O.cps.push(x + 40); O.cpy.push(y); O.plats.push({ k: 'goal', x, y, w: 260 }); O.end = x + 130; O.len = O.end; O.finY = y; O.right = x + 260;
   return (lvCache[key] = tune(O, D, hard));
 }
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+/* ---------- finding a way across. The practice players use it to play by the same rules as everybody else, and it is how every course was checked ----------
+   A move is: stand still for w seconds, run right, jump at m before the edge (or not at all), hold jump for h, and let go of the run button after s in the air. */
+const DUR = { gnd: 1, stone: 1, safe: 1, goal: 1, mov: 1 };
+export const ride = (L_, P0, t0, a, jit = 0) => { const P = copyP(P0), q = 1 / 60, f0 = P.falls, st = { P, t: t0, log: 0 }; let up = 0, air = 0, hit = 0, T_ = 0; const ev = (n) => { if (n === 'hit' || n === 'fall') hit = 1; }; P.inv = 0;
+  while (T_ < a.w + 2.6) { const I = move(L_, P, T_, a, st, jit); step(L_, P, I, st.t + q, q, ev); st.t += q; T_ += q; if (hit || P.dead || P.falls > f0) return null; if (P.on < 0) { air += q; up = 1; } if (P.fin) return st; if (a.z && T_ > a.z) return a.k == null || P.on === a.k ? st : null; if (st.jd && P.on >= 0 && up) return st; if (a.m == null && T_ > a.w + 0.3) return P.on >= 0 ? st : null; } return null; };
+/* the buttons for one moment of a move. st remembers when the jump started */
+const move = (L_, P, T_, a, st, jit) => { const go = T_ >= a.w + jit, p = P.on >= 0 ? L_.plats[P.on] : null; let jp = 0; if (go && a.m != null && !st.jd && p) { const e = platAt(p, st.t)[0] + p.w; if ((a.r != null ? T_ >= a.w + a.r + jit : P.x >= e - a.m || a.m > 900)) { jp = 1; st.jd = T_ + 1e-6; } } const at = st.jd ? T_ - st.jd : -1; return { d: go && !(at > a.s) ? 1 : 0, j: at >= 0 && at < a.h ? 1 : 0, jp }; };
+const MOVES = []; [[5, 9], [22, 9], [5, 0.12], [22, 0.12], [999, 9], [999, 0.12], [44, 9]].forEach(([m, h]) => [9, 0.36, 0.2].forEach((s) => MOVES.push({ m, h, s })));
+const RUNS = [{ m: null, h: 0, s: 9 }]; [0.1, 0.2, 0.3, 0.42].forEach((q) => [9, 0.12].forEach((h) => RUNS.push({ m: 1, r: q, h, s: 9 })));
+/* on open ground: not right up against spikes, and not where something is about to come through */
+const calm = (L_, s) => !L_.haz.some((h) => h.k === 'spike' && h.x0 - s.P.x > -8 && h.x0 - s.P.x < 26) && !!ride(L_, s.P, s.t, { w: 9, m: null, h: 0, s: 9, z: 0.35 });
+/* fool: traps this one has not noticed. sure: how many seconds too early or too late still has to work */
+export const plan = (L_, P, t, o = {}, dep = 0, bud = { n: o.n || 700 }) => { if (P.on < 0) return null; const p = L_.plats[P.on], c = P.cr[P.on], held = p.k === 'crum' || p.k === 'trap' ? Math.max(0, (L_.ct || 0.5) - (c && c.s != null ? t - c.s : 0) - 0.06) : p.k === 'van' ? Math.max(0, (() => { let k = 0; while (k < 3 && vanOn(p, t + k)) k += 0.05; return k - 0.05; })()) : 5, ok = (s) => { if (!s || s.P.x < P.x + 8 && !s.P.fin) return false; const q = L_.plats[s.P.on]; return s.P.fin || !q || q.k !== 'trap' || (o.fool && o.fool(s.P.on)); };
+  for (let w = 0; w <= held; w += w < 0.5 ? 0.1 : 0.2) { const L2 = (p.k === 'gnd' || p.k === 'goal' ? RUNS : []).concat(MOVES); for (const b of L2) { if (bud.n-- < 0) return null; const a = { w, m: b.m, r: b.r, h: b.h, s: b.s }, s = ride(L_, P, t, a); if (!ok(s)) continue; if (L_.haz.length && !s.P.fin && !calm(L_, s)) continue; { /* not so close to the edge that you slide off */ const q = L_.plats[s.P.on]; if (q && q.k !== 'trap' && !s.P.fin && !ride(L_, s.P, s.t, { w: 9, m: null, h: 0, s: 9, z: DUR[q.k] ? 0.3 : 0.12, k: s.P.on })) continue; } if (o.sure && a.m != null && ![-o.sure, o.sure].every((j) => { if (w + j < 0) return true; const z = ride(L_, P, t, a, j); return ok(z); })) continue; const q = L_.plats[s.P.on]; if (s.P.fin || !q || (DUR[q.k] && !L_.haz.length) || dep >= 3 || plan(L_, s.P, s.t, o, dep + 1, bud)) return a; } } return null; };
 
 /* ---------- pictures ---------- */
 const bgs = {};
@@ -253,12 +270,16 @@ export function race(U, course) {
       };
     },
     bot(b, sx, send, dt, now, put) {
-      const cs = sx.cs, t = sx.t(); if (cs.done || t < 0) return; const s = b.rc && b.rc.sd === sx.seed ? b.rc : (b.rc = { sd: sx.seed }), L_ = lv(sx.seed, sx.o); if (s.rx == null) { s.rx = L_.cps[0]; s.sp = SPD * (0.5 + Math.random() * 0.36); s.hold = Math.random() * 0.5; s.cp = 0; s.ry = L_.y0; }
-      if (!s.rf) { if (s.hold > 0) s.hold -= dt; else { s.rx += s.sp * dt; if (Math.random() < dt * 0.075) { let c = 0; L_.cps.forEach((q) => { if (q < s.rx) c = q; }); s.rx = c; s.hold = 1.1; } else if (Math.random() < dt * 0.16) s.hold = 0.5; } }
-      let y = null; for (const p of L_.plats) { const a = platAt(p, t); if (s.rx >= a[0] - 6 && s.rx <= a[0] + p.w + 6 && p.k !== 'trap') { y = a[1]; break; } } const air = y == null; if (air) s.ph = (s.ph || 0) + dt; else { s.ph = 0; s.ry = y; } y = s.ry - (air ? Math.sin(Math.min(1, s.ph / 0.62) * 3.14) * 52 : 0);
-      if (s.rx >= L_.end && !s.rf) { s.rf = 1; send({ fin: t }); }
-      if (!s.pt || now() - s.pt > 130) { s.pt = now(); put({ x: Math.round(s.rx), y: Math.round(y), f: s.rf ? 3 : air ? 1 : 0, b: Math.round(s.rx) }); }
-      if (!s.rf && (!s.st || now() - s.st > 700)) { s.st = now(); send({ p: Math.floor(s.rx / L_.end * 1000) }); }
+      /* a practice player runs and jumps by exactly the same rules as a person: it falls, gets fooled by traps, and has to wait for the blinking stones */
+      const cs = sx.cs, t = sx.t(); if (cs.done || t < 0) return; const L_ = lv(sx.seed, sx.o), s = b.rc && b.rc.sd === sx.seed ? b.rc : (b.rc = { sd: sx.seed, P: newP(L_), t, idle: 0.2 + Math.random() * 0.6, slow: 0.3 + Math.random() * 0.8, slip: 0.12 + Math.random() * 0.2, fool: {}, bad: 0, a: null, T: 0 }), P = s.P, q = 1 / 60; if (t - s.t > 1.5) s.t = t - 1.5;
+      const thinks = (i) => (s.fool[i] == null ? (s.fool[i] = Math.random() < 0.3 ? 1 : 0) : s.fool[i]);
+      while (s.t < t && !P.fin) { s.t += q; const was = P.falls;
+        if (s.a && !P.dead) { const I = move(L_, P, s.T, s.a, s.m, s.j); s.m.t = s.t; s.T += q; if (P.on < 0) s.up = 1; step(L_, P, I, s.t, q); const up = s.up; if ((up && P.on >= 0 && s.m.jd) || (s.a.m == null && s.T > s.a.w + 0.3 && P.on >= 0) || s.T > s.a.w + 3 || P.stun > 0) { if (P.on >= 0 && L_.plats[P.on].k === 'trap') s.fool[P.on] = 0; s.a = null; const k = P.on >= 0 ? L_.plats[P.on].k : ''; s.idle = k === 'trap' ? 0.4 : k === 'crum' ? 0.03 + Math.random() * 0.1 : k === 'van' ? 0.06 : Math.random() * s.slow; s.bad = 0; } }
+        else { step(L_, P, { d: 0, j: 0, jp: 0 }, s.t, q); s.a = null; if (P.on >= 0 && !P.dead && P.stun <= 0 && (s.idle -= q) <= 0) { const a = plan(L_, P, s.t, { fool: thinks, n: 1200 }); if (a) s.a = a; else if (++s.bad > 3) s.a = { w: 0, m: 5, h: 9, s: 9 }; else s.idle = 0.25; if (s.a) { s.T = 0; s.up = 0; s.m = { P, t: s.t }; s.j = Math.random() < s.slip ? (Math.random() - 0.5) * 0.5 : 0; if (s.a.w + s.j < 0) s.j = 0; if (s.j && s.a.m != null && s.a.m < 900 && s.a.r == null && Math.random() < 0.5) s.a = Object.assign({}, s.a, { m: s.a.m - Math.random() * 26 }); } } }
+        if (P.falls > was) { s.a = null; s.idle = 0.3 + Math.random() * 0.6; } }
+      if (P.fin && !s.rf) { s.rf = 1; send({ fin: Math.round(P.fin * 100) / 100 }); }
+      if (!s.pt || now() - s.pt > 110) { s.pt = now(); put({ x: Math.round(P.x), y: Math.round(P.y), f: s.rf ? 3 : P.dead ? 4 : P.stun > 0 ? 2 : P.on < 0 ? 1 : 0, b: Math.round(P.best) }); }
+      if (!s.rf && (!s.st || now() - s.st > 700)) { s.st = now(); send({ p: Math.floor(P.best / L_.end * 1000) }); }
     }
   };
 }
